@@ -38,7 +38,31 @@ export const planSchema = z.strictObject({
 });
 
 export const newWorkoutSchema = workoutInputSchema.extend({ date });
-export const scheduleSchema = z.strictObject({ date, start_time: time, minutes });
+
+/** 並びは Google カレンダーの colorId（1〜11）の順 */
+export const EVENT_COLORS = [
+  "lavender",
+  "sage",
+  "grape",
+  "flamingo",
+  "banana",
+  "tangerine",
+  "peacock",
+  "graphite",
+  "blueberry",
+  "basil",
+  "tomato",
+] as const;
+
+/** 色・通知・場所は Google 側だけに保存する。省略すると今の設定のまま */
+export const scheduleSchema = z.strictObject({
+  date,
+  start_time: time,
+  minutes,
+  color: z.enum(EVENT_COLORS).optional(),
+  reminder_minutes: z.number().int().min(0).max(40_320).nullable().optional(),
+  location: z.string().trim().max(200).optional(),
+});
 
 const notEmpty = [
   (v: object) => Object.keys(v).length > 0,

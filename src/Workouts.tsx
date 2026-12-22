@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import type { Exercise, Workout } from "../shared/schema.ts";
+import { EVENT_COLORS, type Exercise, type Workout } from "../shared/schema.ts";
 import { useAction } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
 
@@ -12,6 +12,28 @@ const STATUS = {
   skipped: "見送り",
 } as const;
 const EFFORTS = ["楽だった", "ちょうどよい", "きつかった"];
+
+const COLOR_LABELS: Record<(typeof EVENT_COLORS)[number], string> = {
+  lavender: "ラベンダー",
+  sage: "セージ（薄緑）",
+  grape: "ブドウ（紫）",
+  flamingo: "フラミンゴ（ピンク）",
+  banana: "バナナ（黄）",
+  tangerine: "ミカン（オレンジ）",
+  peacock: "ピーコック（水色）",
+  graphite: "グラファイト（灰）",
+  blueberry: "ブルーベリー（青）",
+  basil: "バジル（緑）",
+  tomato: "トマト（赤）",
+};
+const REMINDERS = [
+  ["none", "通知しない"],
+  ["0", "開始時刻"],
+  ["10", "10分前"],
+  ["30", "30分前"],
+  ["60", "1時間前"],
+  ["1440", "1日前"],
+] as const;
 
 const describe = (e: Exercise) =>
   [
@@ -66,12 +88,20 @@ export const WorkoutCard = ({ workout: w }: { workout: Workout }) => {
           onSubmit={(e) => {
             e.preventDefault();
             const form = new FormData(e.currentTarget);
+            const color = EVENT_COLORS.find((c) => c === form.get("color"));
+            const reminder = form.get("reminder");
+            const location = String(form.get("location")).trim();
             schedule.mutate(
               {
                 id: w.id,
                 date: String(form.get("date")),
                 start_time: String(form.get("start_time")),
                 minutes: Number(form.get("minutes")),
+                ...(color && { color }),
+                ...(reminder && {
+                  reminder_minutes: reminder === "none" ? null : Number(reminder),
+                }),
+                ...(location && { location }),
               },
               { onSuccess: () => client.invalidateQueries({ queryKey: ["calendar"] }) },
             );
@@ -104,6 +134,39 @@ export const WorkoutCard = ({ workout: w }: { workout: Workout }) => {
             required
             defaultValue={w.minutes}
           />
+          <details className="col-span-2">
+            <summary className="min-h-11 cursor-pointer py-3 text-sm text-sub">
+              カレンダーの色・通知・場所
+            </summary>
+            <div className="grid grid-cols-2 gap-2">
+              <select className="field" aria-label="カレンダーの色" name="color" defaultValue="">
+                <option value="">色: 指定しない</option>
+                {EVENT_COLORS.map((c) => (
+                  <option key={c} value={c}>
+                    {COLOR_LABELS[c]}
+                  </option>
+                ))}
+              </select>
+              <select className="field" aria-label="通知" name="reminder" defaultValue="">
+                <option value="">通知: 指定しない</option>
+                {REMINDERS.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              <input
+                className="field col-span-2"
+                aria-label="場所"
+                name="location"
+                maxLength={200}
+                placeholder="場所（ジムの名前など）"
+              />
+              <p className="col-span-2 text-xs text-sub">
+                指定しない項目は、カレンダーの今の設定のままです。
+              </p>
+            </div>
+          </details>
           <button
             className={`col-span-2 ${w.status === "proposed" ? "btn-primary" : "btn"}`}
             disabled={busy}
