@@ -143,7 +143,11 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
   }, []);
 
   useEffect(() => {
-    localStorage.setItem(sessionKey(workout.id), JSON.stringify(progress));
+    try {
+      localStorage.setItem(sessionKey(workout.id), JSON.stringify(progress));
+    } catch (error) {
+      console.info("途中経過を端末に残せません", error);
+    }
   }, [workout.id, progress]);
 
   // 運動中に画面が消えないようにする。別のアプリから戻ると解除されているので取り直す

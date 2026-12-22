@@ -255,7 +255,7 @@ const route = async (req: Request, env: Env, url: URL, role: Role): Promise<Resp
     }
     case "GET history": {
       const { results } = await env.DB.prepare(
-        "SELECT * FROM workouts WHERE status = 'done' ORDER BY date DESC, start_time DESC LIMIT 300",
+        "SELECT * FROM workouts WHERE status = 'done' ORDER BY date DESC, start_time DESC, rowid DESC LIMIT 300",
       ).all<WorkoutRow>();
       return json({ workouts: results.map(toWorkout) });
     }

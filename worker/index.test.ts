@@ -308,6 +308,10 @@ test("運動: 実際の重量と回数を記録し、履歴は実施した分だ
   );
   expect(body.workouts.map((w) => w.id)).toEqual([recent, old]);
   expect(body.workouts[0]?.exercises).toEqual(actual);
+  const again = await add(DATE);
+  await call("app", "PATCH", `workouts/${again}`, { status: "done" });
+  const { body: after } = await call<{ workouts: { id: string }[] }>("app", "GET", "history");
+  expect(after.workouts.map((w) => w.id)).toEqual([again, recent, old]);
   expect(
     (await call("app", "PATCH", `workouts/${old}`, { exercises: [{ name: "" }] })).status,
   ).toBe(400);

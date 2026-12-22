@@ -44,6 +44,7 @@ export const WorkoutCard = ({ workout: w }: { workout: Workout }) => {
   const add = useAction("addWorkout");
   const [confirming, setConfirming] = useState(false);
   const [running, setRunning] = useState(false);
+  const [saved, setSaved] = useState(() => localStorage.getItem(sessionKey(w.id)) !== null);
   const open = w.status === "proposed" || w.status === "planned";
   const busy = schedule.isPending || patch.isPending || remove.isPending;
   const startable = open && w.exercises.length > 0 && w.date <= today();
@@ -82,10 +83,29 @@ export const WorkoutCard = ({ workout: w }: { workout: Workout }) => {
 
       {startable && (
         <button className="btn-primary min-h-14 text-base" disabled={busy} onClick={start}>
-          {localStorage.getItem(sessionKey(w.id)) ? "運動を再開する" : "運動をはじめる"}
+          {saved ? "運動を再開する" : "運動をはじめる"}
         </button>
       )}
-      {running && <Session workout={w} onClose={() => setRunning(false)} />}
+      {running && (
+        <Session
+          workout={w}
+          onClose={() => {
+            setRunning(false);
+            setSaved(localStorage.getItem(sessionKey(w.id)) !== null);
+          }}
+        />
+      )}
+      {startable && saved && (
+        <button
+          className="min-h-11 justify-self-start text-sm text-sub underline"
+          onClick={() => {
+            localStorage.removeItem(sessionKey(w.id));
+            setSaved(false);
+          }}
+        >
+          途中の記録を消して、別の方法で記録する
+        </button>
+      )}
 
       {open && (
         <details open={w.status === "proposed" || !w.start_time}>
@@ -192,7 +212,8 @@ export const WorkoutCard = ({ workout: w }: { workout: Workout }) => {
         </p>
       )}
 
-      {open ? (
+      {/* 途中の記録があるときに予定どおりの内容で上書きしない */}
+      {open && !(startable && saved) && (
         <form
           className="grid grid-cols-2 gap-2 border-t border-line pt-3"
           onSubmit={(e) => {
@@ -232,7 +253,8 @@ export const WorkoutCard = ({ workout: w }: { workout: Workout }) => {
             見送る
           </button>
         </form>
-      ) : (
+      )}
+      {!open && (
         <p className="text-sm">
           {[w.effort && EFFORTS[w.effort - 1], w.note].filter(Boolean).join("・")}
         </p>
