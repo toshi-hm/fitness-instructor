@@ -190,25 +190,26 @@ const pullChanges = async (env: Env, token: string): Promise<boolean> => {
     .all<Schedule & { id: string }>();
   const updates = await Promise.all(
     results.map(async (w) => {
+      // 確認中にアプリで時刻が変わっていたら WHERE が外れ、新しい方が残る
+      const unchanged = "WHERE id = ? AND date = ? AND start_time = ? AND minutes = ?";
+      const original = [w.id, w.date, w.start_time, w.minutes];
       const res = await api(token, `/${eventId(w.id)}`);
       const event = res.ok ? ((await res.json()) as GoogleEvent) : null;
       if (!event && res.status !== 404 && res.status !== 410) {
         throw new Error(`google get: HTTP ${res.status}`);
       }
       if (!event || event.status === "cancelled") {
-        return env.DB.prepare("UPDATE workouts SET on_calendar = 0 WHERE id = ?").bind(w.id);
+        return env.DB.prepare(`UPDATE workouts SET on_calendar = 0 ${unchanged}`).bind(...original);
       }
       // 終日予定に変えられた場合は時刻が無いので取り込まない
       if (!event.start?.dateTime || !event.end?.dateTime) return null;
       const start = Date.parse(event.start.dateTime);
       const [date, time] = toJst(start).split("T");
       const minutes = Math.round((Date.parse(event.end.dateTime) - start) / 60_000);
-      // 確認中にアプリで時刻が変わっていたら、下の WHERE が外れて新しい方が残る
       if (date === w.date && time === w.start_time && minutes === w.minutes) return null;
       return env.DB.prepare(
-        `UPDATE workouts SET date = ?, start_time = ?, minutes = ?
-         WHERE id = ? AND date = ? AND start_time = ? AND minutes = ?`,
-      ).bind(date, time, minutes, w.id, w.date, w.start_time, w.minutes);
+        `UPDATE workouts SET date = ?, start_time = ?, minutes = ? ${unchanged}`,
+      ).bind(date, time, minutes, ...original);
     }),
   );
   const statements = updates.filter((s) => s !== null);

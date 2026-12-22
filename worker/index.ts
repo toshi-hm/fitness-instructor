@@ -192,7 +192,9 @@ const schedule = async (env: Env, id: string, at: Schedule) => {
   }
   const save = async () => {
     const { meta } = await env.DB.prepare(
-      "UPDATE workouts SET status = 'planned', date = ?, start_time = ?, minutes = ? WHERE id = ?",
+      // 通信を待つ間に Muse が記録した実施・見送りは、予定に戻さない
+      `UPDATE workouts SET status = CASE status WHEN 'proposed' THEN 'planned' ELSE status END,
+         date = ?, start_time = ?, minutes = ? WHERE id = ?`,
     )
       .bind(at.date, at.start_time, at.minutes, id)
       .run();

@@ -356,6 +356,33 @@ test("カレンダー: 取り込み中にアプリで変えた時刻は上書き
   expect((await getDay()).workouts[0]?.start_time).toBe("11:00");
 });
 
+test("カレンダー: 時刻の更新中に Muse が記録した実施は、予定に戻らない", async () => {
+  await connectGoogle();
+  const id = await addWorkout();
+  const at = { date: DATE, start_time: "07:00", minutes: 30 };
+  await call("app", "PUT", `workouts/${id}/schedule`, at);
+  google = async () => {
+    await call("muse", "PATCH", `workouts/${id}`, { status: "done" });
+    return Response.json({});
+  };
+  await call("app", "PUT", `workouts/${id}/schedule`, { ...at, start_time: "08:00" });
+  expect((await getDay()).workouts[0]).toMatchObject({ status: "done", start_time: "08:00" });
+});
+
+test("カレンダー: 削除の取り込み中に予定し直した運動は、登録済みのまま残る", async () => {
+  await connectGoogle();
+  const id = await addWorkout();
+  const at = { date: DATE, start_time: "07:00", minutes: 30 };
+  await call("app", "PUT", `workouts/${id}/schedule`, at);
+  google = async (method, url) => {
+    if (method !== "GET" || url.pathname.endsWith("/events")) return Response.json({});
+    await call("app", "PUT", `workouts/${id}/schedule`, { ...at, start_time: "11:00" });
+    return Response.json({ status: "cancelled" });
+  };
+  await call("app", "GET", `calendar/${DATE}`);
+  expect((await getDay()).workouts[0]).toMatchObject({ start_time: "11:00", on_calendar: true });
+});
+
 test("カレンダー: 接続を解除すると登録済みの印も外れる", async () => {
   await connectGoogle();
   const id = await addWorkout();

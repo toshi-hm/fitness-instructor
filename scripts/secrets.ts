@@ -19,7 +19,14 @@ const OTHERS = [
 const labelOf = (name: string) => (name === "APP_TOKEN" ? "password" : name);
 
 const run = async (command: string[], input = ""): Promise<string> => {
-  const child = Bun.spawn(command, { stdin: new Blob([input]), stdout: "pipe", stderr: "inherit" });
+  // Bun は標準入力をソケットで渡すが、op はパイプしか読まないため cat を挟む
+  const child = input
+    ? Bun.spawn(["sh", "-c", 'cat | "$@"', "sh", ...command], {
+        stdin: new Blob([input]),
+        stdout: "pipe",
+        stderr: "inherit",
+      })
+    : Bun.spawn(command, { stdin: "ignore", stdout: "pipe", stderr: "inherit" });
   const output = await new Response(child.stdout).text();
   if ((await child.exited) !== 0)
     throw new Error(`${command.slice(0, 4).join(" ")} が失敗しました`);
