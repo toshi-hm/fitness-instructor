@@ -206,7 +206,9 @@ export const WorkoutCard = ({ workout: w }: { workout: Workout }) => {
             });
           }}
         >
-          <EffortChoice />
+          <div className="col-span-2">
+            <EffortChoice />
+          </div>
           <input
             className="field col-span-2"
             aria-label="実施メモ"

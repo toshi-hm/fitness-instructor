@@ -50,7 +50,7 @@ const clock = (ms: number) => {
 };
 
 export const EffortChoice = () => (
-  <fieldset className="col-span-2 grid grid-cols-3 gap-2">
+  <fieldset className="grid grid-cols-3 gap-2">
     <legend className="mb-1 text-xs text-sub">きつさ</legend>
     {EFFORTS.map((label, i) => (
       <label key={label} className="choice">
@@ -299,7 +299,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                           .join("、")}
                       </p>
                     </div>
-                    {e.reps && (
+                    {workout.exercises[i]?.reps && (
                       <div className="grid grid-cols-2 gap-3">
                         <Stepper
                           label="重量 kg"
@@ -311,11 +311,11 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                         />
                         <Stepper
                           label="回数"
-                          value={e.reps}
+                          value={e.reps ?? null}
                           step={1}
                           min={1}
                           max={1000}
-                          onChange={(reps) => update(i, { reps: reps ?? 1 })}
+                          onChange={(reps) => update(i, { reps: reps && Math.round(reps) })}
                         />
                       </div>
                     )}
