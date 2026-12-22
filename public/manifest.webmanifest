@@ -1,0 +1,13 @@
+{
+  "name": "fitness-instructor",
+  "short_name": "運動",
+  "description": "食事と連動する運動管理",
+  "lang": "ja",
+  "display": "standalone",
+  "start_url": "/",
+  "background_color": "#f3f5f1",
+  "theme_color": "#f3f5f1",
+  "icons": [
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

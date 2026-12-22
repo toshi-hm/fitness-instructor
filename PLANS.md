@@ -1,0 +1,31 @@
+# fitness-instructor 計画
+
+housekeeper の食事と連動する、個人用の運動管理 PWA。
+
+## 構成
+
+```
+iPhone / Mac (PWA) ──cookie──┐
+                             ├─ Cloudflare Worker ── D1（運動・健康・食べた量）
+Muse (Custom Connector) ─Bearer┘      ├─ housekeeper menu-api（献立の読み取りのみ）
+                                      └─ Google Calendar（予定の登録・同期）
+```
+
+- 健康データは housekeeper の DB に置かない（あちらは世帯で共有されるため）。
+- housekeeper の献立には kcal が無い。Muse が 1 人前の kcal とたんぱく質を推定し、
+  本人が「食べた量（人前）」を記録する。摂取量 = 推定値 × 食べた量。
+- Muse は「提案」「実施記録」「健康記録」だけできる。予定の確定とカレンダー登録は本人がアプリで行う。
+
+## タスク
+
+1. [x] 土台: Vite + React + Worker + D1、lint / 型 / テスト / CI
+2. [x] 認証: housekeeper のアカウントで本人確認 → 本人用 cookie、Muse 用 Bearer トークン
+3. [x] housekeeper 連動: 献立の取得、食べた量、摂取 kcal
+4. [x] 運動: 提案 → 予定 → 実施 / 見送り、手動追加
+5. [x] 健康: 体重・睡眠・体調・メモ
+6. [x] Muse 連動: API ガイド、HTTP を使わないコピー & 貼り付け
+7. [x] Google カレンダー連動: OAuth、登録・更新・削除、変更の取り込み
+8. [x] PWA 画面: 今日 / 記録 / 設定
+9. [x] 検証: 自動テスト、ブラウザでの通し確認、第三者レビュー
+10. [x] 本番: Cloudflare へデプロイ
+11. [ ] 実接続: housekeeper / Google / Muse / iPhone のホーム画面（README の手順 2〜5。本人の操作が必要）

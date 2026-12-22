@@ -1,0 +1,251 @@
+import { useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+
+import type { Exercise, Workout } from "../shared/schema.ts";
+import { useAction } from "./api.ts";
+import { ErrorText } from "./ErrorText.tsx";
+
+const STATUS = {
+  proposed: "Muse の提案",
+  planned: "予定",
+  done: "実施済み",
+  skipped: "見送り",
+} as const;
+const EFFORTS = ["楽だった", "ちょうどよい", "きつかった"];
+
+const describe = (e: Exercise) =>
+  [
+    e.weight_kg && `${e.weight_kg}kg`,
+    e.reps && `${e.reps}回`,
+    e.sets && `${e.sets}セット`,
+    e.minutes && `${e.minutes}分`,
+    e.note,
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+export const WorkoutCard = ({ workout: w }: { workout: Workout }) => {
+  const client = useQueryClient();
+  const schedule = useAction("schedule");
+  const patch = useAction("patchWorkout");
+  const remove = useAction("deleteWorkout");
+  const [confirming, setConfirming] = useState(false);
+  const open = w.status === "proposed" || w.status === "planned";
+  const busy = schedule.isPending || patch.isPending || remove.isPending;
+
+  return (
+    <article className={`panel grid gap-3 ${w.status === "skipped" ? "opacity-70" : ""}`}>
+      <header>
+        <p className={`text-xs font-semibold ${w.status === "done" ? "text-accent" : "text-sub"}`}>
+          {STATUS[w.status]}
+          {w.on_calendar && "・カレンダー登録済み"}
+        </p>
+        <h3 className="text-lg font-bold">{w.title}</h3>
+        <p className="text-sm text-sub tabular-nums">
+          {[w.start_time, `${w.minutes}分`, w.kcal !== null && `約${w.kcal}kcal`]
+            .filter(Boolean)
+            .join("・")}
+        </p>
+      </header>
+      {w.exercises.length > 0 && (
+        <ul className="grid gap-1 text-sm">
+          {w.exercises.map((e, i) => (
+            <li key={i}>
+              <span className="font-semibold">{e.name}</span>{" "}
+              <span className="text-sub">{describe(e)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {w.reason && <p className="text-sm text-sub">{w.reason}</p>}
+
+      {open && (
+        <form
+          key={`${w.date}-${w.start_time}-${w.minutes}`}
+          className="grid grid-cols-2 gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const form = new FormData(e.currentTarget);
+            schedule.mutate(
+              {
+                id: w.id,
+                date: String(form.get("date")),
+                start_time: String(form.get("start_time")),
+                minutes: Number(form.get("minutes")),
+              },
+              { onSuccess: () => client.invalidateQueries({ queryKey: ["calendar"] }) },
+            );
+          }}
+        >
+          <input
+            className="field col-span-2"
+            aria-label="日付"
+            name="date"
+            type="date"
+            required
+            defaultValue={w.date}
+          />
+          <input
+            className="field"
+            aria-label="開始時刻"
+            name="start_time"
+            type="time"
+            required
+            defaultValue={w.start_time ?? ""}
+          />
+          <input
+            className="field"
+            aria-label="時間（分）"
+            name="minutes"
+            type="number"
+            inputMode="numeric"
+            min="1"
+            max="600"
+            required
+            defaultValue={w.minutes}
+          />
+          <button
+            className={`col-span-2 ${w.status === "proposed" ? "btn-primary" : "btn"}`}
+            disabled={busy}
+          >
+            {w.status === "planned" && w.start_time ? "時間を更新する" : "この時間で予定する"}
+          </button>
+        </form>
+      )}
+      {schedule.data?.calendar === "error" && (
+        <p role="alert" className="text-sm text-alert">
+          予定は保存しましたが、Google カレンダーには登録できませんでした。もう一度お試しください。
+        </p>
+      )}
+
+      {open ? (
+        <form
+          className="grid grid-cols-2 gap-2 border-t border-line pt-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const form = new FormData(e.currentTarget);
+            patch.mutate({
+              id: w.id,
+              status: "done",
+              effort: Number(form.get("effort")),
+              note: String(form.get("note")).trim() || null,
+            });
+          }}
+        >
+          <select className="field" aria-label="きつさ" name="effort" defaultValue="2">
+            {EFFORTS.map((label, i) => (
+              <option key={label} value={i + 1}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <input
+            className="field"
+            aria-label="実施メモ"
+            name="note"
+            maxLength={1000}
+            placeholder="メモ"
+            defaultValue={w.note ?? ""}
+          />
+          <button className={w.status === "planned" ? "btn-primary" : "btn"} disabled={busy}>
+            実施した
+          </button>
+          <button
+            type="button"
+            className="btn"
+            disabled={busy}
+            onClick={() => patch.mutate({ id: w.id, status: "skipped" })}
+          >
+            見送る
+          </button>
+        </form>
+      ) : (
+        <p className="text-sm">
+          {[w.effort && EFFORTS[w.effort - 1], w.note].filter(Boolean).join("・")}
+        </p>
+      )}
+
+      <div className="flex gap-4 text-sm">
+        {!open && (
+          <button
+            className="min-h-11 text-sub underline"
+            disabled={busy}
+            onClick={() => patch.mutate({ id: w.id, status: "planned" })}
+          >
+            予定に戻す
+          </button>
+        )}
+        <button
+          className={`min-h-11 underline ${confirming ? "text-alert" : "text-sub"}`}
+          disabled={busy}
+          onBlur={() => setConfirming(false)}
+          onClick={() => (confirming ? remove.mutate(w.id) : setConfirming(true))}
+        >
+          {confirming ? "本当に削除する" : "削除"}
+        </button>
+      </div>
+      <ErrorText error={schedule.error ?? patch.error ?? remove.error} />
+    </article>
+  );
+};
+
+export const AddWorkout = ({ date }: { date: string }) => {
+  const add = useAction("addWorkout");
+  return (
+    <details className="panel">
+      <summary className="cursor-pointer text-sm font-semibold">自分で追加</summary>
+      <form
+        className="mt-3 grid grid-cols-2 gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const target = e.currentTarget;
+          const form = new FormData(target);
+          add.mutate(
+            {
+              date,
+              title: String(form.get("title")),
+              minutes: Number(form.get("minutes")),
+              kcal: form.get("kcal") ? Number(form.get("kcal")) : null,
+            },
+            { onSuccess: () => target.reset() },
+          );
+        }}
+      >
+        <label className="col-span-2 grid gap-1 text-xs text-sub">
+          内容
+          <input className="field text-ink" name="title" required maxLength={100} />
+        </label>
+        <label className="grid gap-1 text-xs text-sub">
+          分
+          <input
+            className="field text-ink"
+            name="minutes"
+            type="number"
+            inputMode="numeric"
+            min="1"
+            max="600"
+            required
+            defaultValue="30"
+          />
+        </label>
+        <label className="grid gap-1 text-xs text-sub">
+          消費 kcal（任意）
+          <input
+            className="field text-ink"
+            name="kcal"
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="5000"
+          />
+        </label>
+        <button className="btn col-span-2" disabled={add.isPending}>
+          追加
+        </button>
+        <div className="col-span-2">
+          <ErrorText error={add.error} />
+        </div>
+      </form>
+    </details>
+  );
+};

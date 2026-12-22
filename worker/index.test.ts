@@ -1,0 +1,397 @@
+import { readFileSync } from "node:fs";
+
+import { Database } from "bun:sqlite";
+import { afterEach, beforeEach, expect, test } from "bun:test";
+
+import type { CalendarResponse, DaysResponse } from "../shared/schema.ts";
+import type { Env } from "./env.ts";
+import worker from "./index.ts";
+
+const APP = "a".repeat(32);
+const MUSE = "m".repeat(32);
+const OWNER = "22222222-2222-4222-8222-222222222222";
+const LOGIN = { email: "me@example.com", password: "pw" };
+const RECIPE = "11111111-1111-4111-8111-111111111111";
+const DATE = "2099-01-10";
+const realFetch = globalThis.fetch;
+
+/** D1 のうち、このアプリが使う部分だけを本物の SQLite で動かす */
+const createDb = (): Env["DB"] => {
+  const db = new Database(":memory:");
+  db.exec(readFileSync(new URL("../migrations/0001_init.sql", import.meta.url), "utf8"));
+  const prepare = (sql: string, args: (string | number | null)[] = []) => ({
+    bind: (...next: (string | number | null)[]) => prepare(sql, next),
+    all: async () => ({ results: db.query(sql).all(...args) }),
+    first: async (column?: string) => {
+      const row = db.query(sql).get(...args) as Record<string, unknown> | null;
+      return row && column ? row[column] : row;
+    },
+    run: async () => ({ meta: db.query(sql).run(...args) }),
+  });
+  const batch = async (statements: ReturnType<typeof prepare>[]) => {
+    db.exec("BEGIN");
+    for (const s of statements) await s.run();
+    db.exec("COMMIT");
+  };
+  return { prepare, batch } as unknown as Env["DB"];
+};
+
+let env: Env;
+let cookie: string;
+let calls: { method: string; url: string; body: string }[];
+/** housekeeper の Supabase Auth の代役 */
+let account: { id: string; factors?: object[] };
+let google: (method: string, url: URL) => Response | Promise<Response>;
+
+const call = async <T = Record<string, unknown>>(
+  as: "app" | "muse" | "none",
+  method: string,
+  path: string,
+  body?: unknown,
+) => {
+  const headers: Record<string, string> =
+    as === "app" ? { Cookie: cookie } : as === "muse" ? { Authorization: `Bearer ${MUSE}` } : {};
+  const res = await worker.fetch(
+    new Request(`https://fit.test/api/${path}`, {
+      method,
+      headers,
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    }),
+    env,
+  );
+  return { res, status: res.status, body: (await res.json().catch(() => null)) as T };
+};
+
+const getDay = async () => {
+  const { body } = await call<DaysResponse>("app", "GET", `days?from=${DATE}&to=${DATE}`);
+  const day = body.days[0];
+  if (!day) throw new Error("no day");
+  return { ...day, housekeeper: body.housekeeper };
+};
+
+const addWorkout = async () => {
+  const { body } = await call<{ id: string }>("app", "POST", "workouts", {
+    date: DATE,
+    title: "ラン",
+    minutes: 30,
+    kcal: 250,
+  });
+  return body.id;
+};
+
+const connectGoogle = () =>
+  env.DB.prepare("INSERT INTO settings VALUES ('google_refresh_token', 'refresh')").run();
+
+beforeEach(async () => {
+  env = {
+    DB: createDb(),
+    APP_TOKEN: APP,
+    MUSE_TOKEN: MUSE,
+    HOUSEKEEPER_API_URL: "https://hk.test/menu-api",
+    HOUSEKEEPER_TOKEN: "hkp_x",
+    HOUSEKEEPER_PUBLISHABLE_KEY: "pk",
+    HOUSEKEEPER_USER_ID: OWNER,
+    GOOGLE_CLIENT_ID: "id",
+    GOOGLE_CLIENT_SECRET: "secret",
+  };
+  calls = [];
+  account = { id: OWNER };
+  google = () => Response.json({});
+  globalThis.fetch = (async (input: string, init?: RequestInit) => {
+    const url = new URL(input);
+    const method = init?.method ?? "GET";
+    calls.push({ method, url: input, body: String(init?.body ?? "") });
+    if (url.pathname.startsWith("/auth/v1/")) {
+      const body = String(init?.body ?? "");
+      if (url.pathname.endsWith("/token")) {
+        return body.includes('"pw"')
+          ? Response.json({ access_token: "jwt" })
+          : Response.json({}, { status: 400 });
+      }
+      if (url.pathname.endsWith("/user")) return Response.json(account);
+      if (url.pathname.endsWith("/challenge")) return Response.json({ id: "challenge" });
+      if (url.pathname.endsWith("/verify")) {
+        return Response.json({}, { status: body.includes("123456") ? 200 : 422 });
+      }
+      return new Response(null, { status: 204 });
+    }
+    if (url.host === "hk.test") {
+      const recipe = {
+        id: RECIPE,
+        name: "親子丼",
+        servings: 2,
+        ingredients: [{ name: "鶏もも肉", quantity: 300, unit: "g" }],
+        cooked_at: "2099-01-10T10:00:00Z",
+      };
+      return Response.json({
+        days: [{ date: DATE, meals: { breakfast: [], lunch: [], dinner: [recipe] } }],
+      });
+    }
+    if (url.host === "oauth2.googleapis.com") {
+      return Response.json({
+        access_token: "access",
+        refresh_token: "refresh",
+        scope: "https://www.googleapis.com/auth/calendar.events.owned",
+      });
+    }
+    return google(method, url);
+  }) as unknown as typeof fetch;
+  const { res } = await call("none", "POST", "session", LOGIN);
+  cookie = (res.headers.get("Set-Cookie") ?? "").split(";")[0] ?? "";
+});
+
+afterEach(() => {
+  globalThis.fetch = realFetch;
+});
+
+test("認証: 未ログイン・誤ったトークン・短い秘密値を拒否する", async () => {
+  expect((await call("none", "GET", `days?from=${DATE}&to=${DATE}`)).status).toBe(401);
+  env.APP_TOKEN = "short";
+  expect((await call("none", "POST", "session", LOGIN)).status).toBe(503);
+  expect((await call("app", "GET", `days?from=${DATE}&to=${DATE}`)).status).toBe(401);
+  env.MUSE_TOKEN = undefined;
+  expect((await call("muse", "GET", `days?from=${DATE}&to=${DATE}`)).status).toBe(401);
+});
+
+const login = (input: object) => call("none", "POST", "session", input);
+
+test("ログイン: housekeeper の本人だけが入れる", async () => {
+  expect((await login(LOGIN)).res.headers.get("Set-Cookie")).toContain("__Host-session=");
+  expect((await login({ ...LOGIN, password: "bad" })).status).toBe(401);
+  account = { id: "33333333-3333-4333-8333-333333333333" };
+  const other = await login(LOGIN);
+  expect(other.status).toBe(401);
+  expect(other.res.headers.get("Set-Cookie")).toBeNull();
+  // 確認に使ったセッションは残さない
+  expect(calls.at(-1)?.url).toContain("/auth/v1/logout?scope=local");
+  env.HOUSEKEEPER_USER_ID = undefined;
+  expect((await login(LOGIN)).status).toBe(503);
+});
+
+test("ログイン: 2 段階認証が有効なら、正しいコードが揃うまで cookie を渡さない", async () => {
+  account = { id: OWNER, factors: [{ id: "f", factor_type: "totp", status: "verified" }] };
+  const first = await login(LOGIN);
+  expect(first.body).toEqual({ mfa: true });
+  expect(first.res.headers.get("Set-Cookie")).toBeNull();
+  expect((await login({ ...LOGIN, code: "000000" })).status).toBe(401);
+  expect((await login({ ...LOGIN, code: "123456" })).res.headers.get("Set-Cookie")).toBeTruthy();
+  account.factors = [{ id: "f", factor_type: "phone", status: "verified" }];
+  expect((await login({ ...LOGIN, code: "123456" })).status).toBe(401);
+  // 設定途中の 2 段階認証は無視する
+  account.factors = [{ id: "f", factor_type: "totp", status: "unverified" }];
+  expect((await login(LOGIN)).body).toEqual({ mfa: false });
+});
+
+test("認証: Muse は予定の確定・削除・設定ができない", async () => {
+  const id = await addWorkout();
+  expect((await call("muse", "PATCH", `workouts/${id}`, { status: "planned" })).status).toBe(403);
+  expect((await call("muse", "DELETE", `workouts/${id}`)).status).toBe(403);
+  expect((await call("muse", "PUT", "profile", { profile: "x" })).status).toBe(403);
+  expect((await call("muse", "GET", "google/start")).status).toBe(403);
+});
+
+test("食事: 摂取 kcal は 1 人前の推定値 × 食べた量", async () => {
+  expect(await getDay()).toMatchObject({ intake_kcal: 0, unestimated_meals: 1 });
+  await call("muse", "PUT", "plans", { meals: [{ recipe_id: RECIPE, kcal: 700, protein_g: 35 }] });
+  expect(await getDay()).toMatchObject({ intake_kcal: 700, unestimated_meals: 0 });
+  await call("app", "PUT", `meals/${RECIPE}`, { portion: 1.5 });
+  expect(await getDay()).toMatchObject({ intake_kcal: 1050, intake_protein_g: 53 });
+});
+
+test("食事: housekeeper が落ちていても運動は読める", async () => {
+  await addWorkout();
+  env.HOUSEKEEPER_API_URL = "https://down.test/menu-api";
+  google = () => new Response("", { status: 500 });
+  const day = await getDay();
+  expect(day.housekeeper).toBe("error");
+  expect(day.workouts).toHaveLength(1);
+});
+
+test("提案: 送り直すと提案だけが置き換わり、確定した運動は残る", async () => {
+  await addWorkout();
+  const plan = (title: string) => ({
+    days: [
+      {
+        date: DATE,
+        workouts: [{ title, minutes: 20, exercises: [{ name: "スクワット", reps: 10 }] }],
+      },
+    ],
+  });
+  await call("muse", "PUT", "plans", plan("A"));
+  expect((await call("muse", "PUT", "plans", plan("B"))).status).toBe(200);
+  const { workouts } = await getDay();
+  expect(workouts.map((w) => [w.title, w.status])).toEqual([
+    ["ラン", "planned"],
+    ["B", "proposed"],
+  ]);
+  expect(workouts[1]?.exercises).toEqual([{ name: "スクワット", reps: 10 }]);
+  expect((await call("muse", "PUT", "plans", { days: [{ date: "2099-02-31" }] })).status).toBe(400);
+});
+
+test("実施: Muse の記録が消費 kcal に入る", async () => {
+  const id = await addWorkout();
+  expect((await getDay()).burned_kcal).toBe(0);
+  await call("muse", "PATCH", `workouts/${id}`, { status: "done", effort: 2, note: "快調" });
+  const day = await getDay();
+  expect(day.burned_kcal).toBe(250);
+  expect(day.workouts[0]).toMatchObject({ status: "done", effort: 2, note: "快調" });
+  expect((await call("muse", "PATCH", "workouts/none", { status: "done" })).status).toBe(404);
+});
+
+test("健康: 送った項目だけを更新する", async () => {
+  await call("app", "PUT", `health/${DATE}`, { weight_kg: 60.5, condition: 4 });
+  await call("muse", "PUT", `health/${DATE}`, { sleep_hours: 7, condition: null });
+  expect((await getDay()).health).toEqual({
+    weight_kg: 60.5,
+    sleep_hours: 7,
+    condition: null,
+    note: null,
+  });
+});
+
+test("カレンダー: 日付をまたぐ終了時刻で登録し、再登録は更新になる", async () => {
+  await connectGoogle();
+  const id = await addWorkout();
+  const at = { date: DATE, start_time: "23:45", minutes: 30 };
+  expect((await call("app", "PUT", `workouts/${id}/schedule`, at)).body).toEqual({
+    calendar: "ok",
+  });
+  expect(JSON.parse(calls.at(-1)?.body ?? "")).toMatchObject({
+    id: id.replaceAll("-", ""),
+    start: { dateTime: "2099-01-10T23:45:00+09:00" },
+    end: { dateTime: "2099-01-11T00:15:00+09:00" },
+  });
+  google = (method) => new Response("{}", { status: method === "POST" ? 409 : 200 });
+  await call("app", "PUT", `workouts/${id}/schedule`, at);
+  expect(calls.at(-1)?.method).toBe("PATCH");
+});
+
+test("カレンダー: 失敗時、未登録なら予定を残し、登録済みなら時刻を変えない", async () => {
+  await connectGoogle();
+  const id = await addWorkout();
+  const put = (start_time: string) =>
+    call("app", "PUT", `workouts/${id}/schedule`, { date: DATE, start_time, minutes: 30 });
+  google = () => new Response("", { status: 500 });
+  expect((await put("07:00")).body).toEqual({ calendar: "error" });
+  expect((await getDay()).workouts[0]).toMatchObject({ start_time: "07:00", on_calendar: false });
+  google = () => Response.json({});
+  await put("08:00");
+  google = () => new Response("", { status: 500 });
+  expect((await put("09:00")).status).toBe(502);
+  expect((await getDay()).workouts[0]).toMatchObject({ start_time: "08:00", on_calendar: true });
+  expect((await call("app", "DELETE", `workouts/${id}`)).status).toBe(502);
+  expect((await getDay()).workouts).toHaveLength(1);
+});
+
+test("カレンダー: Google 側の変更と削除を取り込む", async () => {
+  await connectGoogle();
+  const id = await addWorkout();
+  await call("app", "PUT", `workouts/${id}/schedule`, {
+    date: DATE,
+    start_time: "07:00",
+    minutes: 30,
+  });
+  const moved = {
+    start: { dateTime: "2099-01-09T23:00:00Z" },
+    end: { dateTime: "2099-01-09T23:45:00Z" },
+  };
+  google = (_method, url) =>
+    url.pathname.endsWith("/events")
+      ? Response.json({ items: [{ summary: "会議", ...moved }] })
+      : Response.json(moved);
+  const { body } = await call<CalendarResponse>("app", "GET", `calendar/${DATE}`);
+  expect(body).toEqual({
+    status: "ok",
+    changed: true,
+    events: [{ title: "会議", start: "08:00", end: "08:45" }],
+  });
+  expect((await getDay()).workouts[0]).toMatchObject({ start_time: "08:00", minutes: 45 });
+  google = (_method, url) =>
+    url.pathname.endsWith("/events") ? Response.json({}) : Response.json({ status: "cancelled" });
+  await call("app", "GET", `calendar/${DATE}`);
+  expect((await getDay()).workouts[0]).toMatchObject({ status: "planned", on_calendar: false });
+});
+
+test("Google OAuth: state が一致したときだけトークンを保存する", async () => {
+  const { res } = await call("app", "GET", "google/start");
+  const state = new URL(res.headers.get("Location") ?? "").searchParams.get("state");
+  expect((await call("app", "GET", `google/callback?code=c&state=${state}`)).status).toBe(400);
+  cookie += `; __Host-oauth-state=${state}`;
+  const done = await call("app", "GET", `google/callback?code=c&state=${state}`);
+  expect(done.res.headers.get("Location")).toBe("/?google=connected");
+  expect((await call("app", "GET", "google")).body).toEqual({ connected: true });
+  // どの API からもトークンは読めない
+  expect(JSON.stringify(await getDay())).not.toContain("refresh");
+});
+
+test("カレンダー: 登録待ちの間に Muse が再提案しても、確定した運動は消えない", async () => {
+  await connectGoogle();
+  const plan = { days: [{ date: DATE, workouts: [{ title: "A", minutes: 20 }] }] };
+  await call("muse", "PUT", "plans", plan);
+  const id = (await getDay()).workouts[0]?.id;
+  google = async () => {
+    await call("muse", "PUT", "plans", { days: [{ date: DATE, workouts: [] }] });
+    return Response.json({});
+  };
+  const at = { date: DATE, start_time: "07:00", minutes: 20 };
+  await call("app", "PUT", `workouts/${id}/schedule`, at);
+  expect((await getDay()).workouts).toMatchObject([{ id, status: "planned", on_calendar: true }]);
+});
+
+test("カレンダー: 取り込み中にアプリで変えた時刻は上書きされない", async () => {
+  await connectGoogle();
+  const id = await addWorkout();
+  const at = { date: DATE, start_time: "07:00", minutes: 30 };
+  await call("app", "PUT", `workouts/${id}/schedule`, at);
+  google = async (method, url) => {
+    if (method !== "GET") return Response.json({});
+    if (url.pathname.endsWith("/events")) return Response.json({});
+    await call("app", "PUT", `workouts/${id}/schedule`, { ...at, start_time: "11:00" });
+    return Response.json({
+      start: { dateTime: "2099-01-10T10:00:00+09:00" },
+      end: { dateTime: "2099-01-10T10:30:00+09:00" },
+    });
+  };
+  await call("app", "GET", `calendar/${DATE}`);
+  expect((await getDay()).workouts[0]?.start_time).toBe("11:00");
+});
+
+test("カレンダー: 時刻の更新中に Muse が記録した実施は、予定に戻らない", async () => {
+  await connectGoogle();
+  const id = await addWorkout();
+  const at = { date: DATE, start_time: "07:00", minutes: 30 };
+  await call("app", "PUT", `workouts/${id}/schedule`, at);
+  google = async () => {
+    await call("muse", "PATCH", `workouts/${id}`, { status: "done" });
+    return Response.json({});
+  };
+  await call("app", "PUT", `workouts/${id}/schedule`, { ...at, start_time: "08:00" });
+  expect((await getDay()).workouts[0]).toMatchObject({ status: "done", start_time: "08:00" });
+});
+
+test("カレンダー: 削除の取り込み中に予定し直した運動は、登録済みのまま残る", async () => {
+  await connectGoogle();
+  const id = await addWorkout();
+  const at = { date: DATE, start_time: "07:00", minutes: 30 };
+  await call("app", "PUT", `workouts/${id}/schedule`, at);
+  google = async (method, url) => {
+    if (method !== "GET" || url.pathname.endsWith("/events")) return Response.json({});
+    await call("app", "PUT", `workouts/${id}/schedule`, { ...at, start_time: "11:00" });
+    return Response.json({ status: "cancelled" });
+  };
+  await call("app", "GET", `calendar/${DATE}`);
+  expect((await getDay()).workouts[0]).toMatchObject({ start_time: "11:00", on_calendar: true });
+});
+
+test("カレンダー: 接続を解除すると登録済みの印も外れる", async () => {
+  await connectGoogle();
+  const id = await addWorkout();
+  await call("app", "PUT", `workouts/${id}/schedule`, {
+    date: DATE,
+    start_time: "07:00",
+    minutes: 30,
+  });
+  await call("app", "DELETE", "google");
+  expect((await getDay()).workouts[0]).toMatchObject({ status: "planned", on_calendar: false });
+  expect((await call("app", "DELETE", `workouts/${id}`)).status).toBe(200);
+});

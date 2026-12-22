@@ -1,0 +1,51 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+}
+
+@theme {
+  --color-page: light-dark(#f3f5f1, #131714);
+  --color-panel: light-dark(#fff, #1d231f);
+  --color-ink: light-dark(#17201a, #e9eee9);
+  --color-sub: light-dark(#56645a, #a3b0a6);
+  --color-line: light-dark(#d9dfd8, #334038);
+  --color-accent: light-dark(#17694a, #6fd3a5);
+  --color-on-accent: light-dark(#fff, #0c1f16);
+  --color-alert: light-dark(#a83216, #ff9b7d);
+}
+
+@layer base {
+  body {
+    background: var(--color-page);
+    color: var(--color-ink);
+    font-family: "Hiragino Sans", system-ui, sans-serif;
+    font-feature-settings: "palt";
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+/* 16px 未満だと iOS が入力時に画面を拡大する */
+@utility field {
+  @apply min-h-11 w-full rounded-lg border border-line bg-panel px-3 py-2 text-base;
+}
+
+@utility btn {
+  @apply min-h-11 rounded-lg border border-line bg-panel px-4 py-2 text-sm font-semibold disabled:opacity-50;
+}
+
+@utility btn-primary {
+  @apply btn border-accent bg-accent text-on-accent;
+}
+
+@utility panel {
+  @apply rounded-2xl border border-line bg-panel p-4;
+}
