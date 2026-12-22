@@ -1,6 +1,6 @@
 import { type Env, HttpError } from "./env.ts";
 
-export type Role = "app" | "agent";
+export type Role = "app" | "agent" | "health";
 
 const COOKIE = "__Host-session";
 const MIN_TOKEN_LENGTH = 32;
@@ -40,8 +40,11 @@ export const createSession = async (env: Env): Promise<string> => {
 export const LOGOUT_COOKIE = `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 
 export const authenticate = async (req: Request, env: Env): Promise<Role | null> => {
-  const bearer = /^Bearer (\S+)$/.exec(req.headers.get("Authorization") ?? "")?.[1];
-  if (bearer) return (await matches(bearer, usable(env.MUSE_TOKEN))) ? "agent" : null;
+  const bearer = /^Bearer +(\S+)$/i.exec(req.headers.get("Authorization") ?? "")?.[1];
+  if (bearer) {
+    if (await matches(bearer, usable(env.MUSE_TOKEN))) return "agent";
+    return (await matches(bearer, usable(env.HEALTH_TOKEN))) ? "health" : null;
+  }
   const cookie = readCookie(req, COOKIE);
   return cookie && (await matches(cookie, await sessionValue(env))) ? "app" : null;
 };

@@ -20,7 +20,7 @@ export const Records = () => {
           <table className="w-full text-right text-sm whitespace-nowrap tabular-nums">
             <thead className="text-xs text-sub">
               <tr>
-                {["日付", "体重", "睡眠", "体調", "食べた", "動いた"].map((label) => (
+                {["日付", "体重", "睡眠", "体調", "歩数", "食べた", "動いた"].map((label) => (
                   <th key={label} scope="col" className="px-1 py-2 font-semibold first:text-left">
                     {label}
                   </th>
@@ -36,6 +36,7 @@ export const Records = () => {
                   <td className="px-1">{d.health?.weight_kg?.toFixed(1) ?? "—"}</td>
                   <td className="px-1">{d.health?.sleep_hours ?? "—"}</td>
                   <td className="px-1">{d.health?.condition ?? "—"}</td>
+                  <td className="px-1">{d.health?.steps?.toLocaleString() ?? "—"}</td>
                   <td className="px-1">
                     {d.meals.some((m) => m.portion > 0 && m.kcal !== null)
                       ? `${d.intake_kcal.toLocaleString()}${d.unestimated_meals > 0 ? "+" : ""}`

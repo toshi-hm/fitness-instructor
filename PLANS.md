@@ -7,8 +7,8 @@ housekeeper の食事と連動する、個人用の運動管理 PWA。
 ```
 iPhone / Mac (PWA) ──cookie──┐
                              ├─ Cloudflare Worker ── D1（運動・健康・食べた量）
-Muse (Custom Connector) ─Bearer┘      ├─ housekeeper menu-api（献立の読み取りのみ）
-                                      └─ Google Calendar（予定の登録・同期）
+Muse (Custom Connector) ─Bearer┤      ├─ housekeeper menu-api（献立の読み取りのみ）
+iPhone ショートカット ─Bearer──┘      └─ Google Calendar（予定の登録・同期）
 ```
 
 - 健康データは housekeeper の DB に置かない（あちらは世帯で共有されるため）。
@@ -29,4 +29,5 @@ Muse (Custom Connector) ─Bearer┘      ├─ housekeeper menu-api（献立�
 8. [x] PWA 画面: 今日 / 記録 / 設定
 9. [x] 検証: 自動テスト、ブラウザでの通し確認、第三者レビュー
 10. [x] 本番: Cloudflare へデプロイ
-11. [ ] 実接続: housekeeper / Google / Muse / iPhone のホーム画面（README の手順 2〜5。本人の操作が必要）
+11. [x] ヘルスケア連動: iPhone のショートカットから体重・睡眠・歩数・アクティブエネルギーを受け取る
+12. [ ] 実接続: housekeeper / Google / Muse / iPhone のホーム画面（README の手順 2〜5。本人の操作が必要）
