@@ -1,0 +1,160 @@
+import { z } from "zod";
+
+const date = z.iso.date();
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "HH:MM");
+const minutes = z.number().int().min(1).max(600);
+const kcal = z.number().int().min(0).max(5000);
+const protein = z.number().min(0).max(500);
+const note = z.string().trim().max(1000);
+
+const exerciseSchema = z.strictObject({
+  name: z.string().trim().min(1).max(100),
+  sets: z.number().int().min(1).max(50).nullish(),
+  reps: z.number().int().min(1).max(1000).nullish(),
+  weight_kg: z.number().min(0).max(500).nullish(),
+  minutes: z.number().min(0).max(600).nullish(),
+  note: z.string().trim().max(200).nullish(),
+});
+
+const workoutInputSchema = z.strictObject({
+  title: z.string().trim().min(1).max(100),
+  start_time: time.nullish(),
+  minutes,
+  kcal: kcal.nullish(),
+  exercises: z.array(exerciseSchema).max(30).default([]),
+  reason: note.nullish(),
+});
+
+export const planSchema = z.strictObject({
+  days: z
+    .array(z.strictObject({ date, workouts: z.array(workoutInputSchema).max(10) }))
+    .max(31)
+    .refine((days) => new Set(days.map((d) => d.date)).size === days.length, "duplicate date")
+    .default([]),
+  meals: z
+    .array(z.strictObject({ recipe_id: z.uuid(), kcal, protein_g: protein.nullish() }))
+    .max(300)
+    .default([]),
+});
+
+export const newWorkoutSchema = workoutInputSchema.extend({ date });
+export const scheduleSchema = z.strictObject({ date, start_time: time, minutes });
+
+const notEmpty = [
+  (v: object) => Object.keys(v).length > 0,
+  "at least one field is required",
+] as const;
+
+export const workoutPatchSchema = z
+  .strictObject({
+    status: z.enum(["planned", "done", "skipped"]),
+    effort: z.number().int().min(1).max(3).nullable(),
+    note: note.nullable(),
+  })
+  .partial()
+  .refine(...notEmpty);
+
+export const mealPatchSchema = z
+  .strictObject({
+    portion: z.number().min(0).max(10),
+    kcal: kcal.nullable(),
+    protein_g: protein.nullable(),
+  })
+  .partial()
+  .refine(...notEmpty);
+
+export const healthPatchSchema = z
+  .strictObject({
+    weight_kg: z.number().min(20).max(400).nullable(),
+    sleep_hours: z.number().min(0).max(24).nullable(),
+    condition: z.number().int().min(1).max(5).nullable(),
+    note: note.nullable(),
+  })
+  .partial()
+  .refine(...notEmpty);
+
+export const profileSchema = z.strictObject({ profile: z.string().trim().max(4000) });
+
+export const loginSchema = z.strictObject({
+  email: z.string().trim().min(1).max(320),
+  password: z.string().min(1).max(200),
+  code: z
+    .string()
+    .regex(/^\d{6}$/, "6 桁の数字")
+    .optional(),
+});
+
+export const rangeSchema = z.object({ from: date, to: date }).refine(({ from, to }) => {
+  const days = (Date.parse(to) - Date.parse(from)) / 86_400_000;
+  return days >= 0 && days < 31;
+}, "range must be 1 to 31 days");
+
+export type LoginInput = z.infer<typeof loginSchema>;
+export type Exercise = z.infer<typeof exerciseSchema>;
+export type NewWorkout = z.input<typeof newWorkoutSchema>;
+export type Schedule = z.infer<typeof scheduleSchema>;
+export type WorkoutPatch = z.infer<typeof workoutPatchSchema>;
+export type MealPatch = z.infer<typeof mealPatchSchema>;
+export type HealthPatch = z.infer<typeof healthPatchSchema>;
+
+export interface Workout {
+  id: string;
+  date: string;
+  title: string;
+  start_time: string | null;
+  minutes: number;
+  kcal: number | null;
+  exercises: Exercise[];
+  reason: string | null;
+  status: "proposed" | "planned" | "done" | "skipped";
+  effort: number | null;
+  note: string | null;
+  on_calendar: boolean;
+}
+
+export interface Meal {
+  recipe_id: string;
+  slot: "breakfast" | "lunch" | "dinner";
+  name: string;
+  /** レシピ全体が何人前か */
+  servings: number | null;
+  ingredients: { name: string; quantity: number | null; unit: string | null }[];
+  cooked: boolean;
+  /** 本人が食べた量（人前） */
+  portion: number;
+  /** 1 人前の推定値 */
+  kcal: number | null;
+  protein_g: number | null;
+}
+
+export interface Health {
+  weight_kg: number | null;
+  sleep_hours: number | null;
+  condition: number | null;
+  note: string | null;
+}
+
+export interface Day {
+  date: string;
+  meals: Meal[];
+  workouts: Workout[];
+  health: Health | null;
+  intake_kcal: number;
+  intake_protein_g: number;
+  /** 食べたのに kcal が未推定で、intake_kcal に入っていない食事の数 */
+  unestimated_meals: number;
+  burned_kcal: number;
+}
+
+export interface DaysResponse {
+  profile: string;
+  housekeeper: "ok" | "error" | "unconfigured";
+  days: Day[];
+}
+
+export interface CalendarResponse {
+  status: "ok" | "error" | "disconnected" | "unconfigured";
+  /** Google 側の変更を運動の予定に取り込んだ */
+  changed: boolean;
+  events: { title: string; start: string | null; end: string | null }[];
+}

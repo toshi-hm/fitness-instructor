@@ -1,1 +1,77 @@
 # fitness-instructor
+
+[housekeeper](https://github.com/toshi-hm/housekeeper) の食事と連動する、個人用の運動管理 PWA。
+
+- housekeeper の献立から「食べた量」を記録し、摂取 kcal と運動の消費 kcal を並べて見る
+- Muse が食事・体調・運動の記録を読み、運動を提案し、実施を記録する
+- 確定した運動を Google カレンダーに登録し、カレンダー側での変更を取り込む
+
+構成とタスクは [PLANS.md](PLANS.md)、Muse 用の API 仕様は [public/muse-guide.md](public/muse-guide.md)。
+
+## 開発
+
+```bash
+bun install
+bun run dev      # ローカルの D1 を使う。URL は起動時に表示される
+bun run check    # format / lint / 型 / テスト
+```
+
+Cloudflare の操作には [cf](https://developers.cloudflare.com/cf/) を使う（設定は `cloudflare.config.ts`）。Node.js 22.19 以上が必要。
+
+`.dev.vars`（git 管理外）に、`.prod.vars`（下記）と同じ項目を書く。`APP_TOKEN` と `MUSE_TOKEN` は 32 文字以上で、本番とは別の値にする。
+
+## ログイン
+
+housekeeper と同じメールアドレスとパスワードを使う（2 段階認証が有効ならコードも必要）。`HOUSEKEEPER_USER_ID` の本人だけが入れる。
+housekeeper のパスワードを変えても、ログイン済みの端末はログアウトしない。端末を失くしたときは `APP_TOKEN` を変える。
+
+## 本番の準備
+
+1. **Cloudflare**
+
+   ```bash
+   bunx cf auth login
+   bunx cf d1 create --name fitness-instructor --primary-location-hint apac
+   ```
+
+   表示された ID を `package.json` の `config.d1_database_id` に書く（公開してよい値）。続けて:
+
+   ```bash
+   cat > .prod.vars <<EOF
+   APP_TOKEN=$(openssl rand -hex 32)
+   MUSE_TOKEN=$(openssl rand -hex 32)
+   HOUSEKEEPER_API_URL=https://<project-ref>.supabase.co/functions/v1/menu-api
+   HOUSEKEEPER_PUBLISHABLE_KEY=<housekeeper の Supabase の publishable key>
+   HOUSEKEEPER_USER_ID=<housekeeper の Supabase → Authentication → Users の自分の UID>
+   EOF
+   bun run deploy --secrets-file .prod.vars
+   ```
+
+   2 回目からは `bun run deploy` だけでよい。
+
+   値は 1Password のアイテム `fitness-instructor` で管理する。初回だけ次を実行し、成功したら `.prod.vars` を消す。
+
+   ```bash
+   eval $(op account add --signin)   # このマシンで初めて op を使うとき。2 回目からは eval $(op signin)
+   bun run secrets:save
+   ```
+
+   `APP_TOKEN` はログイン状態を保つ鍵で、入力することはない。変えると全端末がログアウトする。
+   以後は 1Password の値を編集し、`bun run secrets:push` で Cloudflare に反映する。
+
+2. **housekeeper**: housekeeper の設定 → AI エージェント連携でトークンを発行し、1Password のアイテムに入れて `bun run secrets:push`。
+   - `HOUSEKEEPER_TOKEN`: `hkp_...`
+
+3. **Google カレンダー**: Google Cloud で Calendar API を有効にし、OAuth クライアント（ウェブ アプリケーション）を作る。
+   - 対象は **Personal mode** にする。「テスト」のままだと 7 日で接続が切れる。
+   - リダイレクト URI は `https://<Worker の URL>/api/google/callback`。
+
+   `GOOGLE_CLIENT_ID` と `GOOGLE_CLIENT_SECRET` を 1Password のアイテムに入れて `bun run secrets:push`。
+
+   アプリの設定 →「接続する」。接続はサーバーに保存されるので、Mac で 1 回行えば iPhone でも使える。
+
+4. **Muse**: 「カスタムコネクタを作って」と頼み、`https://<Worker の URL>/muse-guide.md` を渡す。
+   `MUSE_TOKEN` はチャット欄ではなく、認証情報の入力欄に入れる。最初は読み取り（`GET /api/days`）だけ試す。
+   つながらない場合は、アプリの「Muse に相談（コピー & 貼り付け）」を使う。
+
+5. **iPhone**: Safari で開き、共有 →「ホーム画面に追加」。

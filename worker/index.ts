@@ -1,0 +1,348 @@
+import { z } from "zod";
+
+import {
+  type Day,
+  type DaysResponse,
+  type Health,
+  healthPatchSchema,
+  loginSchema,
+  mealPatchSchema,
+  newWorkoutSchema,
+  planSchema,
+  profileSchema,
+  rangeSchema,
+  type Schedule,
+  scheduleSchema,
+  type Workout,
+  workoutPatchSchema,
+} from "../shared/schema.ts";
+import { authenticate, createSession, LOGOUT_COOKIE, type Role } from "./auth.ts";
+import { type Env, HttpError } from "./env.ts";
+import {
+  deleteEvent,
+  disconnect,
+  finishOAuth,
+  isConnected,
+  readCalendar,
+  startOAuth,
+  upsertEvent,
+} from "./google.ts";
+import { fetchMenus } from "./housekeeper.ts";
+import { verifyOwner } from "./owner.ts";
+
+const MAX_BODY_BYTES = 500_000;
+
+const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
+  Response.json(body, { status, headers: { "Cache-Control": "no-store", ...headers } });
+
+const readBody = async <T extends z.ZodType>(req: Request, schema: T): Promise<z.output<T>> => {
+  const text = await req.text();
+  if (text.length > MAX_BODY_BYTES) throw new HttpError(413, "Payload too large");
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    throw new HttpError(400, "Invalid JSON body");
+  }
+  return schema.parse(value);
+};
+
+type WorkoutRow = Omit<Workout, "exercises" | "on_calendar"> & {
+  exercises: string;
+  on_calendar: number;
+};
+
+const toWorkout = (row: WorkoutRow): Workout => ({
+  ...row,
+  exercises: JSON.parse(row.exercises),
+  on_calendar: row.on_calendar === 1,
+});
+
+const getWorkout = async (env: Env, id: string): Promise<Workout> => {
+  const row = await env.DB.prepare("SELECT * FROM workouts WHERE id = ?")
+    .bind(id)
+    .first<WorkoutRow>();
+  if (!row) throw new HttpError(404, "Workout not found");
+  return toWorkout(row);
+};
+
+/** patch にある列だけを書く。列名は strictObject で検証済みのキーに限る。 */
+const upsert = async (
+  env: Env,
+  table: "meals" | "health",
+  key: { column: "recipe_id" | "date"; value: string },
+  patch: object,
+) => {
+  const columns = Object.keys(patch);
+  await env.DB.prepare(
+    `INSERT INTO ${table} (${[key.column, ...columns].join(", ")})
+     VALUES (?${", ?".repeat(columns.length)})
+     ON CONFLICT (${key.column}) DO UPDATE SET ${columns.map((c) => `${c} = excluded.${c}`).join(", ")}`,
+  )
+    .bind(key.value, ...Object.values(patch))
+    .run();
+};
+
+const listDates = (from: string, to: string): string[] => {
+  const dates: string[] = [];
+  for (let t = Date.parse(from); t <= Date.parse(to); t += 86_400_000) {
+    dates.push(new Date(t).toISOString().slice(0, 10));
+  }
+  return dates;
+};
+
+const getDays = async (env: Env, from: string, to: string): Promise<DaysResponse> => {
+  const [menus, workouts, health, profile] = await Promise.all([
+    fetchMenus(env, from, to),
+    env.DB.prepare(
+      "SELECT * FROM workouts WHERE date BETWEEN ? AND ? ORDER BY start_time IS NULL, start_time, rowid",
+    )
+      .bind(from, to)
+      .all<WorkoutRow>(),
+    env.DB.prepare("SELECT * FROM health WHERE date BETWEEN ? AND ?")
+      .bind(from, to)
+      .all<Health & { date: string }>(),
+    env.DB.prepare("SELECT value FROM settings WHERE key = 'profile'").first<string>("value"),
+  ]);
+  const { results: records } = await env.DB.prepare(
+    "SELECT * FROM meals WHERE recipe_id IN (SELECT value FROM json_each(?))",
+  )
+    .bind(JSON.stringify(menus.meals.map((m) => m.recipe_id)))
+    .all<{
+      recipe_id: string;
+      portion: number | null;
+      kcal: number | null;
+      protein_g: number | null;
+    }>();
+  const recordById = new Map(records.map((r) => [r.recipe_id, r]));
+
+  const days = listDates(from, to).map((date): Day => {
+    const meals = menus.meals
+      .filter((m) => m.date === date)
+      .map(({ date: _date, ...m }) => {
+        const record = recordById.get(m.recipe_id);
+        return {
+          ...m,
+          // 作った料理は、記録が無ければ 1 人前食べたとみなす
+          portion: record?.portion ?? (m.cooked ? 1 : 0),
+          kcal: record?.kcal ?? null,
+          protein_g: record?.protein_g ?? null,
+        };
+      });
+    const dayWorkouts = workouts.results.filter((w) => w.date === date).map(toWorkout);
+    const healthRow = health.results.find((h) => h.date === date);
+    const sum = (values: number[]) => Math.round(values.reduce((a, b) => a + b, 0));
+    return {
+      date,
+      meals,
+      workouts: dayWorkouts,
+      health: healthRow
+        ? {
+            weight_kg: healthRow.weight_kg,
+            sleep_hours: healthRow.sleep_hours,
+            condition: healthRow.condition,
+            note: healthRow.note,
+          }
+        : null,
+      intake_kcal: sum(meals.map((m) => m.portion * (m.kcal ?? 0))),
+      intake_protein_g: sum(meals.map((m) => m.portion * (m.protein_g ?? 0))),
+      unestimated_meals: meals.filter((m) => m.portion > 0 && m.kcal === null).length,
+      burned_kcal: sum(dayWorkouts.map((w) => (w.status === "done" ? (w.kcal ?? 0) : 0))),
+    };
+  });
+  return { profile: profile ?? "", housekeeper: menus.status, days };
+};
+
+/** 指定日の「提案」を置き換える。本人が確定・実施・見送りにした運動には触れない。 */
+const putPlan = async (env: Env, plan: z.output<typeof planSchema>) => {
+  const rows = plan.days.flatMap((d) =>
+    d.workouts.map((w) => ({
+      ...w,
+      id: crypto.randomUUID(),
+      date: d.date,
+    })),
+  );
+  await env.DB.batch([
+    env.DB.prepare(
+      "DELETE FROM workouts WHERE status = 'proposed' AND date IN (SELECT value FROM json_each(?))",
+    ).bind(JSON.stringify(plan.days.map((d) => d.date))),
+    env.DB.prepare(
+      `INSERT INTO workouts (id, date, title, start_time, minutes, kcal, exercises, reason)
+       SELECT value ->> 'id', value ->> 'date', value ->> 'title', value ->> 'start_time',
+              value ->> 'minutes', value ->> 'kcal', value -> 'exercises', value ->> 'reason'
+       FROM json_each(?)`,
+    ).bind(JSON.stringify(rows)),
+    env.DB.prepare(
+      `INSERT INTO meals (recipe_id, kcal, protein_g)
+       SELECT value ->> 'recipe_id', value ->> 'kcal', value ->> 'protein_g'
+       FROM json_each(?) WHERE true
+       ON CONFLICT (recipe_id) DO UPDATE SET kcal = excluded.kcal, protein_g = excluded.protein_g`,
+    ).bind(JSON.stringify(plan.meals)),
+  ]);
+  return {
+    workouts: rows.map(({ id, date, title }) => ({ id, date, title })),
+    meals: plan.meals.length,
+  };
+};
+
+const schedule = async (env: Env, id: string, at: Schedule) => {
+  const workout = await getWorkout(env, id);
+  if (workout.status === "done" || workout.status === "skipped") {
+    throw new HttpError(409, "Workout is already finished");
+  }
+  const save = async () => {
+    const { meta } = await env.DB.prepare(
+      "UPDATE workouts SET status = 'planned', date = ?, start_time = ?, minutes = ? WHERE id = ?",
+    )
+      .bind(at.date, at.start_time, at.minutes, id)
+      .run();
+    if (meta.changes === 0) throw new HttpError(404, "Workout not found");
+  };
+  // 未登録なら先に確定する。登録を待つ間に Muse の再提案で消されるのを防ぎ、登録に失敗しても予定は残る
+  if (!workout.on_calendar) await save();
+  try {
+    if (!(await upsertEvent(env, workout, at))) return { calendar: "disconnected" };
+  } catch (error) {
+    console.error("[google] upsert", error);
+    if (!workout.on_calendar) return { calendar: "error" };
+    // 登録済みなら、カレンダーと時刻がずれないよう何も変えない
+    throw new HttpError(502, "カレンダーを更新できなかったため、時刻は変えていません");
+  }
+  if (workout.on_calendar) await save();
+  else await env.DB.prepare("UPDATE workouts SET on_calendar = 1 WHERE id = ?").bind(id).run();
+  return { calendar: "ok" };
+};
+
+const route = async (req: Request, env: Env, url: URL, role: Role): Promise<Response> => {
+  const [resource, id, action, extra] = url.pathname.split("/").slice(2);
+  if (extra !== undefined) throw new HttpError(404, "Not found");
+  const key = [req.method, resource, id && ":id", action].filter(Boolean).join(" ");
+
+  // Muse と本人の両方が使える操作
+  switch (key) {
+    case "GET days": {
+      const { from, to } = rangeSchema.parse(Object.fromEntries(url.searchParams));
+      return json(await getDays(env, from, to));
+    }
+    case "PUT plans":
+      return json(await putPlan(env, await readBody(req, planSchema)));
+    case "PATCH workouts :id": {
+      const patch = await readBody(req, workoutPatchSchema);
+      if (role === "agent" && patch.status === "planned") {
+        throw new HttpError(403, "Only the user can confirm a plan");
+      }
+      const columns = Object.keys(patch);
+      const { meta } = await env.DB.prepare(
+        `UPDATE workouts SET ${columns.map((c) => `${c} = ?`).join(", ")} WHERE id = ?`,
+      )
+        .bind(...Object.values(patch), id)
+        .run();
+      if (meta.changes === 0) throw new HttpError(404, "Workout not found");
+      return json({ ok: true });
+    }
+    case "PUT health :id": {
+      const date = z.iso.date().parse(id);
+      await upsert(
+        env,
+        "health",
+        { column: "date", value: date },
+        await readBody(req, healthPatchSchema),
+      );
+      return json({ ok: true });
+    }
+  }
+
+  if (role !== "app") throw new HttpError(403, "Not allowed for agents");
+  switch (key) {
+    case "POST workouts": {
+      const w = await readBody(req, newWorkoutSchema);
+      const newId = crypto.randomUUID();
+      await env.DB.prepare(
+        `INSERT INTO workouts (id, date, title, start_time, minutes, kcal, exercises, reason, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'planned')`,
+      )
+        .bind(
+          newId,
+          w.date,
+          w.title,
+          w.start_time ?? null,
+          w.minutes,
+          w.kcal ?? null,
+          JSON.stringify(w.exercises),
+          w.reason ?? null,
+        )
+        .run();
+      return json({ id: newId }, 201);
+    }
+    case "PUT workouts :id schedule":
+      return json(await schedule(env, id ?? "", await readBody(req, scheduleSchema)));
+    case "DELETE workouts :id": {
+      const workout = await getWorkout(env, id ?? "");
+      if (workout.on_calendar) {
+        try {
+          await deleteEvent(env, workout.id);
+        } catch (error) {
+          console.error("[google] delete", error);
+          throw new HttpError(502, "カレンダーの予定を消せなかったため、削除を中止しました");
+        }
+      }
+      await env.DB.prepare("DELETE FROM workouts WHERE id = ?").bind(workout.id).run();
+      return json({ ok: true });
+    }
+    case "PUT meals :id": {
+      const recipeId = z.uuid().parse(id);
+      await upsert(
+        env,
+        "meals",
+        { column: "recipe_id", value: recipeId },
+        await readBody(req, mealPatchSchema),
+      );
+      return json({ ok: true });
+    }
+    case "PUT profile": {
+      const { profile } = await readBody(req, profileSchema);
+      await env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('profile', ?)")
+        .bind(profile)
+        .run();
+      return json({ ok: true });
+    }
+    case "GET calendar :id":
+      return json(await readCalendar(env, z.iso.date().parse(id)));
+    case "GET google":
+      return json({ connected: await isConnected(env) });
+    case "GET google :id":
+      if (id === "start") return startOAuth(env, url);
+      if (id === "callback") return finishOAuth(env, req, url);
+      break;
+    case "DELETE google":
+      await disconnect(env);
+      return json({ ok: true });
+    case "DELETE session":
+      return json({ ok: true }, 200, { "Set-Cookie": LOGOUT_COOKIE });
+  }
+  throw new HttpError(404, "Not found");
+};
+
+export default {
+  fetch: async (req: Request, env: Env): Promise<Response> => {
+    const url = new URL(req.url);
+    try {
+      if (req.method === "POST" && url.pathname === "/api/session") {
+        const result = await verifyOwner(env, await readBody(req, loginSchema));
+        if (result === "mfa") return json({ mfa: true });
+        return json({ mfa: false }, 200, { "Set-Cookie": await createSession(env) });
+      }
+      const role = await authenticate(req, env);
+      if (!role) throw new HttpError(401, "Unauthorized");
+      return await route(req, env, url, role);
+    } catch (error) {
+      if (error instanceof HttpError) return json({ error: error.message }, error.status);
+      if (error instanceof z.ZodError) {
+        const issues = error.issues.map((i) => ({ path: i.path.join("."), message: i.message }));
+        return json({ error: "Invalid request", issues }, 400);
+      }
+      console.error("[api]", error);
+      return json({ error: "Internal server error" }, 500);
+    }
+  },
+};
