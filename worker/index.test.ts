@@ -286,6 +286,37 @@ test("健康: 送った項目だけを更新する", async () => {
   });
 });
 
+test("運動: 実際の重量と回数を記録し、履歴は実施した分だけを新しい順に返す", async () => {
+  const add = async (date: string) =>
+    (
+      await call<{ id: string }>("app", "POST", "workouts", {
+        date,
+        title: "筋トレ",
+        minutes: 30,
+        exercises: [{ name: "スクワット", sets: 3, reps: 12, weight_kg: 20 }],
+      })
+    ).body.id;
+  const [old, recent] = [await add("2098-12-01"), await add(DATE)];
+  await add("2099-01-12");
+  const actual = [{ name: "スクワット", sets: 2, reps: 10, weight_kg: 22.5 }];
+  await call("app", "PATCH", `workouts/${old}`, { status: "done" });
+  await call("app", "PATCH", `workouts/${recent}`, { status: "done", exercises: actual });
+  const { body } = await call<{ workouts: { id: string; exercises: object[] }[] }>(
+    "muse",
+    "GET",
+    "history",
+  );
+  expect(body.workouts.map((w) => w.id)).toEqual([recent, old]);
+  expect(body.workouts[0]?.exercises).toEqual(actual);
+  const again = await add(DATE);
+  await call("app", "PATCH", `workouts/${again}`, { status: "done" });
+  const { body: after } = await call<{ workouts: { id: string }[] }>("app", "GET", "history");
+  expect(after.workouts.map((w) => w.id)).toEqual([again, recent, old]);
+  expect(
+    (await call("app", "PATCH", `workouts/${old}`, { exercises: [{ name: "" }] })).status,
+  ).toBe(400);
+});
+
 test("目標: 本人だけが変えられ、Muse も読める", async () => {
   const goals = {
     intake_kcal: 2000,

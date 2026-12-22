@@ -32,6 +32,10 @@
 
 `health` の `steps`（歩数）と `active_kcal`（アクティブエネルギー）は iPhone のヘルスケアから届く、その日の途中までの合計。`active_kcal` には運動の分も含まれるので、`burned_kcal` と足さない。
 
+### `GET /api/history`
+
+実施した運動を新しい順に最大 300 件返す。`exercises` は実際に行った重量・回数。種目ごとの伸びを見て、次の重量を決めるときに使う。
+
 ### `PUT /api/plans`
 
 運動の提案と、食事の推定値を登録する。送った日の未確定の提案は置き換わる。確定・実施済みの運動は変わらない。
@@ -89,6 +93,8 @@
 ### `PATCH /api/workouts/{id}`
 
 実施の結果を記録する。例: `{ "status": "done", "effort": 2, "note": "最後の 1 セットは 10 回" }`。`status` は `done` か `skipped`。
+
+提案と違う重量・回数・セット数で行ったと聞いたら、`exercises` に実際の内容を**全種目分**入れる（登録済みの種目を置き換える）。形式は `PUT /api/plans` と同じ。
 
 ### `PUT /api/health/YYYY-MM-DD`
 

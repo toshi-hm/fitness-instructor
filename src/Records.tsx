@@ -1,7 +1,7 @@
 import { useState } from "react";
 
-import type { Day } from "../shared/schema.ts";
-import { formatDate, useRecentDays } from "./api.ts";
+import type { Day, Exercise } from "../shared/schema.ts";
+import { formatDate, useHistory, useRecentDays } from "./api.ts";
 import { Chart } from "./Chart.tsx";
 import { ErrorText } from "./ErrorText.tsx";
 
@@ -56,6 +56,52 @@ const Summary = ({ days, goalWeight }: { days: Day[]; goalWeight: number | null 
         </div>
       ))}
     </dl>
+  );
+};
+
+const METRICS = [
+  { key: "weight_kg", label: "重量", unit: "kg" },
+  { key: "reps", label: "回数", unit: "回" },
+  { key: "minutes", label: "時間", unit: "分" },
+] as const;
+
+/** 種目ごとの伸び。期間の切り替えとは関係なく、記録のある回をすべて並べる */
+const ExerciseProgress = () => {
+  const { data: history = [], error } = useHistory();
+  const [selected, setSelected] = useState("");
+  const all = history.flatMap((w) =>
+    w.exercises.map((e): Exercise & { date: string } => ({ ...e, date: w.date })),
+  );
+  const count = (name: string) => all.filter((e) => e.name === name).length;
+  const names = [...new Set(all.map((e) => e.name))].sort((a, b) => count(b) - count(a));
+  const name = names.includes(selected) ? selected : names[0];
+  if (name === undefined) return <ErrorText error={error} />;
+  const rows = all.filter((e) => e.name === name).toReversed();
+  const metric = METRICS.find((m) => rows.some((r) => r[m.key])) ?? METRICS[0];
+  const best = Math.max(...rows.map((r) => r[metric.key] ?? 0));
+  return (
+    <section className="grid gap-2">
+      <label className="grid gap-1 text-sm font-semibold">
+        種目の伸び
+        <select
+          className="field font-normal"
+          value={name}
+          onChange={(e) => setSelected(e.target.value)}
+        >
+          {names.map((n) => (
+            <option key={n}>{n}</option>
+          ))}
+        </select>
+      </label>
+      <Chart
+        key={name}
+        title={metric.label}
+        unit={metric.unit}
+        kind="line"
+        note={best > 0 ? `これまでの最高 ${best}${metric.unit}` : undefined}
+        points={rows.map((r) => ({ label: formatDate(r.date), value: r[metric.key] ?? null }))}
+      />
+    </section>
   );
 };
 
@@ -152,6 +198,7 @@ export const Records = () => {
             )}
             goal={goals.intake_kcal}
           />
+          <ExerciseProgress />
           <details className="panel">
             <summary className="cursor-pointer text-sm font-semibold">日ごとの表</summary>
             <div className="overflow-x-auto">

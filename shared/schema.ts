@@ -74,6 +74,8 @@ export const workoutPatchSchema = z
     status: z.enum(["planned", "done", "skipped"]),
     effort: z.number().int().min(1).max(3).nullable(),
     note: note.nullable(),
+    /** 実際に行った重量・回数・セット数。提案の内容を置き換える */
+    exercises: z.array(exerciseSchema).max(30),
   })
   .partial()
   .refine(...notEmpty);

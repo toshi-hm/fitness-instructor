@@ -253,10 +253,17 @@ const route = async (req: Request, env: Env, url: URL, role: Role): Promise<Resp
       const { from, to } = rangeSchema.parse(Object.fromEntries(url.searchParams));
       return json(await getDays(env, from, to));
     }
+    case "GET history": {
+      const { results } = await env.DB.prepare(
+        "SELECT * FROM workouts WHERE status = 'done' ORDER BY date DESC, start_time DESC, rowid DESC LIMIT 300",
+      ).all<WorkoutRow>();
+      return json({ workouts: results.map(toWorkout) });
+    }
     case "PUT plans":
       return json(await putPlan(env, await readBody(req, planSchema)));
     case "PATCH workouts :id": {
-      const patch = await readBody(req, workoutPatchSchema);
+      const { exercises, ...rest } = await readBody(req, workoutPatchSchema);
+      const patch = { ...rest, ...(exercises && { exercises: JSON.stringify(exercises) }) };
       if (role === "agent" && patch.status === "planned") {
         throw new HttpError(403, "Use PUT /api/workouts/{id}/schedule to confirm a plan");
       }
