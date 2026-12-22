@@ -1,11 +1,12 @@
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 /** 画面に入ったら true。グラフの動きを、見えたときに始める */
-export const useSeen = <T extends Element>(): [RefObject<T | null>, boolean] => {
-  const ref = useRef<T>(null);
+export const useSeen = <T extends Element>(): [(element: T | null) => void, boolean] => {
+  // あとから現れた要素も見張れるよう、ref ではなく state で受け取る
+  const [element, setElement] = useState<T | null>(null);
   const [seen, setSeen] = useState(false);
   useEffect(() => {
-    if (!ref.current) return;
+    if (!element) return;
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (!entry?.isIntersecting) return;
@@ -14,8 +15,8 @@ export const useSeen = <T extends Element>(): [RefObject<T | null>, boolean] => 
       },
       { threshold: 0.3 },
     );
-    observer.observe(ref.current);
+    observer.observe(element);
     return () => observer.disconnect();
-  }, []);
-  return [ref, seen];
+  }, [element]);
+  return [setElement, seen];
 };

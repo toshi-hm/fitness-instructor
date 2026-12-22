@@ -67,6 +67,12 @@ export const WorkoutCard = ({ workout: w, index }: { workout: Workout; index: nu
       exercises: w.exercises,
     });
 
+  const calendarError = schedule.data?.calendar === "error" && (
+    <p role="alert" className="text-sm text-alert">
+      予定は保存しましたが、Google カレンダーには登録できませんでした。もう一度お試しください。
+    </p>
+  );
+
   return (
     <article
       className={`panel relative grid animate-appear gap-4 focus-within:z-10 ${w.status === "skipped" ? "text-sub" : ""}`}
@@ -159,11 +165,7 @@ export const WorkoutCard = ({ workout: w, index }: { workout: Workout; index: nu
           )}
         </div>
       )}
-      {schedule.data?.calendar === "error" && (
-        <p role="alert" className="text-sm text-alert">
-          予定は保存しましたが、Google カレンダーには登録できませんでした。もう一度お試しください。
-        </p>
-      )}
+      {dialog === null && calendarError}
       <p role="status" className="text-sm text-sub empty:hidden">
         {add.isSuccess && "今日の予定に追加しました"}
       </p>
@@ -270,6 +272,7 @@ export const WorkoutCard = ({ workout: w, index }: { workout: Workout; index: nu
             {w.status === "planned" && w.start_time ? "時間を更新する" : "この時間で予定する"}
           </button>
         </form>
+        {dialog === "schedule" && calendarError}
         <ErrorText error={schedule.error} />
       </Modal>
       <Modal title={`${w.title}の結果`} open={dialog === "result"} onClose={close}>
