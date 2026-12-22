@@ -3,6 +3,8 @@ import { z } from "zod";
 import {
   type Day,
   type DaysResponse,
+  type Goals,
+  goalsSchema,
   type Health,
   healthPatchSchema,
   loginSchema,
@@ -92,8 +94,16 @@ const listDates = (from: string, to: string): string[] => {
   return dates;
 };
 
+const NO_GOALS: Goals = {
+  intake_kcal: null,
+  protein_g: null,
+  steps: null,
+  weekly_minutes: null,
+  weight_kg: null,
+};
+
 const getDays = async (env: Env, from: string, to: string): Promise<DaysResponse> => {
-  const [menus, workouts, health, profile] = await Promise.all([
+  const [menus, workouts, health, settings] = await Promise.all([
     fetchMenus(env, from, to),
     env.DB.prepare(
       "SELECT * FROM workouts WHERE date BETWEEN ? AND ? ORDER BY start_time IS NULL, start_time, rowid",
@@ -103,8 +113,12 @@ const getDays = async (env: Env, from: string, to: string): Promise<DaysResponse
     env.DB.prepare("SELECT * FROM health WHERE date BETWEEN ? AND ?")
       .bind(from, to)
       .all<Health & { date: string }>(),
-    env.DB.prepare("SELECT value FROM settings WHERE key = 'profile'").first<string>("value"),
+    env.DB.prepare("SELECT key, value FROM settings WHERE key IN ('profile', 'goals')").all<{
+      key: string;
+      value: string;
+    }>(),
   ]);
+  const setting = (key: string) => settings.results.find((s) => s.key === key)?.value;
   const { results: records } = await env.DB.prepare(
     "SELECT * FROM meals WHERE recipe_id IN (SELECT value FROM json_each(?))",
   )
@@ -153,7 +167,8 @@ const getDays = async (env: Env, from: string, to: string): Promise<DaysResponse
       burned_kcal: sum(dayWorkouts.map((w) => (w.status === "done" ? (w.kcal ?? 0) : 0))),
     };
   });
-  return { profile: profile ?? "", housekeeper: menus.status, days };
+  const goals = { ...NO_GOALS, ...JSON.parse(setting("goals") ?? "{}") };
+  return { profile: setting("profile") ?? "", goals, housekeeper: menus.status, days };
 };
 
 /** 指定日の「提案」を置き換える。本人が確定・実施・見送りにした運動には触れない。 */
@@ -322,6 +337,11 @@ const route = async (req: Request, env: Env, url: URL, role: Role): Promise<Resp
         .run();
       return json({ ok: true });
     }
+    case "PUT goals":
+      await env.DB.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('goals', ?)")
+        .bind(JSON.stringify(await readBody(req, goalsSchema)))
+        .run();
+      return json({ ok: true });
     case "GET google":
       return json({ connected: await isConnected(env) });
     case "GET google :id":

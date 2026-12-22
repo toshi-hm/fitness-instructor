@@ -1,6 +1,8 @@
 import {
+  keepPreviousData,
   type QueryClient,
   useMutation,
+  useQueries,
   useQuery,
   useQueryClient,
   type UseQueryResult,
@@ -8,7 +10,9 @@ import {
 
 import type {
   CalendarResponse,
+  Day,
   DaysResponse,
+  Goals,
   HealthPatch,
   LoginInput,
   MealPatch,
@@ -46,6 +50,12 @@ const request = async <T>(method: string, path: string, body?: unknown): Promise
 export const addDays = (date: string, n: number): string =>
   new Date(Date.parse(date) + n * 86_400_000).toISOString().slice(0, 10);
 
+/** その日を含む週（月曜はじまり）の 7 日 */
+export const weekOf = (date: string): string[] => {
+  const monday = addDays(date, -((new Date(date).getUTCDay() + 6) % 7));
+  return Array.from({ length: 7 }, (_, i) => addDays(monday, i));
+};
+
 /** 日本時間の今日 */
 export const today = (): string => new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
 
@@ -61,7 +71,32 @@ export const useDays = (from: string, to: string): UseQueryResult<DaysResponse> 
   useQuery({
     queryKey: ["days", from, to],
     queryFn: () => request<DaysResponse>("GET", `days?from=${from}&to=${to}`),
+    // 日付を移動しても、読み込みのたびに画面を空にしない
+    placeholderData: keepPreviousData,
   });
+
+/** 今日までの length 日分。API は 1 回 31 日までなので 30 日ずつ読む */
+export const useRecentDays = (length: number) => {
+  const end = today();
+  const chunks = Array.from({ length: Math.ceil(length / 30) }, (_, i) => {
+    const to = addDays(end, -30 * i);
+    return { from: addDays(to, 1 - Math.min(30, length)), to };
+  }).reverse();
+  return useQueries({
+    queries: chunks.map(({ from, to }) => ({
+      queryKey: ["days", from, to],
+      queryFn: () => request<DaysResponse>("GET", `days?from=${from}&to=${to}`),
+    })),
+    combine: (results) => ({
+      days: results.every((r) => r.data)
+        ? results.flatMap((r): Day[] => r.data?.days ?? [])
+        : undefined,
+      goals: results.at(-1)?.data?.goals,
+      mealsFailed: results.some((r) => r.data?.housekeeper === "error"),
+      error: results.find((r) => r.error)?.error ?? null,
+    }),
+  });
+};
 
 export const useCalendar = (date: string) => {
   const client = useQueryClient();
@@ -107,6 +142,7 @@ const actions = {
   putHealth: ({ date, ...patch }: HealthPatch & { date: string }) =>
     request("PUT", `health/${date}`, patch),
   putProfile: (profile: string) => request("PUT", "profile", { profile }),
+  putGoals: (goals: Goals) => request("PUT", "goals", goals),
   disconnectGoogle: () => request("DELETE", "google"),
 };
 type Actions = typeof actions;

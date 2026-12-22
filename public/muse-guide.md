@@ -28,7 +28,7 @@
 
 ### `GET /api/days?from=YYYY-MM-DD&to=YYYY-MM-DD`
 
-最大 31 日分の食事・運動・健康の記録と `profile` を返す。`housekeeper` が `ok` 以外なら、食事は取得できていない（食べていないという意味ではない）。
+最大 31 日分の食事・運動・健康の記録と、`profile`・`goals` を返す。`goals` は利用者が決めた目標（1 日の `intake_kcal`・`protein_g`・`steps`、月曜はじまりの週の運動時間 `weekly_minutes`、目標体重 `weight_kg`）で、null は目標なし。変更は利用者がアプリで行う。`housekeeper` が `ok` 以外なら、食事は取得できていない（食べていないという意味ではない）。
 
 `health` の `steps`（歩数）と `active_kcal`（アクティブエネルギー）は iPhone のヘルスケアから届く、その日の途中までの合計。`active_kcal` には運動の分も含まれるので、`burned_kcal` と足さない。
 

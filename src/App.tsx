@@ -7,9 +7,14 @@ import { Settings } from "./Settings.tsx";
 import { Today } from "./Today.tsx";
 
 const TABS = [
-  { id: "today", label: "今日", view: Today },
-  { id: "records", label: "記録", view: Records },
-  { id: "settings", label: "設定", view: Settings },
+  { id: "today", label: "今日", view: Today, icon: "M5 5h14v15H5zM5 10h14M9 3v4M15 3v4" },
+  { id: "records", label: "記録", view: Records, icon: "M4 20h16M7 20v-6M12 20V5M17 20v-9" },
+  {
+    id: "settings",
+    label: "設定",
+    view: Settings,
+    icon: "M4 7h9M17 7h3M4 17h3M11 17h9M13 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M7 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0",
+  },
 ] as const;
 
 const Login = () => {
@@ -96,10 +101,23 @@ export const App = () => {
           {TABS.map((t) => (
             <button
               key={t.id}
-              className={`min-h-14 text-sm font-semibold ${t.id === tab ? "text-accent underline decoration-2 underline-offset-8" : "text-sub"}`}
+              className={`grid min-h-14 place-content-center justify-items-center gap-0.5 text-xs font-semibold ${t.id === tab ? "text-accent" : "text-sub"}`}
               aria-current={t.id === tab ? "page" : undefined}
               onClick={() => setTab(t.id)}
             >
+              <span
+                className={`rounded-full px-4 py-0.5 ${t.id === tab ? "bg-soft" : ""}`}
+                aria-hidden="true"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  className="size-6 fill-none stroke-current stroke-2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d={t.icon} />
+                </svg>
+              </span>
               {t.label}
             </button>
           ))}

@@ -99,6 +99,15 @@ export const healthPatchSchema = z
 
 export const profileSchema = z.strictObject({ profile: z.string().trim().max(4000) });
 
+/** null は目標なし */
+export const goalsSchema = z.strictObject({
+  intake_kcal: z.number().int().min(500).max(10_000).nullable(),
+  protein_g: z.number().int().min(1).max(500).nullable(),
+  steps: z.number().int().min(100).max(100_000).nullable(),
+  weekly_minutes: z.number().int().min(1).max(5000).nullable(),
+  weight_kg: z.number().min(20).max(400).nullable(),
+});
+
 export const loginSchema = z.strictObject({
   email: z.string().trim().min(1).max(320),
   password: z.string().min(1).max(200),
@@ -113,6 +122,7 @@ export const rangeSchema = z.object({ from: date, to: date }).refine(({ from, to
   return days >= 0 && days < 31;
 }, "range must be 1 to 31 days");
 
+export type Goals = z.infer<typeof goalsSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type Exercise = z.infer<typeof exerciseSchema>;
 export type NewWorkout = z.input<typeof newWorkoutSchema>;
@@ -176,6 +186,7 @@ export interface Day {
 
 export interface DaysResponse {
   profile: string;
+  goals: Goals;
   housekeeper: "ok" | "error" | "unconfigured";
   days: Day[];
 }
