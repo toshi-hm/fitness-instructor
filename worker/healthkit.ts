@@ -17,25 +17,16 @@ const lines = z
       .filter(Boolean),
   );
 
-/**
- * データが無い日は空か 0 が届く。手入力の値を消さないよう、未指定として扱う。
- * 読めない値は、ほかの項目の保存を止めずに、届いた値を添えて知らせる
- */
-const amount = (label: string, min: number, max: number) =>
-  lines.transform((values): { value?: number; skipped?: string } => {
-    if (values.length === 0) return {};
-    const value = Number(/^[\d.]+/.exec(values[0]?.replaceAll(",", "") ?? "")?.[0]);
-    if (values.length === 1 && value === 0) return {};
-    if (values.length === 1 && value >= min && value <= max) return { value };
-    const reason = values.length > 1 ? `値が ${values.length} 件` : `${min}〜${max} の数値でない`;
-    return { skipped: `${label}は保存せず（${reason}）: ${values.join("、").slice(0, 40)}` };
-  });
-
 export const healthkitSchema = z.strictObject({
   date: z.iso.date().optional(),
-  weight_kg: amount("体重", 20, 400),
-  steps: amount("歩数", 1, 200_000),
-  active_kcal: amount("アクティブ", 0, 20_000),
+  /** 検索した日数。指定すると、抜けた過去の日もまとめて埋める */
+  days: z.coerce.number().int().min(2).max(31).optional(),
+  weight_kg: lines,
+  weight_date: lines,
+  steps: lines,
+  steps_date: lines,
+  active_kcal: lines,
+  active_date: lines,
   sleep_start: lines,
   sleep_end: lines,
   sleep_value: lines,
@@ -45,14 +36,66 @@ const AWAKE = /bed|awake|ベッド|就寝|覚/i;
 const ASLEEP = /sleep|core|deep|rem|睡眠|コア|深い|レム/i;
 
 type Input = z.output<typeof healthkitSchema>;
+interface Patch {
+  weight_kg?: number;
+  sleep_hours?: number;
+  steps?: number;
+  active_kcal?: number;
+}
 
-/** 前日 18 時〜当日 18 時の睡眠時間。Watch と iPhone の記録が重なる分は 1 回だけ数える */
-const sleepHours = (input: Input, date: string) => {
-  const { sleep_start: starts, sleep_end: ends, sleep_value: values } = input;
+/** 時差の無い日時や日付だけの値を通すと、時刻が黙ってずれる */
+const parseTime = (text = "") =>
+  /T.*(Z|[+-]\d{2}:?\d{2})$/.test(text) ? Date.parse(text) : Number.NaN;
+
+const dayOf = (time: number) => new Date(time + JST).toISOString().slice(0, 10);
+
+const AMOUNTS = [
+  { key: "weight_kg", dates: "weight_date", label: "体重", min: 20, max: 400, digits: 1 },
+  { key: "steps", dates: "steps_date", label: "歩数", min: 1, max: 200_000, digits: 0 },
+  { key: "active_kcal", dates: "active_date", label: "アクティブ", min: 0, max: 20_000, digits: 0 },
+] as const;
+
+/**
+ * 日ごとの値を取り出す。データが無い日は空か 0 が届くので、手入力の値を消さないよう未指定として扱う。
+ * 読めない値は、ほかの保存を止めずに、届いた値を添えて知らせる
+ */
+const readAmount = (
+  input: Input,
+  { key, dates: datesKey, label, min, max, digits }: (typeof AMOUNTS)[number],
+  from: string,
+  today: string,
+) => {
+  const values = input[key];
+  const dates = input[datesKey];
+  const found = new Map<string, { time: number; value: number }>();
+  const skip = (reason: string, shown = values.join("、")) => ({
+    found: new Map<string, { time: number; value: number }>(),
+    skipped: `${label}は保存せず（${reason}）: ${shown.slice(0, 40)}`,
+  });
+  if (dates.length === 0 && values.length > 1) return skip(`値が ${values.length} 件`);
+  if (dates.length > 0 && dates.length !== values.length) {
+    return skip(`値 ${values.length} 件に日付 ${dates.length} 件`);
+  }
+  for (const [i, text] of values.entries()) {
+    const time = dates.length > 0 ? parseTime(dates[i]) : 0;
+    if (Number.isNaN(time)) return skip("日付が時刻を含む ISO 8601 でない", dates[i]);
+    const day = dates.length > 0 ? dayOf(time) : today;
+    if (day < from || day > today) continue;
+    const value = Number(/^[\d.]+/.exec(text.replaceAll(",", ""))?.[0]);
+    if (value === 0) continue;
+    if (!(value >= min && value <= max)) return skip(`${min}〜${max} の数値でない`, text);
+    const other = found.get(day);
+    // 体重は 1 日に何度も測るので最後の値。合計は 1 日 1 件のはずで、複数なら日別になっていない
+    if (other && key !== "weight_kg") return skip("同じ日に値が複数");
+    if (!other || other.time < time) found.set(day, { time, value: Number(value.toFixed(digits)) });
+  }
+  return { found, skipped: undefined };
+};
+
+const readSleep = ({ sleep_start: starts, sleep_end: ends, sleep_value: values }: Input) => {
   if (starts.length !== ends.length || starts.length !== values.length) {
     throw new HttpError(400, "睡眠の開始・終了・種類の件数が一致しません");
   }
-  const to = Date.parse(`${date}T18:00:00+09:00`);
   const unknown = new Set<string>();
   const spans: [number, number][] = [];
   values.forEach((value, i) => {
@@ -61,49 +104,66 @@ const sleepHours = (input: Input, date: string) => {
       unknown.add(value);
       return;
     }
-    // 時差の無い日時や日付だけの値を通すと、睡眠時間が黙ってずれる
-    const parse = (text = "") =>
-      /T.*(Z|[+-]\d{2}:?\d{2})$/.test(text) ? Date.parse(text) : Number.NaN;
-    const start = parse(starts[i]);
-    const end = parse(ends[i]);
+    const start = parseTime(starts[i]);
+    const end = parseTime(ends[i]);
     if (!(start <= end)) {
       throw new HttpError(400, "睡眠の日時は、時刻を含む ISO 8601 形式にしてください");
     }
-    spans.push([Math.max(start, to - DAY), Math.min(end, to)]);
+    spans.push([start, end]);
   });
-  let total = 0;
-  let last = 0;
-  for (const [start, end] of spans.sort((a, b) => a[0] - b[0])) {
-    total += Math.max(0, end - Math.max(start, last));
-    last = Math.max(last, end);
-  }
-  return { hours: Math.round(total / 360_000) / 10, unknown: [...unknown] };
+  return { spans: spans.sort((a, b) => a[0] - b[0]), unknown: [...unknown] };
 };
 
-/** 届いた値から、保存する項目と、iPhone に表示する文を作る */
+/** 前日 18 時〜当日 18 時の睡眠時間。Watch と iPhone の記録が重なる分は 1 回だけ数える */
+const sleepHours = (spans: [number, number][], date: string) => {
+  const to = Date.parse(`${date}T18:00:00+09:00`);
+  let total = 0;
+  let last = to - DAY;
+  for (const [start, end] of spans) {
+    total += Math.max(0, Math.min(end, to) - Math.max(start, last));
+    last = Math.max(last, end);
+  }
+  return Math.round(total / 360_000) / 10;
+};
+
+/** 届いた値から、保存する日ごとの項目と、iPhone に表示する文を作る */
 export const readHealthkit = (input: Input) => {
-  const date = input.date ?? new Date(Date.now() + JST).toISOString().slice(0, 10);
-  const { hours, unknown } = sleepHours(input, date);
-  const amounts = [input.weight_kg, input.steps, input.active_kcal];
-  const [weight_kg, steps, active_kcal] = amounts.map((a) => a.value);
-  const patch = {
-    ...(weight_kg && { weight_kg: Math.round(weight_kg * 10) / 10 }),
-    ...(hours && { sleep_hours: hours }),
-    ...(steps && { steps: Math.round(steps) }),
-    ...(active_kcal && { active_kcal: Math.round(active_kcal) }),
-  };
+  const today = input.date ?? dayOf(Date.now());
+  // 検索範囲の端の日は途中からの値しか無い。睡眠は前日 18 時から数えるので、もう 1 日除く
+  const back = input.days ? input.days - 2 : 0;
+  const { spans, unknown } = readSleep(input);
+  const amounts = AMOUNTS.map((a) => ({
+    key: a.key,
+    ...readAmount(input, a, dayOf(Date.parse(today) - back * DAY), today),
+  }));
+  const days: { date: string; patch: Patch }[] = [];
+  for (let i = 0; i <= back; i++) {
+    const date = dayOf(Date.parse(today) - i * DAY);
+    const patch: Patch = {};
+    for (const { key, found } of amounts) {
+      const value = found.get(date)?.value;
+      if (value) patch[key] = value;
+    }
+    const hours = sleepHours(spans, date);
+    if (hours) patch.sleep_hours = hours;
+    if (Object.keys(patch).length > 0) days.push({ date, patch });
+  }
+  const now = days.find((d) => d.date === today)?.patch;
+  const past = days.filter((d) => d.date !== today);
   const saved = [
-    patch.weight_kg && `体重 ${patch.weight_kg}kg`,
-    patch.sleep_hours && `睡眠 ${patch.sleep_hours}時間`,
-    patch.steps && `歩数 ${patch.steps}`,
-    patch.active_kcal && `アクティブ ${patch.active_kcal}kcal`,
+    now?.weight_kg && `体重 ${now.weight_kg}kg`,
+    now?.sleep_hours && `睡眠 ${now.sleep_hours}時間`,
+    now?.steps && `歩数 ${now.steps}`,
+    now?.active_kcal && `アクティブ ${now.active_kcal}kcal`,
   ].filter(Boolean);
   const message = [
-    saved.length > 0 ? `${date} に保存: ${saved.join("・")}` : "保存できるデータがありません",
+    saved.length > 0 && `${today} に保存: ${saved.join("・")}`,
+    past.length > 0 && `過去 ${past.length} 日分も更新（${past.at(-1)?.date} から）`,
+    days.length === 0 && "保存できるデータがありません",
     ...amounts.map((a) => a.skipped),
     unknown.length > 0 && `睡眠として数えなかった種類: ${unknown.join("、")}`,
   ]
     .filter(Boolean)
     .join("\n");
-  return { date, patch, message };
+  return { days, message };
 };

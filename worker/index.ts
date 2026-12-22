@@ -225,8 +225,8 @@ const route = async (req: Request, env: Env, url: URL, role: Role): Promise<Resp
 
   if (role === "health") {
     if (key !== "POST healthkit") throw new HttpError(403, "Not allowed for this token");
-    const { date, patch, message } = readHealthkit(await readBody(req, healthkitSchema));
-    if (Object.keys(patch).length > 0) {
+    const { days, message } = readHealthkit(await readBody(req, healthkitSchema));
+    for (const { date, patch } of days) {
       await upsert(env, "health", { column: "date", value: date }, patch);
     }
     return json({ message });

@@ -329,6 +329,33 @@ test("ヘルスケア: 読めない値だけを飛ばして知らせ、残りは
   });
 });
 
+test("ヘルスケア: days を付けると抜けた日も埋め、範囲の端の日は変えない", async () => {
+  const past = async (date: string) =>
+    (await call<DaysResponse>("app", "GET", `days?from=${date}&to=${date}`)).body.days[0]?.health;
+  await call("health", "POST", "healthkit", { date: "2099-01-08", steps: 9000 });
+  const send = (body: object) =>
+    call("health", "POST", "healthkit", { date: DATE, days: "3", ...body });
+  const { body } = await send({
+    steps: "50\n7000\n8000",
+    steps_date: "2099-01-08T00:00:00+09:00\n2099-01-08T15:00:00Z\n2099-01-10T00:00:00+09:00",
+    weight_kg: "61\n60.2",
+    weight_date: "2099-01-09T07:00:00+09:00\n2099-01-09T21:00:00+09:00",
+    sleep_start: "2099-01-08T23:00:00+09:00\n2099-01-09T23:00:00+09:00",
+    sleep_end: "2099-01-09T05:00:00+09:00\n2099-01-10T06:00:00+09:00",
+    sleep_value: "コア\nコア",
+  });
+  expect(body.message).toContain("2099-01-10 に保存: 睡眠 7時間・歩数 8000");
+  expect(body.message).toContain("過去 1 日分も更新");
+  expect(await past("2099-01-08")).toMatchObject({ steps: 9000, sleep_hours: null });
+  expect(await past("2099-01-09")).toMatchObject({ steps: 7000, weight_kg: 60.2, sleep_hours: 6 });
+  const at = "2099-01-10T00:00:00+09:00";
+  expect((await send({ steps: "1\n2", steps_date: `${at}\n${at}` })).body.message).toContain(
+    "同じ日に値が複数",
+  );
+  expect((await send({ steps: "1", steps_date: "2099/01/10" })).body.message).toContain("ISO 8601");
+  expect((await getDay()).health?.steps).toBe(8000);
+});
+
 test("ヘルスケア: 睡眠は重なりと覚醒を除き、前日 18 時からの分だけを数える", async () => {
   const sleep = (rows: [string, string, string][]) =>
     call("health", "POST", "healthkit", {
