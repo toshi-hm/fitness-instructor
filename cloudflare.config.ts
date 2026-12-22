@@ -19,6 +19,7 @@ export default defineConfig(({ mode }) => ({
       HOUSEKEEPER_USER_ID: bindings.secret(),
       // 任意の連携。cf dev は宣言した値しか .dev.vars から読まないため、開発時だけ宣言する
       ...(mode === "development" && {
+        HEALTH_TOKEN: bindings.secret(),
         HOUSEKEEPER_TOKEN: bindings.secret(),
         GOOGLE_CLIENT_ID: bindings.secret(),
         GOOGLE_CLIENT_SECRET: bindings.secret(),

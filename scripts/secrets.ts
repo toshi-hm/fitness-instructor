@@ -8,6 +8,7 @@ const ITEM = "fitness-instructor";
 const WORKER = "fitness-instructor";
 const TOKENS = ["APP_TOKEN", "MUSE_TOKEN"];
 const OTHERS = [
+  "HEALTH_TOKEN",
   "HOUSEKEEPER_API_URL",
   "HOUSEKEEPER_PUBLISHABLE_KEY",
   "HOUSEKEEPER_USER_ID",

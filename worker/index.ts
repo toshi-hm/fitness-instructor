@@ -27,6 +27,7 @@ import {
   startOAuth,
   upsertEvent,
 } from "./google.ts";
+import { healthkitSchema, readHealthkit } from "./healthkit.ts";
 import { fetchMenus } from "./housekeeper.ts";
 import { verifyOwner } from "./owner.ts";
 
@@ -142,6 +143,8 @@ const getDays = async (env: Env, from: string, to: string): Promise<DaysResponse
             sleep_hours: healthRow.sleep_hours,
             condition: healthRow.condition,
             note: healthRow.note,
+            steps: healthRow.steps,
+            active_kcal: healthRow.active_kcal,
           }
         : null,
       intake_kcal: sum(meals.map((m) => m.portion * (m.kcal ?? 0))),
@@ -219,6 +222,15 @@ const route = async (req: Request, env: Env, url: URL, role: Role): Promise<Resp
   const [resource, id, action, extra] = url.pathname.split("/").slice(2);
   if (extra !== undefined) throw new HttpError(404, "Not found");
   const key = [req.method, resource, id && ":id", action].filter(Boolean).join(" ");
+
+  if (role === "health") {
+    if (key !== "POST healthkit") throw new HttpError(403, "Not allowed for this token");
+    const { date, patch, message } = readHealthkit(await readBody(req, healthkitSchema));
+    if (Object.keys(patch).length > 0) {
+      await upsert(env, "health", { column: "date", value: date }, patch);
+    }
+    return json({ message });
+  }
 
   // Muse と本人の両方が使える操作
   switch (key) {

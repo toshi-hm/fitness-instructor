@@ -156,6 +156,10 @@ export interface Health {
   sleep_hours: number | null;
   condition: number | null;
   note: string | null;
+  /** iPhone のヘルスケアから届く、その日の合計 */
+  steps: number | null;
+  /** 運動の分も含むので、burned_kcal には足さない */
+  active_kcal: number | null;
 }
 
 export interface Day {

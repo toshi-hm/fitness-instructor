@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, test } from "bun:test";
@@ -9,6 +9,7 @@ import worker from "./index.ts";
 
 const APP = "a".repeat(32);
 const MUSE = "m".repeat(32);
+const HEALTH = "h".repeat(32);
 const OWNER = "22222222-2222-4222-8222-222222222222";
 const LOGIN = { email: "me@example.com", password: "pw" };
 const RECIPE = "11111111-1111-4111-8111-111111111111";
@@ -18,7 +19,10 @@ const realFetch = globalThis.fetch;
 /** D1 のうち、このアプリが使う部分だけを本物の SQLite で動かす */
 const createDb = (): Env["DB"] => {
   const db = new Database(":memory:");
-  db.exec(readFileSync(new URL("../migrations/0001_init.sql", import.meta.url), "utf8"));
+  const migrations = new URL("../migrations/", import.meta.url);
+  for (const file of readdirSync(migrations).sort()) {
+    db.exec(readFileSync(new URL(file, migrations), "utf8"));
+  }
   const prepare = (sql: string, args: (string | number | null)[] = []) => ({
     bind: (...next: (string | number | null)[]) => prepare(sql, next),
     all: async () => ({ results: db.query(sql).all(...args) }),
@@ -44,13 +48,17 @@ let account: { id: string; factors?: object[] };
 let google: (method: string, url: URL) => Response | Promise<Response>;
 
 const call = async <T = Record<string, unknown>>(
-  as: "app" | "muse" | "none",
+  as: "app" | "muse" | "health" | "none",
   method: string,
   path: string,
   body?: unknown,
 ) => {
   const headers: Record<string, string> =
-    as === "app" ? { Cookie: cookie } : as === "muse" ? { Authorization: `Bearer ${MUSE}` } : {};
+    as === "app"
+      ? { Cookie: cookie }
+      : as === "none"
+        ? {}
+        : { Authorization: `Bearer ${as === "muse" ? MUSE : HEALTH}` };
   const res = await worker.fetch(
     new Request(`https://fit.test/api/${path}`, {
       method,
@@ -87,6 +95,7 @@ beforeEach(async () => {
     DB: createDb(),
     APP_TOKEN: APP,
     MUSE_TOKEN: MUSE,
+    HEALTH_TOKEN: HEALTH,
     HOUSEKEEPER_API_URL: "https://hk.test/menu-api",
     HOUSEKEEPER_TOKEN: "hkp_x",
     HOUSEKEEPER_PUBLISHABLE_KEY: "pk",
@@ -272,7 +281,56 @@ test("健康: 送った項目だけを更新する", async () => {
     sleep_hours: 7,
     condition: null,
     note: null,
+    steps: null,
+    active_kcal: null,
   });
+});
+
+test("ヘルスケア: 専用トークンは記録を送れるだけで、読み取りも他の操作もできない", async () => {
+  expect((await call("health", "GET", `days?from=${DATE}&to=${DATE}`)).status).toBe(403);
+  expect((await call("health", "PUT", `health/${DATE}`, { weight_kg: 60 })).status).toBe(403);
+  expect((await call("health", "GET", `calendar/${DATE}`)).status).toBe(403);
+  expect((await call("muse", "POST", "healthkit", { steps: 1 })).status).toBe(403);
+  env.HEALTH_TOKEN = undefined;
+  expect((await call("health", "POST", "healthkit", { steps: 1 })).status).toBe(401);
+});
+
+test("ヘルスケア: 空と 0 は手入力の値を消さず、届いた値だけを上書きする", async () => {
+  await call("app", "PUT", `health/${DATE}`, { weight_kg: 60.5, sleep_hours: 7, note: "快調" });
+  const send = (body: object) => call("health", "POST", "healthkit", { date: DATE, ...body });
+  await send({ weight_kg: "", steps: "8,123 歩", active_kcal: 412.6, sleep_start: "" });
+  expect((await getDay()).health).toMatchObject({
+    weight_kg: 60.5,
+    sleep_hours: 7,
+    note: "快調",
+    steps: 8123,
+    active_kcal: 413,
+  });
+  expect((await getDay()).burned_kcal).toBe(0);
+  expect((await send({ weight_kg: 0 })).body).toEqual({ message: "保存できるデータがありません" });
+  expect((await send({ steps: "100\n200" })).status).toBe(400);
+  expect((await send({ weight_kg: "abc" })).status).toBe(400);
+});
+
+test("ヘルスケア: 睡眠は重なりと覚醒を除き、前日 18 時からの分だけを数える", async () => {
+  const sleep = (rows: [string, string, string][]) =>
+    call("health", "POST", "healthkit", {
+      date: DATE,
+      sleep_start: rows.map((r) => r[0]).join("\n"),
+      sleep_end: rows.map((r) => r[1]).join("\n"),
+      sleep_value: rows.map((r) => r[2]).join("\n"),
+    });
+  const { body } = await sleep([
+    ["2099-01-09T01:00:00+09:00", "2099-01-09T07:00:00+09:00", "コア"],
+    ["2099-01-10T01:00:00+09:00", "2099-01-10T06:00:00+09:00", "Core"],
+    ["2099-01-09T23:00:00+09:00", "2099-01-10T02:00:00+09:00", "睡眠"],
+    ["2099-01-10T06:00:00+09:00", "2099-01-10T06:30:00+09:00", "覚醒"],
+    ["2099-01-09T22:00:00+09:00", "2099-01-10T08:00:00+09:00", "In Bed"],
+    ["2099-01-10T08:00:00+09:00", "2099-01-10T09:00:00+09:00", "なにか"],
+  ]);
+  expect((await getDay()).health?.sleep_hours).toBe(7);
+  expect(body.message).toContain("数えなかった種類: なにか");
+  expect((await sleep([["2099/01/10 1:00", "2099/01/10 6:00", "コア"]])).status).toBe(400);
 });
 
 test("カレンダー: 日付をまたぐ終了時刻で登録し、再登録は更新になる", async () => {

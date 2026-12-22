@@ -50,7 +50,7 @@ const HealthForm = ({ day }: { day: Day }) => {
   const h = day.health;
   return (
     <form
-      key={JSON.stringify(h)}
+      key={JSON.stringify([h?.weight_kg, h?.sleep_hours, h?.condition, h?.note])}
       className="grid grid-cols-3 gap-3"
       onSubmit={(e) => {
         e.preventDefault();
@@ -59,10 +59,13 @@ const HealthForm = ({ day }: { day: Day }) => {
           const value = form.get(name);
           return value ? Number(value) : null;
         };
+        const weight_kg = num("weight_kg");
+        const sleep_hours = num("sleep_hours");
         save.mutate({
           date: day.date,
-          weight_kg: num("weight_kg"),
-          sleep_hours: num("sleep_hours"),
+          // 画面を開いたあとにヘルスケアから届いた値を、古い表示で消さない
+          ...(weight_kg !== (h?.weight_kg ?? null) && { weight_kg }),
+          ...(sleep_hours !== (h?.sleep_hours ?? null) && { sleep_hours }),
           condition: num("condition"),
           note: String(form.get("note")).trim() || null,
         });
@@ -248,6 +251,17 @@ export const Today = () => {
 
           <section className="grid gap-3">
             <h2 className="font-bold">体調</h2>
+            {day.health && (day.health.steps !== null || day.health.active_kcal !== null) && (
+              <p className="text-sm text-sub tabular-nums">
+                {[
+                  day.health.steps !== null && `歩数 ${day.health.steps.toLocaleString()}歩`,
+                  day.health.active_kcal !== null &&
+                    `アクティブ ${day.health.active_kcal.toLocaleString()}kcal（運動の分を含む）`,
+                ]
+                  .filter(Boolean)
+                  .join("・")}
+              </p>
+            )}
             <HealthForm key={date} day={day} />
           </section>
 

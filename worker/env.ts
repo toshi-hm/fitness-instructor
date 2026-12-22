@@ -5,6 +5,8 @@ export interface Env {
   /** ログイン状態を保つ cookie の鍵。変えると全端末がログアウトする */
   APP_TOKEN?: string;
   MUSE_TOKEN?: string;
+  /** iPhone のショートカット用。ヘルスケアの記録だけができる */
+  HEALTH_TOKEN?: string;
   HOUSEKEEPER_API_URL?: string;
   HOUSEKEEPER_TOKEN?: string;
   HOUSEKEEPER_PUBLISHABLE_KEY?: string;
