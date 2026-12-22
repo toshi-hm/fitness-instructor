@@ -292,6 +292,31 @@ test("カレンダー: 日付をまたぐ終了時刻で登録し、再登録は
   expect(calls.at(-1)?.method).toBe("PATCH");
 });
 
+test("カレンダー: 色・通知・場所は指定した項目だけを送る", async () => {
+  await connectGoogle();
+  const id = await addWorkout();
+  const at = { date: DATE, start_time: "07:00", minutes: 30 };
+  const put = async (options: object) => {
+    const { status } = await call("muse", "PUT", `workouts/${id}/schedule`, { ...at, ...options });
+    return { status, event: JSON.parse(calls.at(-1)?.body ?? "") };
+  };
+  expect(
+    (await put({ color: "tomato", reminder_minutes: 10, location: "ジム" })).event,
+  ).toMatchObject({
+    colorId: "11",
+    location: "ジム",
+    reminders: { useDefault: false, overrides: [{ method: "popup", minutes: 10 }] },
+  });
+  const { event } = await put({ reminder_minutes: null });
+  expect(event.reminders).toEqual({ useDefault: false, overrides: [] });
+  expect(event).not.toHaveProperty("colorId");
+  expect(event).not.toHaveProperty("location");
+  expect((await put({})).event).not.toHaveProperty("reminders");
+  expect(
+    (await call("muse", "PUT", `workouts/${id}/schedule`, { ...at, color: "red" })).status,
+  ).toBe(400);
+});
+
 test("カレンダー: 失敗時、未登録なら予定を残し、登録済みなら時刻を変えない", async () => {
   await connectGoogle();
   const id = await addWorkout();

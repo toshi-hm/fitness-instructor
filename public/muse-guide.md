@@ -76,7 +76,13 @@
 
 運動を確定し、Google カレンダーに登録する。登録済みなら同じ予定の日時を変える。例: `{ "date": "2026-12-23", "start_time": "19:00", "minutes": 30 }`（3 つとも必須）。
 
-応答の `calendar` が `ok` なら登録済み。`disconnected` か `error` なら、運動は確定したがカレンダーには入っていないので、利用者にそう伝える。502 なら日時は変わっていない。404 なら提案が置き換わっているので、`GET /api/days` で読み直す。
+次も指定できる。省略した項目は、新規なら Google カレンダーの既定、登録済みなら今の設定のまま。色などの好みが `profile` に書いてあれば、それに従う。
+
+- `color`: `lavender` / `sage`（薄緑）/ `grape`（紫）/ `flamingo`（ピンク）/ `banana`（黄）/ `tangerine`（オレンジ）/ `peacock`（水色）/ `graphite`（灰）/ `blueberry`（青）/ `basil`（緑）/ `tomato`（赤）
+- `reminder_minutes`: 開始の何分前に通知するか（0〜40320）。`null` なら通知しない
+- `location`: 場所。`""` なら消す
+
+応答の `calendar` が `ok` なら登録済み。`disconnected` か `error` なら、運動は確定したがカレンダーには入っていない（色などの指定も保存されない）ので、利用者にそう伝える。502 なら日時は変わっていない。404 なら提案が置き換わっているので、`GET /api/days` で読み直す。
 
 ### `PATCH /api/workouts/{id}`
 

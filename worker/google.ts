@@ -1,4 +1,9 @@
-import type { CalendarResponse, Schedule, Workout } from "../shared/schema.ts";
+import {
+  type CalendarResponse,
+  EVENT_COLORS,
+  type Schedule,
+  type Workout,
+} from "../shared/schema.ts";
 import { readCookie } from "./auth.ts";
 import { type Env, HttpError } from "./env.ts";
 
@@ -162,6 +167,15 @@ export const upsertEvent = async (env: Env, w: Workout, at: Schedule): Promise<b
     start: { dateTime: `${toJst(start)}:00+09:00`, timeZone: TIME_ZONE },
     end: { dateTime: `${toJst(start + at.minutes * 60_000)}:00+09:00`, timeZone: TIME_ZONE },
     extendedProperties: { private: { app: TAG } },
+    ...(at.color && { colorId: String(EVENT_COLORS.indexOf(at.color) + 1) }),
+    ...(at.location !== undefined && { location: at.location }),
+    ...(at.reminder_minutes !== undefined && {
+      reminders: {
+        useDefault: false,
+        overrides:
+          at.reminder_minutes === null ? [] : [{ method: "popup", minutes: at.reminder_minutes }],
+      },
+    }),
   };
   let res = await api(token, "", { method: "POST", body: { id: eventId(w.id), ...body } });
   // 409: 登録済み、または Google 側で削除済み。どちらも同じ ID の更新で復活できる
