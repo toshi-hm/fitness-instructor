@@ -18,6 +18,7 @@ import type {
   MealPatch,
   NewWorkout,
   Schedule,
+  Workout,
   WorkoutPatch,
 } from "../shared/schema.ts";
 
@@ -73,6 +74,14 @@ export const useDays = (from: string, to: string): UseQueryResult<DaysResponse> 
     queryFn: () => request<DaysResponse>("GET", `days?from=${from}&to=${to}`),
     // 日付を移動しても、読み込みのたびに画面を空にしない
     placeholderData: keepPreviousData,
+  });
+
+/** 実施した運動を新しい順に最大 300 件。記録の変更で一緒に読み直すよう、キーは days で始める */
+export const useHistory = () =>
+  useQuery({
+    queryKey: ["days", "history"],
+    queryFn: () => request<{ workouts: Workout[] }>("GET", "history"),
+    select: (data) => data.workouts,
   });
 
 /** 今日までの length 日分。API は 1 回 31 日までなので 30 日ずつ読む */
