@@ -182,12 +182,38 @@ test("ログイン: 2 段階認証が有効なら、正しいコードが揃う�
   expect((await login(LOGIN)).body).toEqual({ mfa: false });
 });
 
-test("認証: Muse は予定の確定・削除・設定ができない", async () => {
+test("認証: Muse は時刻なしの確定・削除・設定・Google の接続操作ができない", async () => {
   const id = await addWorkout();
   expect((await call("muse", "PATCH", `workouts/${id}`, { status: "planned" })).status).toBe(403);
   expect((await call("muse", "DELETE", `workouts/${id}`)).status).toBe(403);
   expect((await call("muse", "PUT", "profile", { profile: "x" })).status).toBe(403);
   expect((await call("muse", "GET", "google/start")).status).toBe(403);
+  expect((await call("muse", "DELETE", "google")).status).toBe(403);
+});
+
+test("カレンダー: Muse が提案を登録し、アプリで時刻を変えても予定は 1 件のまま", async () => {
+  await connectGoogle();
+  const { body } = await call<{ workouts: { id: string }[] }>("muse", "PUT", "plans", {
+    days: [{ date: DATE, workouts: [{ title: "A", minutes: 20 }] }],
+  });
+  const id = body.workouts[0]?.id ?? "";
+  const at = { date: DATE, start_time: "07:00", minutes: 20 };
+  const first = await call("muse", "PUT", `workouts/${id}/schedule`, at);
+  expect(first.body).toEqual({ calendar: "ok" });
+  expect((await getDay()).workouts).toMatchObject([
+    { id, status: "planned", start_time: "07:00", on_calendar: true },
+  ]);
+  google = (method) => new Response("{}", { status: method === "POST" ? 409 : 200 });
+  await call("app", "PUT", `workouts/${id}/schedule`, { ...at, start_time: "08:00" });
+  expect(calls.at(-1)).toMatchObject({ method: "PATCH" });
+  expect(calls.at(-1)?.url).toEndWith(`/${id.replaceAll("-", "")}`);
+  google = () =>
+    Response.json({ items: [{ summary: "会議", start: { dateTime: `${DATE}T09:00:00+09:00` } }] });
+  const calendar = await call<CalendarResponse>("muse", "GET", `calendar/${DATE}`);
+  expect(calendar.body).toMatchObject({
+    status: "ok",
+    events: [{ title: "会議", start: "09:00" }],
+  });
 });
 
 test("食事: 摂取 kcal は 1 人前の推定値 × 食べた量", async () => {

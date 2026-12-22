@@ -3,7 +3,7 @@
 [housekeeper](https://github.com/toshi-hm/housekeeper) の食事と連動する、個人用の運動管理 PWA。
 
 - housekeeper の献立から「食べた量」を記録し、摂取 kcal と運動の消費 kcal を並べて見る
-- Muse が食事・体調・運動の記録を読み、運動を提案し、実施を記録する
+- Muse が食事・体調・運動の記録を読み、運動を提案し、同意を得て Google カレンダーに登録し、実施を記録する
 - 確定した運動を Google カレンダーに登録し、カレンダー側での変更を取り込む
 
 構成とタスクは [PLANS.md](PLANS.md)、Muse 用の API 仕様は [public/muse-guide.md](public/muse-guide.md)。
