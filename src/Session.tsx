@@ -4,6 +4,8 @@ import type { Exercise, Workout } from "../shared/schema.ts";
 import { formatDate, useAction, useHistory } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
 import { describe, EFFORTS, lastTime, sessionKey, toActual } from "./exercises.ts";
+import { setPrefs, usePrefs } from "./prefs.ts";
+import { Accordion, CountUp, Ring, Segmented, Slider, Switch } from "./ui.tsx";
 
 interface Progress {
   startedAt: number;
@@ -11,8 +13,6 @@ interface Progress {
   /** 種目ごとの、終えたセット数 */
   done: number[];
 }
-
-const RESTS = [30, 60, 90, 120, 180];
 
 /** 途中でアプリが閉じられても続きから再開できるよう、端末に残す */
 const load = (id: string): Progress | null => {
@@ -50,21 +50,43 @@ const clock = (ms: number) => {
 };
 
 export const EffortChoice = () => (
-  <fieldset className="grid grid-cols-3 gap-2">
-    <legend className="mb-1 text-xs text-sub">きつさ</legend>
-    {EFFORTS.map((label, i) => (
-      <label key={label} className="choice">
-        <input
-          className="sr-only"
-          type="radio"
-          name="effort"
-          value={i + 1}
-          defaultChecked={i === 1}
-        />
-        {label}
-      </label>
+  <Segmented
+    legend="きつさ"
+    name="effort"
+    options={EFFORTS.map((label, i) => ({ value: String(i + 1), label }))}
+    defaultValue="2"
+  />
+);
+
+/** 記録の前に、終えたことが伝わる印 */
+const Celebration = () => (
+  <svg viewBox="0 0 120 120" className="mx-auto size-32 fill-none" aria-hidden="true">
+    {Array.from({ length: 12 }, (_, i) => (
+      <line
+        key={i}
+        x1="60"
+        y1="18"
+        x2="60"
+        y2="4"
+        pathLength="1"
+        strokeDasharray="1"
+        strokeWidth="4"
+        strokeLinecap="round"
+        className="animate-burst stroke-accent [animation-delay:350ms]"
+        transform={`rotate(${i * 30} 60 60)`}
+      />
     ))}
-  </fieldset>
+    <circle cx="60" cy="60" r="36" className="origin-center animate-pop fill-accent" />
+    <path
+      d="M44 61l11 11 21-23"
+      pathLength="1"
+      strokeDasharray="1"
+      strokeWidth="7"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="animate-draw stroke-on-accent"
+    />
+  </svg>
 );
 
 const Stepper = ({
@@ -84,12 +106,12 @@ const Stepper = ({
 }) => {
   const set = (next: number) => onChange(next < min ? null : Math.min(max, next));
   return (
-    <div className="grid gap-1">
+    <div className="grid gap-2">
       <span className="text-xs text-sub">{label}</span>
-      <div className="flex items-center rounded-lg border border-line">
+      <div className="flex items-center rounded-full border border-line bg-panel/70">
         <button
           type="button"
-          className="size-11 shrink-0 text-xl"
+          className="size-12 shrink-0 text-xl"
           aria-label={`${label}を減らす`}
           onClick={() => set((value ?? 0) - step)}
         >
@@ -106,7 +128,7 @@ const Stepper = ({
         />
         <button
           type="button"
-          className="size-11 shrink-0 text-xl"
+          className="size-12 shrink-0 text-xl"
           aria-label={`${label}を増やす`}
           onClick={() => set((value ?? 0) + step)}
         >
@@ -131,9 +153,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
   );
   const [now, setNow] = useState(() => Date.now());
   const [rest, setRest] = useState<{ end: number; total: number } | null>(null);
-  const [restSeconds, setRestSeconds] = useState(
-    () => Number(localStorage.getItem("rest-seconds")) || 90,
-  );
+  const { restSeconds, sound } = usePrefs();
   const [finishing, setFinishing] = useState(false);
 
   useEffect(() => {
@@ -175,11 +195,11 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
   useEffect(() => {
     if (!rest) return;
     const timer = setTimeout(() => {
-      beep();
+      if (sound) beep();
       setRest(null);
     }, rest.end - Date.now());
     return () => clearTimeout(timer);
-  }, [rest]);
+  }, [rest, sound]);
 
   const update = (i: number, change: Partial<Exercise>) =>
     setProgress((p) => ({
@@ -202,6 +222,9 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
     (e, i) => progress.done[i] === 0 && !actual.includes(e),
   );
   const left = rest ? rest.end - now : 0;
+  const totalSets = progress.exercises.reduce((n, e) => n + (e.sets ?? 1), 0);
+  const doneSets = progress.done.reduce((a, b) => a + b, 0);
+  const volume = actual.reduce((n, e) => n + (e.weight_kg ?? 0) * (e.reps ?? 0) * (e.sets ?? 1), 0);
 
   return (
     <dialog
@@ -213,11 +236,19 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
         onClose();
       }}
     >
-      <div className="mx-auto grid min-h-full max-w-xl grid-rows-[auto_1fr_auto] gap-4 px-4 pt-[max(1rem,env(safe-area-inset-top))]">
-        <header className="flex items-center gap-3">
-          <div className="min-w-0 flex-1">
+      <div className="mx-auto grid min-h-full max-w-xl grid-rows-[auto_1fr_auto] gap-4 px-4 pt-[max(16px,env(safe-area-inset-top))]">
+        <header className="flex items-center gap-4">
+          <div className="grid min-w-0 flex-1 gap-2">
             <h2 className="truncate text-lg font-bold">{workout.title}</h2>
-            <p className="num text-sm text-sub">経過 {clock(now - progress.startedAt)}</p>
+            <p className="num text-sm text-sub">
+              経過 {clock(now - progress.startedAt)}、{doneSets} / {totalSets}セット
+            </p>
+            <span className="block h-2 overflow-hidden rounded-full bg-line" aria-hidden="true">
+              <span
+                className="block h-full rounded-full bg-accent transition-[width] duration-500 ease-spring"
+                style={{ width: `${(doneSets / totalSets) * 100}%` }}
+              />
+            </span>
           </div>
           <button type="button" className="btn" onClick={onClose}>
             中断する
@@ -247,8 +278,18 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
               );
             }}
           >
-            <h3 className="text-2xl font-bold">おつかれさまでした</h3>
-            <ul className="panel grid gap-1 text-sm">
+            <Celebration />
+            <h3 className="text-center text-2xl font-bold">おつかれさまでした</h3>
+            {volume > 0 && (
+              <p className="text-center text-sm text-sub">
+                持ち上げた重さの合計{" "}
+                <span className="num text-3xl font-bold text-ink">
+                  <CountUp value={volume} />
+                </span>{" "}
+                kg
+              </p>
+            )}
+            <ul className="panel grid gap-2 text-sm">
               {actual.map((e, i) => (
                 <li key={i}>
                   <span className="font-semibold">{e.name}</span>{" "}
@@ -280,17 +321,25 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
           </form>
         ) : (
           <>
-            <ol className="grid content-start gap-3">
+            <ol className="grid content-start gap-4">
               {progress.exercises.map((e, i) => {
                 const last = lastTime(history, e.name);
                 const done = progress.done[i] ?? 0;
                 const sets = e.sets ?? 1;
                 return (
-                  <li key={i} className="panel grid gap-3">
+                  <li
+                    key={i}
+                    className="panel grid animate-appear gap-4"
+                    style={{ animationDelay: `${i * 70}ms` }}
+                  >
                     <div>
                       <h3 className="text-lg font-bold">
                         {e.name}
-                        {done >= sets && <span className="ml-2 text-sm text-accent">完了</span>}
+                        {done >= sets && (
+                          <span className="inline-block animate-pop pl-2 text-sm text-accent">
+                            完了
+                          </span>
+                        )}
                       </h3>
                       <p className="text-sm text-sub">
                         {[
@@ -304,7 +353,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                       </p>
                     </div>
                     {workout.exercises[i]?.reps && (
-                      <div className="grid grid-cols-2 gap-3">
+                      <div className="grid grid-cols-2 gap-4">
                         <Stepper
                           label="重量 kg"
                           value={e.weight_kg ?? null}
@@ -330,7 +379,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                           type="button"
                           aria-pressed={set <= done}
                           aria-label={`${e.name} ${set}セット目`}
-                          className={`num min-h-12 min-w-12 rounded-full border-2 px-3 font-bold ${set <= done ? "border-accent bg-accent text-on-accent" : "border-line"}`}
+                          className={`num min-h-12 min-w-12 rounded-full border-2 px-2 font-bold transition duration-300 ease-spring active:scale-90 ${set <= done ? "scale-105 border-accent bg-accent text-on-accent" : "border-line"}`}
                           onClick={() => tick(i, set)}
                         >
                           {e.sets ? set : "できた"}
@@ -341,58 +390,49 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                 );
               })}
             </ol>
-            <footer className="sticky bottom-0 -mx-4 grid gap-3 border-t border-line bg-panel px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            <footer className="glass-float sticky bottom-[max(16px,env(safe-area-inset-bottom))] rounded-4xl p-4">
               {rest ? (
-                <div className="flex items-center gap-3">
-                  <p className="flex-1">
-                    <span className="text-xs text-sub">休憩</span>{" "}
-                    <span role="timer" className="num text-3xl font-bold">
-                      {clock(left)}
-                    </span>
-                    <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-line">
-                      <span
-                        className="block h-full rounded-full bg-accent"
-                        style={{
-                          width: `${Math.min(100, Math.max(0, left / (rest.total * 10)))}%`,
-                        }}
-                      />
-                    </span>
-                  </p>
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => setRest({ end: rest.end + 30_000, total: rest.total + 30 })}
-                  >
-                    ＋30秒
-                  </button>
-                  <button type="button" className="btn" onClick={() => setRest(null)}>
-                    とばす
-                  </button>
+                <div className="flex animate-pop items-center gap-4">
+                  <div className="w-24">
+                    <Ring ratio={left / (rest.total * 1000)}>
+                      <span className="text-xs text-sub">休憩</span>
+                      <p role="timer" className="num text-xl leading-tight font-bold">
+                        {clock(left)}
+                      </p>
+                    </Ring>
+                  </div>
+                  <div className="grid flex-1 grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => setRest({ end: rest.end + 30_000, total: rest.total + 30 })}
+                    >
+                      ＋30秒
+                    </button>
+                    <button type="button" className="btn" onClick={() => setRest(null)}>
+                      とばす
+                    </button>
+                  </div>
                 </div>
               ) : (
-                <div className="grid grid-cols-[auto_1fr] items-center gap-3">
-                  <label className="flex items-center gap-2 text-sm text-sub">
-                    休憩
-                    <select
-                      className="field w-auto text-ink"
+                <div className="grid gap-2">
+                  <Accordion title={`休憩 ${restSeconds}秒`}>
+                    <Slider
+                      label="休憩の長さ"
+                      text={`${restSeconds}秒`}
                       value={restSeconds}
-                      onChange={(e) => {
-                        setRestSeconds(Number(e.target.value));
-                        localStorage.setItem("rest-seconds", e.target.value);
-                      }}
-                    >
-                      {RESTS.map((s) => (
-                        <option key={s} value={s}>
-                          {s}秒
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <button
-                    type="button"
-                    className="btn-primary min-h-12"
-                    onClick={() => setFinishing(true)}
-                  >
+                      min={15}
+                      max={300}
+                      step={15}
+                      onChange={(value) => setPrefs({ restSeconds: value })}
+                    />
+                    <Switch
+                      label="休憩の終わりに音を鳴らす"
+                      checked={sound}
+                      onChange={(value) => setPrefs({ sound: value })}
+                    />
+                  </Accordion>
+                  <button type="button" className="btn-primary" onClick={() => setFinishing(true)}>
                     運動を終える
                   </button>
                 </div>

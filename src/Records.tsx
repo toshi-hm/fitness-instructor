@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import type { Day, Exercise } from "../shared/schema.ts";
 import { formatDate, useHistory, useRecentDays } from "./api.ts";
 import { Chart } from "./Chart.tsx";
 import { ErrorText } from "./ErrorText.tsx";
+import { Accordion, CountUp, Segmented, Skeleton } from "./ui.tsx";
 
 const PERIODS = [7, 30, 90] as const;
 
@@ -36,22 +37,22 @@ const Summary = ({ days, goalWeight }: { days: Day[]; goalWeight: number | null 
     1,
   );
   const signed = (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(1)}`;
-  const items = [
-    ["運動", `${done.length}`, "回"],
-    ["運動時間", sum(done.map((w) => w.minutes)).toLocaleString(), "分"],
+  const items: [string, ReactNode, string][] = [
+    ["運動", <CountUp value={done.length} />, "回"],
+    ["運動時間", <CountUp value={sum(done.map((w) => w.minutes))} />, "分"],
     ["体重の変化", change === null ? "—" : signed(change), "kg"],
     goalWeight !== null && last !== undefined
       ? ["目標体重まで", signed(goalWeight - last), "kg"]
       : ["平均の睡眠", sleep === null ? "—" : `${sleep}`, "時間"],
   ];
   return (
-    <dl className="grid grid-cols-2 gap-x-6 gap-y-4 px-1 sm:grid-cols-4">
+    <dl className="grid grid-cols-2 gap-4 md:grid-cols-4">
       {items.map(([label, value, unit]) => (
-        <div key={label}>
+        <div key={label} className="panel">
           <dt className="text-xs text-sub">{label}</dt>
           <dd>
             <span className="num text-3xl font-bold">{value}</span>
-            <span className="ml-1 text-xs text-sub">{unit}</span>
+            <span className="pl-2 text-xs text-sub">{unit}</span>
           </dd>
         </div>
       ))}
@@ -80,8 +81,8 @@ const ExerciseProgress = () => {
   const metric = METRICS.find((m) => rows.some((r) => r[m.key])) ?? METRICS[0];
   const best = Math.max(...rows.map((r) => r[metric.key] ?? 0));
   return (
-    <section className="grid gap-2">
-      <label className="grid gap-1 text-sm font-semibold">
+    <section className="grid content-start gap-2">
+      <label className="grid gap-2 text-sm font-semibold">
         種目の伸び
         <select
           className="field font-normal"
@@ -121,26 +122,18 @@ export const Records = () => {
     }));
   return (
     <div className="grid gap-4">
-      <header className="flex items-center justify-between gap-3">
-        <h1 className="text-xl font-bold">記録</h1>
-        <fieldset className="grid grid-cols-3 gap-1">
-          <legend className="sr-only">期間</legend>
-          {PERIODS.map((p) => (
-            <label key={p} className="choice px-3">
-              <input
-                className="sr-only"
-                type="radio"
-                name="period"
-                checked={p === length}
-                onChange={() => setLength(p)}
-              />
-              {p}日
-            </label>
-          ))}
-        </fieldset>
-      </header>
+      <div className="md:max-w-sm">
+        <Segmented
+          legend="期間"
+          hideLegend
+          name="period"
+          options={PERIODS.map((p) => ({ value: String(p), label: `${p}日` }))}
+          defaultValue={String(length)}
+          onChange={(value) => setLength(PERIODS.find((p) => String(p) === value) ?? 30)}
+        />
+      </div>
       <ErrorText error={error} />
-      {!days && !error && <p role="status">読み込み中…</p>}
+      {!days && !error && <Skeleton />}
       {mealsFailed && (
         <p role="alert" className="text-sm text-alert">
           献立を取得できない期間があり、その「食べた」は表示できません。
@@ -149,58 +142,62 @@ export const Records = () => {
       {days && goals && (
         <>
           <Summary days={days} goalWeight={goals.weight_kg} />
-          <Chart
-            title="体重"
-            unit="kg"
-            kind="line"
-            note="点は測定値、線は直近7日の平均"
-            points={days.map((d, i) => ({ label: formatDate(d.date), value: weights[i] ?? null }))}
-            trend={weights.map((w, i) =>
-              w === null
-                ? null
-                : mean(
-                    weights.slice(Math.max(0, i - 6), i + 1).flatMap((v) => v ?? []),
-                    2,
-                  ),
-            )}
-            goal={goals.weight_kg}
-          />
-          <Chart
-            title="運動時間"
-            unit="分"
-            kind="bar"
-            note={weekly ? "週ごとの合計" : undefined}
-            points={buckets.map((b) => ({ label: b.label, value: sum(b.days.map(minutesOf)) }))}
-            goal={weekly ? goals.weekly_minutes : null}
-          />
-          <Chart
-            title="歩数"
-            unit="歩"
-            kind="bar"
-            note={weekly ? "週ごとの1日平均" : undefined}
-            points={average((d) => d.health?.steps)}
-            goal={goals.steps}
-          />
-          <Chart
-            title="睡眠"
-            unit="時間"
-            kind="bar"
-            note={weekly ? "週ごとの1日平均" : undefined}
-            points={average((d) => d.health?.sleep_hours, 1)}
-          />
-          <Chart
-            title="食べた"
-            unit="kcal"
-            kind="bar"
-            note={`${weekly ? "週ごとの1日平均。" : ""}未推定の食事は含みません`}
-            points={average((d) =>
-              d.meals.some((m) => m.portion > 0 && m.kcal !== null) ? d.intake_kcal : null,
-            )}
-            goal={goals.intake_kcal}
-          />
-          <ExerciseProgress />
-          <details className="panel">
-            <summary className="cursor-pointer text-sm font-semibold">日ごとの表</summary>
+          <div key={length} className="grid gap-4 lg:grid-cols-2">
+            <Chart
+              title="体重"
+              unit="kg"
+              kind="line"
+              note="点は測定値、線は直近7日の平均"
+              points={days.map((d, i) => ({
+                label: formatDate(d.date),
+                value: weights[i] ?? null,
+              }))}
+              trend={weights.map((w, i) =>
+                w === null
+                  ? null
+                  : mean(
+                      weights.slice(Math.max(0, i - 6), i + 1).flatMap((v) => v ?? []),
+                      2,
+                    ),
+              )}
+              goal={goals.weight_kg}
+            />
+            <Chart
+              title="運動時間"
+              unit="分"
+              kind="bar"
+              note={weekly ? "週ごとの合計" : undefined}
+              points={buckets.map((b) => ({ label: b.label, value: sum(b.days.map(minutesOf)) }))}
+              goal={weekly ? goals.weekly_minutes : null}
+            />
+            <Chart
+              title="歩数"
+              unit="歩"
+              kind="bar"
+              note={weekly ? "週ごとの1日平均" : undefined}
+              points={average((d) => d.health?.steps)}
+              goal={goals.steps}
+            />
+            <Chart
+              title="睡眠"
+              unit="時間"
+              kind="bar"
+              note={weekly ? "週ごとの1日平均" : undefined}
+              points={average((d) => d.health?.sleep_hours, 1)}
+            />
+            <Chart
+              title="食べた"
+              unit="kcal"
+              kind="bar"
+              note={`${weekly ? "週ごとの1日平均。" : ""}未推定の食事は含みません`}
+              points={average((d) =>
+                d.meals.some((m) => m.portion > 0 && m.kcal !== null) ? d.intake_kcal : null,
+              )}
+              goal={goals.intake_kcal}
+            />
+            <ExerciseProgress />
+          </div>
+          <Accordion title="日ごとの表" className="panel">
             <div className="overflow-x-auto">
               <table className="w-full text-right text-sm whitespace-nowrap tabular-nums">
                 <thead className="text-xs text-sub">
@@ -209,7 +206,7 @@ export const Records = () => {
                       <th
                         key={label}
                         scope="col"
-                        className="px-1 py-2 font-semibold first:text-left"
+                        className="px-2 py-2 font-semibold first:text-left"
                       >
                         {label}
                       </th>
@@ -219,28 +216,28 @@ export const Records = () => {
                 <tbody className="divide-y divide-line">
                   {days.toReversed().map((d) => (
                     <tr key={d.date}>
-                      <th scope="row" className="px-1 py-2 text-left font-semibold">
+                      <th scope="row" className="px-2 py-2 text-left font-semibold">
                         {formatDate(d.date)}
                       </th>
-                      <td className="px-1">{d.health?.weight_kg?.toFixed(1) ?? "—"}</td>
-                      <td className="px-1">{d.health?.sleep_hours ?? "—"}</td>
-                      <td className="px-1">{d.health?.condition ?? "—"}</td>
-                      <td className="px-1">{d.health?.steps?.toLocaleString() ?? "—"}</td>
-                      <td className="px-1">
+                      <td className="px-2">{d.health?.weight_kg?.toFixed(1) ?? "—"}</td>
+                      <td className="px-2">{d.health?.sleep_hours ?? "—"}</td>
+                      <td className="px-2">{d.health?.condition ?? "—"}</td>
+                      <td className="px-2">{d.health?.steps?.toLocaleString() ?? "—"}</td>
+                      <td className="px-2">
                         {d.meals.some((m) => m.portion > 0 && m.kcal !== null)
                           ? `${d.intake_kcal.toLocaleString()}${d.unestimated_meals > 0 ? "+" : ""}`
                           : "—"}
                       </td>
-                      <td className="px-1">{d.burned_kcal.toLocaleString()}</td>
+                      <td className="px-2">{d.burned_kcal.toLocaleString()}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-              <p className="mt-2 text-xs text-sub">
+              <p className="pt-2 text-xs text-sub">
                 単位は kg・時間・kcal。「+」は、kcal が未推定の食事が他にある日です。
               </p>
             </div>
-          </details>
+          </Accordion>
         </>
       )}
     </div>

@@ -22,6 +22,12 @@ Cloudflare の操作には [cf](https://developers.cloudflare.com/cf/) を使う
 
 `.dev.vars`（git 管理外）に、`.prod.vars`（下記）と同じ項目を書く。`APP_TOKEN` と `MUSE_TOKEN` は 32 文字以上で、本番とは別の値にする。
 
+## 画面の作り
+
+- 部品は `src/ui.tsx`（モーダル、アコーディオン、メニュー、スイッチ、スライダーなど）、色とガラスと動きは `src/index.css`。
+- 余白は 8px の倍数だけを使う（テストで確認）。幅 1024px 以上でサイドバーを常に出す。
+- 配色・ガラスの透け具合・アニメーションは端末ごとの設定。iPhone の「視差効果を減らす」にも従う。
+
 ## ログイン
 
 housekeeper と同じメールアドレスとパスワードを使う（2 段階認証が有効ならコードも必要）。`HOUSEKEEPER_USER_ID` の本人だけが入れる。

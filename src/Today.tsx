@@ -1,10 +1,12 @@
 import { useState } from "react";
 
 import type { Day, Meal } from "../shared/schema.ts";
-import { addDays, formatDate, today, useAction, useCalendar, useDays } from "./api.ts";
+import { addDays, formatDate, today, useAction, useCalendar, useDays, weekOf } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
 import { Progress } from "./Goals.tsx";
 import { MuseExchange } from "./MuseExchange.tsx";
+import { navigate } from "./prefs.ts";
+import { Icon, Segmented, Skeleton } from "./ui.tsx";
 import { WeekStrip } from "./WeekStrip.tsx";
 import { AddWorkout, WorkoutCard } from "./Workouts.tsx";
 
@@ -16,7 +18,7 @@ const MealRow = ({ meal }: { meal: Meal }) => {
   const portions = [...new Set([...PORTIONS, meal.portion])].sort((a, b) => a - b);
   return (
     <li className="py-2">
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-4">
         <span className="text-sm text-sub">{SLOT[meal.slot]}</span>
         <div className="min-w-0 flex-1">
           <p className="font-semibold">{meal.name}</p>
@@ -54,7 +56,7 @@ const HealthForm = ({ day }: { day: Day }) => {
   return (
     <form
       key={JSON.stringify([h?.weight_kg, h?.sleep_hours, h?.condition, h?.note])}
-      className="grid grid-cols-2 gap-3"
+      className="grid grid-cols-2 gap-4"
       onSubmit={(e) => {
         e.preventDefault();
         const form = new FormData(e.currentTarget);
@@ -74,7 +76,7 @@ const HealthForm = ({ day }: { day: Day }) => {
         });
       }}
     >
-      <label className="grid gap-1 text-xs text-sub">
+      <label className="grid gap-2 text-xs text-sub">
         体重 kg
         <input
           className="field text-ink"
@@ -87,7 +89,7 @@ const HealthForm = ({ day }: { day: Day }) => {
           defaultValue={h?.weight_kg ?? ""}
         />
       </label>
-      <label className="grid gap-1 text-xs text-sub">
+      <label className="grid gap-2 text-xs text-sub">
         睡眠 時間
         <input
           className="field text-ink"
@@ -100,22 +102,15 @@ const HealthForm = ({ day }: { day: Day }) => {
           defaultValue={h?.sleep_hours ?? ""}
         />
       </label>
-      <fieldset className="col-span-2 grid grid-cols-6 gap-2">
-        <legend className="mb-1 text-xs text-sub">体調</legend>
-        {CONDITIONS.map((label, i) => (
-          <label key={label} className="choice">
-            <input
-              className="sr-only"
-              type="radio"
-              name="condition"
-              value={i || ""}
-              defaultChecked={(h?.condition ?? 0) === i}
-            />
-            {label}
-          </label>
-        ))}
-      </fieldset>
-      <label className="col-span-2 grid gap-1 text-xs text-sub">
+      <div className="col-span-2">
+        <Segmented
+          legend="体調"
+          name="condition"
+          options={CONDITIONS.map((label, i) => ({ value: i ? String(i) : "", label }))}
+          defaultValue={String(h?.condition ?? "")}
+        />
+      </div>
+      <label className="col-span-2 grid gap-2 text-xs text-sub">
         メモ（痛み・疲れなど）
         <input
           className="field text-ink"
@@ -124,7 +119,7 @@ const HealthForm = ({ day }: { day: Day }) => {
           defaultValue={h?.note ?? ""}
         />
       </label>
-      <div className="col-span-2 flex items-center gap-3">
+      <div className="col-span-2 flex items-center gap-4">
         <button className="btn" disabled={save.isPending}>
           体調を保存
         </button>
@@ -170,75 +165,89 @@ export const Today = () => {
   const { data, error, isPending } = useDays(from, addDays(date, 7));
   const day = data?.days.find((d) => d.date === date);
 
+  const select = (next: string) => {
+    if (next !== date) navigate(() => setDate(next), next < date ? "back" : "forward");
+  };
+  const week = weekOf(date);
+  const weekMinutes =
+    data?.days
+      .filter((d) => week.includes(d.date))
+      .flatMap((d) => d.workouts.filter((w) => w.status === "done"))
+      .reduce((sum, w) => sum + w.minutes, 0) ?? 0;
+
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-4">
       <header className="flex items-center gap-2">
-        <button className="btn" aria-label="前の日" onClick={() => setDate(addDays(date, -1))}>
-          ←
+        <button className="btn-icon" aria-label="前の日" onClick={() => select(addDays(date, -1))}>
+          <Icon path="M15 6l-6 6 6 6" />
         </button>
-        <h1 className="flex-1 text-center text-xl font-bold">{formatDate(date)}</h1>
+        <h2 className="flex-1 text-center text-xl font-bold">{formatDate(date)}</h2>
         {date !== today() && (
-          <button className="btn" onClick={() => setDate(today())}>
+          <button className="btn animate-pop" onClick={() => select(today())}>
             今日
           </button>
         )}
-        <button className="btn" aria-label="次の日" onClick={() => setDate(addDays(date, 1))}>
-          →
+        <button className="btn-icon" aria-label="次の日" onClick={() => select(addDays(date, 1))}>
+          <Icon path="M9 6l6 6-6 6" />
         </button>
       </header>
       <ErrorText error={error} />
-      {isPending && <p role="status">読み込み中…</p>}
+      {isPending && <Skeleton />}
       {data && day && (
-        <>
-          <WeekStrip
-            days={data.days}
-            goal={data.goals.weekly_minutes}
-            date={date}
-            onSelect={setDate}
-          />
-          <Progress day={day} goals={data.goals} />
+        <div className="grid gap-4 lg:grid-cols-[2fr_3fr] lg:gap-6">
+          <div className="grid content-start gap-4">
+            <WeekStrip
+              days={data.days}
+              goal={data.goals.weekly_minutes}
+              date={date}
+              onSelect={select}
+            />
+            <Progress day={day} goals={data.goals} weekMinutes={weekMinutes} />
+          </div>
 
-          <section className="grid gap-3">
-            <h2 className="font-bold">運動</h2>
-            {day.workouts.length === 0 && (
-              <p className="text-sm text-sub">
-                まだありません。Muse に提案してもらうか、自分で追加してください。
-              </p>
-            )}
-            {day.workouts.map((w) => (
-              <WorkoutCard key={w.id} workout={w} />
-            ))}
-            <AddWorkout key={date} date={date} />
-            <Calendar date={date} />
-          </section>
-
-          <section>
-            <h2 className="font-bold">食事</h2>
-            {data.housekeeper === "error" && (
-              <p role="alert" className="text-sm text-alert">
-                housekeeper から献立を取得できませんでした。
-              </p>
-            )}
-            {data.housekeeper === "unconfigured" && (
-              <p className="text-sm text-sub">housekeeper が未接続です（README の手順 2）。</p>
-            )}
-            {data.housekeeper === "ok" && day.meals.length === 0 && (
-              <p className="text-sm text-sub">この日の献立は housekeeper にありません。</p>
-            )}
-            <ul className="divide-y divide-line">
-              {day.meals.map((m) => (
-                <MealRow key={m.recipe_id} meal={m} />
+          <div className="grid min-w-0 content-start gap-4">
+            <section className="grid gap-4">
+              <h2 className="pt-2 font-bold">運動</h2>
+              {day.workouts.length === 0 && (
+                <p className="text-sm text-sub">
+                  まだありません。Muse に提案してもらうか、自分で追加してください。
+                </p>
+              )}
+              {day.workouts.map((w, i) => (
+                <WorkoutCard key={w.id} workout={w} index={i} />
               ))}
-            </ul>
-          </section>
+              <AddWorkout key={date} date={date} />
+              <Calendar date={date} />
+            </section>
 
-          <section className="grid gap-3">
-            <h2 className="font-bold">体調</h2>
-            <HealthForm key={date} day={day} />
-          </section>
+            <section className="panel">
+              <h2 className="font-bold">食事</h2>
+              {data.housekeeper === "error" && (
+                <p role="alert" className="text-sm text-alert">
+                  housekeeper から献立を取得できませんでした。
+                </p>
+              )}
+              {data.housekeeper === "unconfigured" && (
+                <p className="text-sm text-sub">housekeeper が未接続です（README の手順 2）。</p>
+              )}
+              {data.housekeeper === "ok" && day.meals.length === 0 && (
+                <p className="text-sm text-sub">この日の献立は housekeeper にありません。</p>
+              )}
+              <ul className="divide-y divide-line">
+                {day.meals.map((m) => (
+                  <MealRow key={m.recipe_id} meal={m} />
+                ))}
+              </ul>
+            </section>
 
-          <MuseExchange data={data} date={date} />
-        </>
+            <section className="panel grid gap-4">
+              <h2 className="font-bold">体調</h2>
+              <HealthForm key={date} day={day} />
+            </section>
+
+            <MuseExchange data={data} date={date} />
+          </div>
+        </div>
       )}
     </div>
   );
