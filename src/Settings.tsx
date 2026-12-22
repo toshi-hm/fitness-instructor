@@ -8,7 +8,7 @@ const Profile = () => {
   const { data, error } = useDays(today(), today());
   const save = useAction("putProfile");
   return (
-    <section className="grid gap-3">
+    <section className="panel grid content-start gap-4">
       <h2 className="font-bold">プロフィール</h2>
       <ErrorText error={error} />
       {data && (
@@ -19,7 +19,7 @@ const Profile = () => {
             save.mutate(String(new FormData(e.currentTarget).get("profile")));
           }}
         >
-          <label className="grid gap-1 text-sm text-sub">
+          <label className="grid gap-2 text-sm text-sub">
             目標・けがや持病・使える器具・運動できる曜日など。Muse が提案の前に読みます。
             <textarea
               key={data.profile}
@@ -48,7 +48,7 @@ const Google = () => {
   const { data } = useGoogle();
   const disconnect = useAction("disconnectGoogle");
   return (
-    <section className="grid gap-3">
+    <section className="panel grid content-start gap-4">
       <h2 className="font-bold">Google カレンダー</h2>
       {GOOGLE_RESULT === "error" && !data?.connected && (
         <p role="alert" className="text-sm text-alert">
@@ -83,12 +83,11 @@ export const Settings = () => {
   const client = useQueryClient();
   const logout = useAction("logout");
   return (
-    <div className="grid gap-8">
-      <h1 className="text-xl font-bold">設定</h1>
+    <div className="grid gap-4 lg:grid-cols-2 lg:gap-6">
       <GoalsForm />
       <Profile />
       <Google />
-      <section className="grid gap-3">
+      <section className="panel grid content-start gap-4">
         <h2 className="font-bold">Muse</h2>
         <p className="text-sm text-sub">
           Muse で「カスタムコネクタを作って」と頼み、下のガイドの URL を渡してください。トークン

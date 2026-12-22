@@ -3,12 +3,14 @@ import { useState } from "react";
 import type { DaysResponse } from "../shared/schema.ts";
 import { useAction, useGuide } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
+import { Modal } from "./ui.tsx";
 
 /** Muse を API 接続していなくても使えるよう、記録を渡して返事の JSON を取り込む。 */
 export const MuseExchange = ({ data, date }: { data: DaysResponse; date: string }) => {
   const guide = useGuide();
   const importPlan = useAction("importPlan");
   const [message, setMessage] = useState("");
+  const [open, setOpen] = useState(false);
 
   const copy = async () => {
     const prompt = `${guide.data}
@@ -26,9 +28,11 @@ ${JSON.stringify(data)}`;
   };
 
   return (
-    <details className="panel">
-      <summary className="cursor-pointer font-bold">Muse に相談（コピー & 貼り付け）</summary>
-      <div className="mt-3 grid gap-3">
+    <>
+      <button className="btn" onClick={() => setOpen(true)}>
+        Muse に相談する（コピー & 貼り付け）
+      </button>
+      <Modal title="Muse に相談" open={open} onClose={() => setOpen(false)}>
         <p className="text-sm text-sub">
           前後 7 日の食事・運動・体調と、設定のプロフィールをコピーします。
         </p>
@@ -63,7 +67,7 @@ ${JSON.stringify(data)}`;
             });
           }}
         >
-          <label className="grid gap-1 text-xs text-sub">
+          <label className="grid gap-2 text-xs text-sub">
             Muse の返事
             <textarea className="field text-ink" name="json" rows={4} required />
           </label>
@@ -72,7 +76,7 @@ ${JSON.stringify(data)}`;
           </button>
           <ErrorText error={importPlan.error} />
         </form>
-      </div>
-    </details>
+      </Modal>
+    </>
   );
 };

@@ -2,9 +2,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { ApiError, GOOGLE_RESULT, useAction, useGoogle } from "./api.ts";
+import { ErrorText } from "./ErrorText.tsx";
+import { navigate, setPrefs, usePrefs } from "./prefs.ts";
 import { Records } from "./Records.tsx";
 import { Settings } from "./Settings.tsx";
 import { Today } from "./Today.tsx";
+import { Icon, Modal, RadioList, Slider, Switch } from "./ui.tsx";
 
 const TABS = [
   { id: "today", label: "今日", view: Today, icon: "M5 5h14v15H5zM5 10h14M9 3v4M15 3v4" },
@@ -16,16 +19,16 @@ const TABS = [
     icon: "M4 7h9M17 7h3M4 17h3M11 17h9M13 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M7 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0",
   },
 ] as const;
+type Tab = (typeof TABS)[number]["id"];
 
 const Login = () => {
   const client = useQueryClient();
   const login = useAction("login");
   const [needsCode, setNeedsCode] = useState(false);
   return (
-    <main className="mx-auto max-w-sm px-4 pt-24">
-      <h1 className="text-2xl font-bold">fitness-instructor</h1>
+    <main className="mx-auto max-w-md px-4 pt-24">
       <form
-        className="mt-6 grid gap-3"
+        className="panel grid animate-appear gap-4"
         onSubmit={(e) => {
           e.preventDefault();
           const form = new FormData(e.currentTarget);
@@ -42,12 +45,13 @@ const Login = () => {
           );
         }}
       >
+        <h1 className="text-2xl font-bold">fitness-instructor</h1>
         <p className="text-sm text-sub">housekeeper と同じアカウントでログインします。</p>
-        <label className="grid gap-1 text-sm">
+        <label className="grid gap-2 text-sm">
           メールアドレス
           <input className="field" name="email" type="email" autoComplete="username" required />
         </label>
-        <label className="grid gap-1 text-sm">
+        <label className="grid gap-2 text-sm">
           パスワード
           <input
             className="field"
@@ -58,7 +62,7 @@ const Login = () => {
           />
         </label>
         {needsCode && (
-          <label className="grid gap-1 text-sm">
+          <label className="grid gap-2 text-sm">
             認証アプリの確認コード（6 桁）
             <input
               className="field"
@@ -71,11 +75,7 @@ const Login = () => {
             />
           </label>
         )}
-        {login.error && (
-          <p role="alert" className="text-sm text-alert">
-            {login.error.message}
-          </p>
-        )}
+        <ErrorText error={login.error} />
         <button className="btn-primary" disabled={login.isPending}>
           ログイン
         </button>
@@ -84,40 +84,122 @@ const Login = () => {
   );
 };
 
+/** スマホでは引き出しの中、広い画面では左に常に出す */
+const SideContent = ({ tab, onSelect }: { tab: Tab; onSelect: (tab: Tab) => void }) => {
+  const prefs = usePrefs();
+  return (
+    <div className="grid gap-6">
+      <nav aria-label="メニュー" className="grid gap-2">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            className={`flex min-h-12 items-center gap-4 rounded-full px-4 text-sm font-semibold transition duration-300 ease-spring active:scale-95 ${t.id === tab ? "bg-accent text-on-accent" : "hover:bg-soft"}`}
+            aria-current={t.id === tab ? "page" : undefined}
+            onClick={() => onSelect(t.id)}
+          >
+            <Icon path={t.icon} />
+            {t.label}
+          </button>
+        ))}
+      </nav>
+      <section className="grid gap-2 border-t border-line pt-4">
+        <h2 className="text-sm font-bold">この端末の表示</h2>
+        <RadioList
+          legend="配色"
+          options={[
+            { value: "auto", label: "端末に合わせる" },
+            { value: "light", label: "ライト" },
+            { value: "dark", label: "ダーク" },
+          ]}
+          value={prefs.theme}
+          onChange={(theme) => setPrefs({ theme })}
+        />
+        <Slider
+          label="ガラスの透け具合"
+          text={`${prefs.glass}%`}
+          value={prefs.glass}
+          min={0}
+          max={100}
+          step={10}
+          onChange={(glass) => setPrefs({ glass })}
+        />
+        <Switch
+          label="アニメーション"
+          checked={prefs.motion}
+          onChange={(motion) => setPrefs({ motion })}
+        />
+      </section>
+    </div>
+  );
+};
+
 export const App = () => {
   // OAuth から戻ったときは結果を見せるため設定を開く
-  const [tab, setTab] = useState<(typeof TABS)[number]["id"]>(GOOGLE_RESULT ? "settings" : "today");
+  const [tab, setTab] = useState<Tab>(GOOGLE_RESULT ? "settings" : "today");
+  const [menuOpen, setMenuOpen] = useState(false);
   // ログイン状態の確認も兼ねる
   const session = useGoogle();
   if (session.error instanceof ApiError && session.error.status === 401) return <Login />;
-  const View = TABS.find((t) => t.id === tab)?.view ?? Today;
+  const index = TABS.findIndex((t) => t.id === tab);
+  const { label, view: View } = TABS[index] ?? TABS[0];
+  const select = (next: Tab) => {
+    setMenuOpen(false);
+    if (next === tab) return;
+    navigate(
+      () => {
+        setTab(next);
+        scrollTo(0, 0);
+      },
+      TABS.findIndex((t) => t.id === next) < index ? "back" : "forward",
+    );
+  };
   return (
     <>
-      <main className="mx-auto max-w-xl px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-28">
-        <View />
-      </main>
-      <nav className="fixed inset-x-0 bottom-0 border-t border-line bg-panel pb-[env(safe-area-inset-bottom)]">
-        <div className="mx-auto grid max-w-xl grid-cols-3">
+      <aside className="glass-float fixed inset-y-4 left-4 hidden w-64 overflow-y-auto rounded-4xl p-4 lg:block">
+        <p className="px-4 pb-4 font-bold">fitness-instructor</p>
+        <SideContent tab={tab} onSelect={select} />
+      </aside>
+      <Modal variant="drawer" title="メニュー" open={menuOpen} onClose={() => setMenuOpen(false)}>
+        <SideContent tab={tab} onSelect={select} />
+      </Modal>
+
+      <div className="lg:pl-72">
+        <div className="mx-auto max-w-6xl px-4 pt-[max(8px,env(safe-area-inset-top))] pb-32 md:px-6 lg:px-8 lg:pt-6 lg:pb-8">
+          <header className="flex min-h-12 items-center gap-4">
+            <button
+              className="btn-icon glass lg:hidden"
+              aria-label="メニューを開く"
+              onClick={() => setMenuOpen(true)}
+            >
+              <Icon path="M4 7h16M4 12h16M4 17h10" />
+            </button>
+            <h1 className="text-xl font-bold">{label}</h1>
+          </header>
+          <main className="pt-4" style={{ viewTransitionName: "page" }}>
+            <View />
+          </main>
+        </div>
+      </div>
+
+      <nav
+        aria-label="タブ"
+        className="glass-float fixed inset-x-4 bottom-[max(16px,env(safe-area-inset-bottom))] mx-auto max-w-md rounded-full p-2 lg:hidden"
+        style={{ viewTransitionName: "tabs" }}
+      >
+        <div className="relative grid grid-cols-3">
+          <span
+            aria-hidden="true"
+            className="absolute inset-y-0 left-0 w-1/3 rounded-full bg-soft transition-transform duration-500 ease-spring"
+            style={{ transform: `translateX(${index * 100}%)` }}
+          />
           {TABS.map((t) => (
             <button
               key={t.id}
-              className={`grid min-h-14 place-content-center justify-items-center gap-0.5 text-xs font-semibold ${t.id === tab ? "text-accent" : "text-sub"}`}
+              className={`relative grid min-h-12 place-content-center justify-items-center text-xs font-semibold transition duration-300 ease-spring active:scale-90 ${t.id === tab ? "text-accent" : "text-sub"}`}
               aria-current={t.id === tab ? "page" : undefined}
-              onClick={() => setTab(t.id)}
+              onClick={() => select(t.id)}
             >
-              <span
-                className={`rounded-full px-4 py-0.5 ${t.id === tab ? "bg-soft" : ""}`}
-                aria-hidden="true"
-              >
-                <svg
-                  viewBox="0 0 24 24"
-                  className="size-6 fill-none stroke-current stroke-2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  <path d={t.icon} />
-                </svg>
-              </span>
+              <Icon path={t.icon} />
               {t.label}
             </button>
           ))}

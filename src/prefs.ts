@@ -1,0 +1,67 @@
+import { useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
+
+/** この端末だけの表示設定 */
+interface Prefs {
+  theme: "auto" | "light" | "dark";
+  motion: boolean;
+  glass: number;
+  sound: boolean;
+  restSeconds: number;
+}
+
+const KEY = "prefs";
+const DEFAULTS: Prefs = { theme: "auto", motion: true, glass: 60, sound: true, restSeconds: 90 };
+
+const load = (): Prefs => {
+  try {
+    return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") };
+  } catch {
+    return DEFAULTS;
+  }
+};
+
+let prefs = load();
+const listeners = new Set<() => void>();
+const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+
+export const motionOn = () => prefs.motion && !reduced.matches;
+
+const apply = () => {
+  const root = document.documentElement;
+  root.dataset.theme = prefs.theme;
+  root.style.setProperty("--glass", String(prefs.glass));
+  root.dataset.motion = motionOn() ? "on" : "off";
+};
+apply();
+reduced.addEventListener("change", apply);
+
+export const setPrefs = (change: Partial<Prefs>) => {
+  prefs = { ...prefs, ...change };
+  apply();
+  for (const listener of listeners) listener();
+  try {
+    localStorage.setItem(KEY, JSON.stringify(prefs));
+  } catch (error) {
+    console.info("表示設定を保存できません", error);
+  }
+};
+
+export const usePrefs = () =>
+  useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    () => prefs,
+  );
+
+/** 画面の切り替えを、進む向きのある動きでつなぐ。対応していない端末ではすぐ切り替わる */
+export const navigate = (update: () => void, direction: "forward" | "back" = "forward") => {
+  if (!("startViewTransition" in document) || !motionOn()) {
+    update();
+    return;
+  }
+  document.documentElement.dataset.nav = direction;
+  document.startViewTransition(() => flushSync(update));
+};

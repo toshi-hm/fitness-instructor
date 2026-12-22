@@ -1,75 +1,76 @@
 import type { Day, Goals } from "../shared/schema.ts";
 import { today, useAction, useDays } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
+import { CountUp, Ring } from "./ui.tsx";
 
-const Meter = ({
+const Gauge = ({
   label,
   value,
   goal,
   unit,
-  sub,
+  note,
 }: {
   label: string;
   value: number | null;
   goal: number | null;
   unit: string;
-  sub?: string | false;
-}) => (
-  <div className="grid content-start gap-1">
-    <dt className="text-sm text-sub">{label}</dt>
-    <dd className="grid gap-1.5">
-      <p className="leading-none">
-        <span className="num text-3xl font-bold">{value?.toLocaleString() ?? "—"}</span>
-        <span className="ml-1 text-xs text-sub">{unit}</span>
-      </p>
-      {goal !== null && (
-        <div className="h-2 overflow-hidden rounded-full bg-line" aria-hidden="true">
-          <div
-            className="h-full rounded-full bg-accent"
-            style={{ width: `${Math.min(100, ((value ?? 0) / goal) * 100)}%` }}
-          />
-        </div>
-      )}
-      {goal !== null && (
+  note?: string | false;
+}) => {
+  const reached = goal !== null && value !== null && value >= goal;
+  return (
+    <div className="grid content-start justify-items-center gap-2 text-center">
+      <dt className="text-sm font-semibold">{label}</dt>
+      <dd className="grid w-full max-w-36 gap-2">
+        <Ring ratio={goal === null ? 0 : (value ?? 0) / goal}>
+          <p className="num text-2xl leading-tight font-bold">
+            {value === null ? "—" : <CountUp value={value} />}
+          </p>
+          <p className="text-xs text-sub">{unit}</p>
+        </Ring>
         <p className="text-xs text-sub">
-          目標 {goal.toLocaleString()}
-          {unit}
+          {goal === null ? "目標なし" : `目標 ${goal.toLocaleString()}${unit}`}
+          {reached && <span className="block font-bold text-accent">{note || "達成"}</span>}
         </p>
-      )}
-      {sub && <p className="text-xs text-sub">{sub}</p>}
-    </dd>
-  </div>
-);
+      </dd>
+    </div>
+  );
+};
 
-export const Progress = ({ day, goals }: { day: Day; goals: Goals }) => {
+export const Progress = ({
+  day,
+  goals,
+  weekMinutes,
+}: {
+  day: Day;
+  goals: Goals;
+  weekMinutes: number;
+}) => {
   const over = goals.intake_kcal === null ? 0 : day.intake_kcal - goals.intake_kcal;
   const active = day.health?.active_kcal ?? null;
   return (
-    <dl className="panel grid grid-cols-2 gap-x-6 gap-y-5">
-      <Meter
-        label="食べた"
-        value={day.intake_kcal}
-        goal={goals.intake_kcal}
-        unit="kcal"
-        sub={
-          [
-            over > 0 && `目標を ${over.toLocaleString()}kcal 超過`,
-            day.unestimated_meals > 0 && `ほか ${day.unestimated_meals}品は未推定`,
-          ]
-            .filter(Boolean)
-            .join("、") || false
-        }
-      />
-      <Meter label="たんぱく質" value={day.intake_protein_g} goal={goals.protein_g} unit="g" />
-      <Meter label="歩数" value={day.health?.steps ?? null} goal={goals.steps} unit="歩" />
-      <Meter
-        label="運動で消費"
-        value={day.burned_kcal}
-        goal={null}
-        unit="kcal"
-        sub={active !== null && `1日の活動全体では ${active.toLocaleString()}kcal`}
-      />
-    </dl>
+    <section aria-label="目標の進み具合" className="panel grid gap-4">
+      <dl className="grid grid-cols-2 gap-4 md:grid-cols-4 lg:grid-cols-2">
+        <Gauge
+          label="食べた"
+          value={day.intake_kcal}
+          goal={goals.intake_kcal}
+          unit="kcal"
+          note={over > 0 && `${over.toLocaleString()}kcal 超過`}
+        />
+        <Gauge label="たんぱく質" value={day.intake_protein_g} goal={goals.protein_g} unit="g" />
+        <Gauge label="歩数" value={day.health?.steps ?? null} goal={goals.steps} unit="歩" />
+        <Gauge label="週の運動" value={weekMinutes} goal={goals.weekly_minutes} unit="分" />
+      </dl>
+      <p className="text-sm text-sub">
+        運動で消費 {day.burned_kcal.toLocaleString()}kcal
+        {active !== null && `（1日の活動全体では ${active.toLocaleString()}kcal）`}
+        {day.unestimated_meals > 0 && (
+          <span className="block">
+            食べた {day.unestimated_meals}品は未推定で、合計に入っていません。
+          </span>
+        )}
+      </p>
+    </section>
   );
 };
 
@@ -85,7 +86,7 @@ export const GoalsForm = () => {
   const { data, error } = useDays(today(), today());
   const save = useAction("putGoals");
   return (
-    <section className="grid gap-3">
+    <section className="panel grid content-start gap-4">
       <h2 className="font-bold">目標</h2>
       <p className="text-sm text-sub">
         決めた項目だけ「今日」と「記録」に進み具合が出ます。Muse も提案の前に読みます。
@@ -94,7 +95,7 @@ export const GoalsForm = () => {
       {data && (
         <form
           key={JSON.stringify(data.goals)}
-          className="grid grid-cols-2 items-end gap-3"
+          className="grid grid-cols-2 items-end gap-4"
           onSubmit={(e) => {
             e.preventDefault();
             const form = new FormData(e.currentTarget);
@@ -109,7 +110,7 @@ export const GoalsForm = () => {
           }}
         >
           {FIELDS.map((f) => (
-            <label key={f.name} className="grid gap-1 text-xs text-sub">
+            <label key={f.name} className="grid gap-2 text-xs text-sub">
               {f.label}
               <input
                 className="field text-ink"

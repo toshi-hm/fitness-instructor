@@ -1,5 +1,7 @@
 import { type PointerEvent, useState } from "react";
 
+import { useSeen } from "./useSeen.ts";
+
 export interface Point {
   /** 読み上げと表示に使う時点の名前（「12/23(水)」など） */
   label: string;
@@ -32,12 +34,13 @@ export const Chart = ({
   note?: string;
 }) => {
   const [picked, setPicked] = useState<number | null>(null);
+  const [plot, seen] = useSeen<HTMLDivElement>();
   const known = points.flatMap((p) => p.value ?? []);
   if (known.length === 0) {
     return (
       <section className="panel">
         <h2 className="text-sm font-semibold">{title}</h2>
-        <p className="mt-1 text-sm text-sub">この期間の記録はまだありません。</p>
+        <p className="pt-2 text-sm text-sub">この期間の記録はまだありません。</p>
       </section>
     );
   }
@@ -69,8 +72,8 @@ export const Chart = ({
     v === null || v === undefined ? "記録なし" : `${v.toLocaleString()}${unit}`;
 
   return (
-    <section className="panel grid gap-2">
-      <header className="flex items-end justify-between gap-3">
+    <section className="panel grid content-start gap-2">
+      <header className="flex items-end justify-between gap-4">
         <div>
           <h2 className="text-sm font-semibold">{title}</h2>
           {note && <p className="text-xs text-sub">{note}</p>}
@@ -81,11 +84,16 @@ export const Chart = ({
         </p>
       </header>
       <div
+        ref={plot}
         className="relative touch-pan-y rounded has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent"
         onPointerDown={pick}
         onPointerMove={pick}
       >
-        <svg viewBox={`0 0 ${W} ${H}`} className="block w-full" aria-hidden="true">
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          className={`block w-full ${seen ? "" : "invisible"}`}
+          aria-hidden="true"
+        >
           <line x1="0" x2={W} y1={H - 0.5} y2={H - 0.5} className="stroke-line" />
           <line x1={x(index)} x2={x(index)} y1="0" y2={H} className="stroke-sub" opacity="0.5" />
           {kind === "bar" &&
@@ -101,7 +109,8 @@ export const Chart = ({
                     // 下の角丸は枠の外に出して、土台に付いて見せる
                     height={H - y(p.value) + 4}
                     rx={Math.min(4, bar / 2)}
-                    className="fill-accent"
+                    className={`origin-bottom fill-accent transform-fill ${seen ? "animate-grow" : ""}`}
+                    style={{ animationDelay: `${(i / points.length) * 400}ms` }}
                     opacity={i === index ? 1 : 0.65}
                   />
                 ),
@@ -110,7 +119,9 @@ export const Chart = ({
             <>
               <polyline
                 points={line}
-                className="fill-none stroke-accent"
+                pathLength="1"
+                strokeDasharray="1"
+                className={`fill-none stroke-accent ${seen ? "animate-draw" : ""}`}
                 strokeWidth="2"
                 strokeLinejoin="round"
                 strokeLinecap="round"
