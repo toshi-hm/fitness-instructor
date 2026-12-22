@@ -231,7 +231,7 @@ const route = async (req: Request, env: Env, url: URL, role: Role): Promise<Resp
     case "PATCH workouts :id": {
       const patch = await readBody(req, workoutPatchSchema);
       if (role === "agent" && patch.status === "planned") {
-        throw new HttpError(403, "Only the user can confirm a plan");
+        throw new HttpError(403, "Use PUT /api/workouts/{id}/schedule to confirm a plan");
       }
       const columns = Object.keys(patch);
       const { meta } = await env.DB.prepare(
@@ -252,6 +252,10 @@ const route = async (req: Request, env: Env, url: URL, role: Role): Promise<Resp
       );
       return json({ ok: true });
     }
+    case "PUT workouts :id schedule":
+      return json(await schedule(env, id ?? "", await readBody(req, scheduleSchema)));
+    case "GET calendar :id":
+      return json(await readCalendar(env, z.iso.date().parse(id)));
   }
 
   if (role !== "app") throw new HttpError(403, "Not allowed for agents");
@@ -276,8 +280,6 @@ const route = async (req: Request, env: Env, url: URL, role: Role): Promise<Resp
         .run();
       return json({ id: newId }, 201);
     }
-    case "PUT workouts :id schedule":
-      return json(await schedule(env, id ?? "", await readBody(req, scheduleSchema)));
     case "DELETE workouts :id": {
       const workout = await getWorkout(env, id ?? "");
       if (workout.on_calendar) {
@@ -308,8 +310,6 @@ const route = async (req: Request, env: Env, url: URL, role: Role): Promise<Resp
         .run();
       return json({ ok: true });
     }
-    case "GET calendar :id":
-      return json(await readCalendar(env, z.iso.date().parse(id)));
     case "GET google":
       return json({ connected: await isConnected(env) });
     case "GET google :id":
