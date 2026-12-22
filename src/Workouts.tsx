@@ -47,7 +47,7 @@ export const WorkoutCard = ({ workout: w }: { workout: Workout }) => {
   const [saved, setSaved] = useState(() => localStorage.getItem(sessionKey(w.id)) !== null);
   const open = w.status === "proposed" || w.status === "planned";
   const busy = schedule.isPending || patch.isPending || remove.isPending;
-  const startable = open && w.exercises.length > 0 && w.date <= today();
+  const startable = open && w.exercises.length > 0 && (saved || w.date <= today());
 
   const start = () => {
     // 提案のままだと、運動中の Muse の再提案で消えることがある
