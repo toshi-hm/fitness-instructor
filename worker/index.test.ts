@@ -308,8 +308,25 @@ test("ヘルスケア: 空と 0 は手入力の値を消さず、届いた値だ
   });
   expect((await getDay()).burned_kcal).toBe(0);
   expect((await send({ weight_kg: 0 })).body).toEqual({ message: "保存できるデータがありません" });
-  expect((await send({ steps: "100\n200" })).status).toBe(400);
-  expect((await send({ weight_kg: "abc" })).status).toBe(400);
+});
+
+test("ヘルスケア: 読めない値だけを飛ばして知らせ、残りは保存する", async () => {
+  await call("app", "PUT", `health/${DATE}`, { weight_kg: 60.5 });
+  const { status, body } = await call("health", "POST", "healthkit", {
+    date: DATE,
+    weight_kg: "体重",
+    steps: 8123,
+    active_kcal: "100\n200",
+  });
+  expect(status).toBe(200);
+  expect(body.message).toContain("歩数 8123");
+  expect(body.message).toContain("体重は保存せず（20〜400 の数値でない）: 体重");
+  expect(body.message).toContain("アクティブは保存せず（値が 2 件）: 100、200");
+  expect((await getDay()).health).toMatchObject({
+    weight_kg: 60.5,
+    steps: 8123,
+    active_kcal: null,
+  });
 });
 
 test("ヘルスケア: 睡眠は重なりと覚醒を除き、前日 18 時からの分だけを数える", async () => {

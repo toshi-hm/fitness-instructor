@@ -17,30 +17,25 @@ const lines = z
       .filter(Boolean),
   );
 
-/** データが無い日は空か 0 が届く。手入力の値を消さないよう、未指定として扱う */
-const amount = (min: number, max: number) =>
-  lines.transform((values, ctx) => {
-    if (values.length > 1) {
-      ctx.addIssue({
-        code: "custom",
-        message: "値が複数あります。1 件か、1 日の合計にしてください",
-      });
-      return z.NEVER;
-    }
-    const value = values[0] && Number(/^[\d.]+/.exec(values[0].replaceAll(",", ""))?.[0]);
-    if (value === undefined || value === "" || value === 0) return undefined;
-    if (!(value >= min && value <= max)) {
-      ctx.addIssue({ code: "custom", message: `${min}〜${max} の数値にしてください` });
-      return z.NEVER;
-    }
-    return value;
+/**
+ * データが無い日は空か 0 が届く。手入力の値を消さないよう、未指定として扱う。
+ * 読めない値は、ほかの項目の保存を止めずに、届いた値を添えて知らせる
+ */
+const amount = (label: string, min: number, max: number) =>
+  lines.transform((values): { value?: number; skipped?: string } => {
+    if (values.length === 0) return {};
+    const value = Number(/^[\d.]+/.exec(values[0]?.replaceAll(",", "") ?? "")?.[0]);
+    if (values.length === 1 && value === 0) return {};
+    if (values.length === 1 && value >= min && value <= max) return { value };
+    const reason = values.length > 1 ? `値が ${values.length} 件` : `${min}〜${max} の数値でない`;
+    return { skipped: `${label}は保存せず（${reason}）: ${values.join("、").slice(0, 40)}` };
   });
 
 export const healthkitSchema = z.strictObject({
   date: z.iso.date().optional(),
-  weight_kg: amount(20, 400),
-  steps: amount(1, 200_000),
-  active_kcal: amount(0, 20_000),
+  weight_kg: amount("体重", 20, 400),
+  steps: amount("歩数", 1, 200_000),
+  active_kcal: amount("アクティブ", 0, 20_000),
   sleep_start: lines,
   sleep_end: lines,
   sleep_value: lines,
@@ -89,7 +84,8 @@ const sleepHours = (input: Input, date: string) => {
 export const readHealthkit = (input: Input) => {
   const date = input.date ?? new Date(Date.now() + JST).toISOString().slice(0, 10);
   const { hours, unknown } = sleepHours(input, date);
-  const { weight_kg, steps, active_kcal } = input;
+  const amounts = [input.weight_kg, input.steps, input.active_kcal];
+  const [weight_kg, steps, active_kcal] = amounts.map((a) => a.value);
   const patch = {
     ...(weight_kg && { weight_kg: Math.round(weight_kg * 10) / 10 }),
     ...(hours && { sleep_hours: hours }),
@@ -104,6 +100,7 @@ export const readHealthkit = (input: Input) => {
   ].filter(Boolean);
   const message = [
     saved.length > 0 ? `${date} に保存: ${saved.join("・")}` : "保存できるデータがありません",
+    ...amounts.map((a) => a.skipped),
     unknown.length > 0 && `睡眠として数えなかった種類: ${unknown.join("、")}`,
   ]
     .filter(Boolean)
