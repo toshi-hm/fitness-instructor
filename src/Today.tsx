@@ -45,7 +45,7 @@ const MealRow = ({ meal }: { meal: Meal }) => {
   );
 };
 
-const CONDITIONS = ["悪い", "やや悪い", "ふつう", "やや良い", "良い"];
+const CONDITIONS = ["悪い", "低め", "ふつう", "良い", "最高"];
 
 const HealthForm = ({ day }: { day: Day }) => {
   const save = useAction("putHealth");
