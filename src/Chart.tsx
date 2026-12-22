@@ -80,7 +80,11 @@ export const Chart = ({
           <span className="text-xs text-sub">{current?.label}</span>
         </p>
       </header>
-      <div className="relative touch-pan-y" onPointerDown={pick} onPointerMove={pick}>
+      <div
+        className="relative touch-pan-y rounded has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent"
+        onPointerDown={pick}
+        onPointerMove={pick}
+      >
         <svg viewBox={`0 0 ${W} ${H}`} className="block w-full" aria-hidden="true">
           <line x1="0" x2={W} y1={H - 0.5} y2={H - 0.5} className="stroke-line" />
           <line x1={x(index)} x2={x(index)} y1="0" y2={H} className="stroke-sub" opacity="0.5" />

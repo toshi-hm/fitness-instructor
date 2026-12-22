@@ -45,7 +45,8 @@ const MealRow = ({ meal }: { meal: Meal }) => {
   );
 };
 
-const CONDITIONS = ["悪い", "低め", "ふつう", "良い", "最高"];
+/** 並びは DB の値。0 番目は未記録 */
+const CONDITIONS = ["なし", "悪い", "低め", "ふつう", "良い", "最高"];
 
 const HealthForm = ({ day }: { day: Day }) => {
   const save = useAction("putHealth");
@@ -99,7 +100,7 @@ const HealthForm = ({ day }: { day: Day }) => {
           defaultValue={h?.sleep_hours ?? ""}
         />
       </label>
-      <fieldset className="col-span-2 grid grid-cols-5 gap-2">
+      <fieldset className="col-span-2 grid grid-cols-6 gap-2">
         <legend className="mb-1 text-xs text-sub">体調</legend>
         {CONDITIONS.map((label, i) => (
           <label key={label} className="choice">
@@ -107,8 +108,8 @@ const HealthForm = ({ day }: { day: Day }) => {
               className="sr-only"
               type="radio"
               name="condition"
-              value={i + 1}
-              defaultChecked={h?.condition === i + 1}
+              value={i || ""}
+              defaultChecked={(h?.condition ?? 0) === i}
             />
             {label}
           </label>
