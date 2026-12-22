@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { GOOGLE_RESULT, today, useAction, useDays, useGoogle } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
+import { GoalsForm } from "./Goals.tsx";
 
 const Profile = () => {
   const { data, error } = useDays(today(), today());
@@ -84,6 +85,7 @@ export const Settings = () => {
   return (
     <div className="grid gap-8">
       <h1 className="text-xl font-bold">設定</h1>
+      <GoalsForm />
       <Profile />
       <Google />
       <section className="grid gap-3">

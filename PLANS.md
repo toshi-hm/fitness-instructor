@@ -30,4 +30,5 @@ iPhone ショートカット ─Bearer──┘      └─ Google Calendar（�
 9. [x] 検証: 自動テスト、ブラウザでの通し確認、第三者レビュー
 10. [x] 本番: Cloudflare へデプロイ
 11. [x] ヘルスケア連動: iPhone のショートカットから体重・睡眠・歩数・アクティブエネルギーを受け取る
-12. [ ] 実接続: housekeeper / Google / Muse / iPhone のホーム画面（README の手順 2〜5。本人の操作が必要）
+12. [x] 目標と進み具合、週の運動の棒、記録のグラフ
+13. [ ] 実接続: housekeeper / Google / Muse / iPhone のホーム画面（README の手順 2〜5。本人の操作が必要）

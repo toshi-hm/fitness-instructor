@@ -286,6 +286,23 @@ test("健康: 送った項目だけを更新する", async () => {
   });
 });
 
+test("目標: 本人だけが変えられ、Muse も読める", async () => {
+  const goals = {
+    intake_kcal: 2000,
+    protein_g: 90,
+    steps: 8000,
+    weekly_minutes: null,
+    weight_kg: 58.5,
+  };
+  const read = async () =>
+    (await call<DaysResponse>("muse", "GET", `days?from=${DATE}&to=${DATE}`)).body.goals;
+  expect((await read()).steps).toBeNull();
+  expect((await call("muse", "PUT", "goals", goals)).status).toBe(403);
+  expect((await call("app", "PUT", "goals", { ...goals, steps: -1 })).status).toBe(400);
+  await call("app", "PUT", "goals", goals);
+  expect(await read()).toEqual(goals);
+});
+
 test("ヘルスケア: 専用トークンは記録を送れるだけで、読み取りも他の操作もできない", async () => {
   expect((await call("health", "GET", `days?from=${DATE}&to=${DATE}`)).status).toBe(403);
   expect((await call("health", "PUT", `health/${DATE}`, { weight_kg: 60 })).status).toBe(403);

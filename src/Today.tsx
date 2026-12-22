@@ -3,7 +3,9 @@ import { useState } from "react";
 import type { Day, Meal } from "../shared/schema.ts";
 import { addDays, formatDate, today, useAction, useCalendar, useDays } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
+import { Progress } from "./Goals.tsx";
 import { MuseExchange } from "./MuseExchange.tsx";
+import { WeekStrip } from "./WeekStrip.tsx";
 import { AddWorkout, WorkoutCard } from "./Workouts.tsx";
 
 const SLOT = { breakfast: "朝", lunch: "昼", dinner: "夜" } as const;
@@ -43,7 +45,7 @@ const MealRow = ({ meal }: { meal: Meal }) => {
   );
 };
 
-const CONDITIONS = ["1 悪い", "2", "3 ふつう", "4", "5 良い"];
+const CONDITIONS = ["悪い", "やや悪い", "ふつう", "やや良い", "良い"];
 
 const HealthForm = ({ day }: { day: Day }) => {
   const save = useAction("putHealth");
@@ -51,7 +53,7 @@ const HealthForm = ({ day }: { day: Day }) => {
   return (
     <form
       key={JSON.stringify([h?.weight_kg, h?.sleep_hours, h?.condition, h?.note])}
-      className="grid grid-cols-3 gap-3"
+      className="grid grid-cols-2 gap-3"
       onSubmit={(e) => {
         e.preventDefault();
         const form = new FormData(e.currentTarget);
@@ -97,18 +99,22 @@ const HealthForm = ({ day }: { day: Day }) => {
           defaultValue={h?.sleep_hours ?? ""}
         />
       </label>
-      <label className="grid gap-1 text-xs text-sub">
-        体調
-        <select className="field text-ink" name="condition" defaultValue={h?.condition ?? ""}>
-          <option value="">—</option>
-          {CONDITIONS.map((label, i) => (
-            <option key={label} value={i + 1}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="col-span-3 grid gap-1 text-xs text-sub">
+      <fieldset className="col-span-2 grid grid-cols-5 gap-2">
+        <legend className="mb-1 text-xs text-sub">体調</legend>
+        {CONDITIONS.map((label, i) => (
+          <label key={label} className="choice">
+            <input
+              className="sr-only"
+              type="radio"
+              name="condition"
+              value={i + 1}
+              defaultChecked={h?.condition === i + 1}
+            />
+            {label}
+          </label>
+        ))}
+      </fieldset>
+      <label className="col-span-2 grid gap-1 text-xs text-sub">
         メモ（痛み・疲れなど）
         <input
           className="field text-ink"
@@ -117,7 +123,7 @@ const HealthForm = ({ day }: { day: Day }) => {
           defaultValue={h?.note ?? ""}
         />
       </label>
-      <div className="col-span-3 flex items-center gap-3">
+      <div className="col-span-2 flex items-center gap-3">
         <button className="btn" disabled={save.isPending}>
           体調を保存
         </button>
@@ -125,7 +131,7 @@ const HealthForm = ({ day }: { day: Day }) => {
           {save.isSuccess && "保存しました"}
         </span>
       </div>
-      <div className="col-span-3">
+      <div className="col-span-2">
         <ErrorText error={save.error} />
       </div>
     </form>
@@ -157,26 +163,11 @@ const Calendar = ({ date }: { date: string }) => {
   );
 };
 
-const Total = ({ label, kcal, sub }: { label: string; kcal: number; sub: string }) => (
-  <div>
-    <dt className="text-sm text-sub">{label}</dt>
-    <dd>
-      <span className="text-4xl font-bold tracking-tight tabular-nums">
-        {kcal.toLocaleString()}
-      </span>
-      <span className="ml-1 text-sm">kcal</span>
-      <p className="text-xs text-sub">{sub}</p>
-    </dd>
-  </div>
-);
-
 export const Today = () => {
   const [date, setDate] = useState(today);
   const from = addDays(date, -7);
   const { data, error, isPending } = useDays(from, addDays(date, 7));
   const day = data?.days.find((d) => d.date === date);
-  const eaten = day?.meals.filter((m) => m.portion > 0).length ?? 0;
-  const done = day?.workouts.filter((w) => w.status === "done") ?? [];
 
   return (
     <div className="grid gap-6">
@@ -198,22 +189,13 @@ export const Today = () => {
       {isPending && <p role="status">読み込み中…</p>}
       {data && day && (
         <>
-          <dl className="grid grid-cols-2 gap-4">
-            <Total
-              label="食べた"
-              kcal={day.intake_kcal}
-              sub={
-                day.unestimated_meals > 0
-                  ? `${eaten}品中 ${day.unestimated_meals}品は未推定`
-                  : `${eaten}品・たんぱく質 ${day.intake_protein_g}g`
-              }
-            />
-            <Total
-              label="動いた"
-              kcal={day.burned_kcal}
-              sub={`${done.length}件・${done.reduce((sum, w) => sum + w.minutes, 0)}分`}
-            />
-          </dl>
+          <WeekStrip
+            days={data.days}
+            goal={data.goals.weekly_minutes}
+            date={date}
+            onSelect={setDate}
+          />
+          <Progress day={day} goals={data.goals} />
 
           <section className="grid gap-3">
             <h2 className="font-bold">運動</h2>
@@ -251,17 +233,6 @@ export const Today = () => {
 
           <section className="grid gap-3">
             <h2 className="font-bold">体調</h2>
-            {day.health && (day.health.steps !== null || day.health.active_kcal !== null) && (
-              <p className="text-sm text-sub tabular-nums">
-                {[
-                  day.health.steps !== null && `歩数 ${day.health.steps.toLocaleString()}歩`,
-                  day.health.active_kcal !== null &&
-                    `アクティブ ${day.health.active_kcal.toLocaleString()}kcal（運動の分を含む）`,
-                ]
-                  .filter(Boolean)
-                  .join("・")}
-              </p>
-            )}
             <HealthForm key={date} day={day} />
           </section>
 
