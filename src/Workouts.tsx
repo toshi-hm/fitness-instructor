@@ -443,6 +443,7 @@ export const AddWorkout = ({
   const { data: history = [] } = useHistory();
   // 追加のたびに変えて、種目の入力欄を空に戻す
   const [added, setAdded] = useState(0);
+  const [missing, setMissing] = useState(false);
   const recent = [...new Map(history.toReversed().map((w) => [w.title, w])).values()]
     .toReversed()
     .slice(0, 5);
@@ -473,12 +474,24 @@ export const AddWorkout = ({
           e.preventDefault();
           const target = e.currentTarget;
           const form = new FormData(target);
+          const exercises = readExercises(form);
+          const title =
+            String(form.get("title")).trim() ||
+            exercises
+              .map((x) => x.name)
+              .join("・")
+              .slice(0, 100);
+          if (!title) {
+            setMissing(true);
+            return;
+          }
+          setMissing(false);
           save(
             {
-              title: String(form.get("title")),
+              title,
               minutes: Number(form.get("minutes")),
               kcal: form.get("kcal") ? Number(form.get("kcal")) : null,
-              exercises: readExercises(form),
+              exercises,
             },
             () => {
               target.reset();
@@ -489,7 +502,12 @@ export const AddWorkout = ({
       >
         <label className="col-span-2 grid gap-2 text-xs text-sub">
           内容
-          <input className="field text-ink" name="title" required maxLength={100} />
+          <input
+            className="field text-ink"
+            name="title"
+            maxLength={100}
+            placeholder="種目を選べば、空でもかまいません"
+          />
         </label>
         <label className="grid gap-2 text-xs text-sub">
           分
@@ -523,7 +541,9 @@ export const AddWorkout = ({
           {done ? "記録する" : "予定に入れる"}
         </button>
         <div className="col-span-2">
-          <ErrorText error={add.error} />
+          <ErrorText
+            error={missing ? new Error("内容を入れるか、種目を選んでください") : add.error}
+          />
         </div>
       </form>
     </Modal>
