@@ -34,7 +34,8 @@ struct ContentView: View {
       ForEach(Self.pages, id: \.id) { page in
         Tab(page.label, systemImage: page.icon, value: page.id) {
           WebTab(web: web)
-            .ignoresSafeArea()
+            // キーボードの分は縮める。全部を無視すると、入力欄がキーボードの下に隠れる
+            .ignoresSafeArea(.container)
             .overlay { if let failure = web.failure { offline(failure) } }
             .toolbarVisibility(web.showsBar || web.failure != nil ? .visible : .hidden, for: .tabBar)
         }

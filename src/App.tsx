@@ -181,8 +181,9 @@ export const App = () => {
   const swipe = useSwipe(neighbor(-1), neighbor(1), { indicatorRef: tabBar });
   const select = (next: Tab) => {
     setMenuOpen(false);
+    if (showUnsaved()) return;
     if (next === tab) {
-      if (!showUnsaved()) show(next);
+      show(next);
       return;
     }
     navigate(() => show(next), TABS.findIndex((t) => t.id === next) < index ? "back" : "forward");
@@ -203,7 +204,11 @@ export const App = () => {
       if (next) selectRef.current(next.id);
       report();
     };
-    const onRefresh = () => void client.invalidateQueries({ queryKey: ["days"] });
+    const onRefresh = async () => {
+      // 読み込み中だと、送る前の値のまま残る
+      await client.cancelQueries({ queryKey: ["days"] });
+      void client.invalidateQueries({ queryKey: ["days"] });
+    };
     report();
     const observer = new MutationObserver(report);
     observer.observe(document.body, {

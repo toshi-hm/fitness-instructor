@@ -13,6 +13,9 @@ final class Web: NSObject {
 
   static let health = "health"
   @ObservationIgnored private var pageTab = "today"
+  /// PWA が受け取れるようになる前の操作。最初の知らせが来たら送る
+  @ObservationIgnored private var ready = false
+  @ObservationIgnored private var pending: [(event: String, detail: String)] = []
   @ObservationIgnored let view: WKWebView
   @ObservationIgnored private let home: URL?
 
@@ -36,6 +39,7 @@ final class Web: NSObject {
       return
     }
     failure = nil
+    ready = false
     view.load(URLRequest(url: home))
   }
 
@@ -50,6 +54,10 @@ final class Web: NSObject {
   func refresh() { send("shell-refresh", "") }
 
   private func send(_ event: String, _ detail: String) {
+    guard ready else {
+      pending.append((event, detail))
+      return
+    }
     view.callAsyncJavaScript(
       "dispatchEvent(new CustomEvent(event, { detail }))",
       arguments: ["event": event, "detail": detail], in: nil, in: .page)
@@ -64,7 +72,13 @@ extension Web: WKScriptMessageHandler {
       let state = message.body as? [String: Any], let tab = state["tab"] as? String
     else { return }
     pageTab = tab
-    if selected != Self.health { selected = tab }
+    ready = true
+    let waiting = pending
+    pending = []
+    for item in waiting { send(item.event, item.detail) }
+    // 読み込み中に選んだタブは、上で送った結果の知らせで決まる
+    let choosing = waiting.contains { $0.event == "shell-select" }
+    if selected != Self.health && !choosing { selected = tab }
     showsBar = state["bar"] as? Bool ?? true
     colorScheme = ["light": .light, "dark": .dark][state["theme"] as? String ?? ""]
   }
