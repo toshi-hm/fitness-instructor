@@ -85,6 +85,7 @@ export const Chart = ({
       </header>
       <div
         ref={plot}
+        data-swipe="off"
         className="relative touch-pan-y rounded has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-accent"
         onPointerDown={pick}
         onPointerMove={pick}

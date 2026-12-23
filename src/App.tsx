@@ -1,11 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { type PointerEvent, useState } from "react";
 
 import { ApiError, GOOGLE_RESULT, useAction, useGoogle } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
 import { navigate, setPrefs, usePrefs } from "./prefs.ts";
 import { Records } from "./Records.tsx";
 import { Settings } from "./Settings.tsx";
+import { useDrag, useSwipe } from "./swipe.ts";
 import { Today } from "./Today.tsx";
 import { Icon, Modal, RadioList, Slider, Switch } from "./ui.tsx";
 
@@ -139,9 +140,19 @@ export const App = () => {
   const [menuOpen, setMenuOpen] = useState(false);
   // ログイン状態の確認も兼ねる
   const session = useGoogle();
-  if (session.error instanceof ApiError && session.error.status === 401) return <Login />;
   const index = TABS.findIndex((t) => t.id === tab);
-  const { label, view: View } = TABS[index] ?? TABS[0];
+  // 「今日」の中のスワイプは日付の移動に使う（Today.tsx）
+  const neighbor = (step: number) => {
+    const next = tab === "today" ? undefined : TABS[index + step];
+    return (
+      next &&
+      (() => {
+        setTab(next.id);
+        scrollTo(0, 0);
+      })
+    );
+  };
+  const swipe = useSwipe(neighbor(-1), neighbor(1));
   const select = (next: Tab) => {
     setMenuOpen(false);
     if (next === tab) return;
@@ -153,6 +164,24 @@ export const App = () => {
       TABS.findIndex((t) => t.id === next) < index ? "back" : "forward",
     );
   };
+  // タブの上で指をすべらせると、選んだ印がついてくる
+  const [slide, setSlide] = useState<number | null>(null);
+  const tabAt = (e: PointerEvent<HTMLElement>) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    const position = ((e.clientX - box.left) / box.width) * TABS.length - 0.5;
+    return Math.min(TABS.length - 1, Math.max(0, position));
+  };
+  const tabDrag = useDrag(
+    "x",
+    (e) => setSlide(tabAt(e)),
+    (e, _, done) => {
+      setSlide(null);
+      const target = TABS[Math.round(tabAt(e))];
+      if (done && target) select(target.id);
+    },
+  );
+  if (session.error instanceof ApiError && session.error.status === 401) return <Login />;
+  const { label, view: View } = TABS[index] ?? TABS[0];
   return (
     <>
       <aside className="glass-float fixed inset-y-4 left-4 hidden w-64 overflow-y-auto rounded-4xl p-4 lg:block">
@@ -163,7 +192,7 @@ export const App = () => {
         <SideContent tab={tab} onSelect={select} />
       </Modal>
 
-      <div className="lg:pl-72">
+      <div className="overflow-x-clip lg:pl-72">
         <div className="mx-auto max-w-6xl px-4 pt-[max(8px,env(safe-area-inset-top))] pb-32 md:px-6 lg:px-8 lg:pt-6 lg:pb-8">
           <header className="flex min-h-12 items-center gap-4">
             <button
@@ -175,7 +204,7 @@ export const App = () => {
             </button>
             <h1 className="text-xl font-bold">{label}</h1>
           </header>
-          <main className="pt-4" style={{ viewTransitionName: "page" }}>
+          <main className="pt-4" style={{ viewTransitionName: "page" }} {...swipe}>
             <View />
           </main>
         </div>
@@ -186,11 +215,11 @@ export const App = () => {
         className="glass-float fixed inset-x-4 bottom-[max(16px,env(safe-area-inset-bottom))] mx-auto max-w-md rounded-full p-2 lg:hidden"
         style={{ viewTransitionName: "tabs" }}
       >
-        <div className="relative grid grid-cols-3">
+        <div className="relative grid grid-cols-3" {...tabDrag}>
           <span
             aria-hidden="true"
-            className="absolute inset-y-0 left-0 w-1/3 rounded-full bg-soft transition-transform duration-500 ease-spring"
-            style={{ transform: `translateX(${index * 100}%)` }}
+            className={`absolute inset-y-0 left-0 w-1/3 rounded-full bg-soft ease-spring ${slide === null ? "transition-transform duration-500" : ""}`}
+            style={{ transform: `translateX(${(slide ?? index) * 100}%)` }}
           />
           {TABS.map((t) => (
             <button

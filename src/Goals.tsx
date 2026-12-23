@@ -1,6 +1,7 @@
 import type { Day, Goals } from "../shared/schema.ts";
 import { today, useAction, useDays } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
+import { markUnsaved } from "./swipe.ts";
 import { CountUp, Ring } from "./ui.tsx";
 
 const Gauge = ({
@@ -96,17 +97,22 @@ export const GoalsForm = () => {
         <form
           key={JSON.stringify(data.goals)}
           className="grid grid-cols-2 items-end gap-4"
+          onChange={markUnsaved}
           onSubmit={(e) => {
             e.preventDefault();
-            const form = new FormData(e.currentTarget);
+            const target = e.currentTarget;
+            const form = new FormData(target);
             const num = (name: keyof Goals) => (form.get(name) ? Number(form.get(name)) : null);
-            save.mutate({
-              intake_kcal: num("intake_kcal"),
-              protein_g: num("protein_g"),
-              steps: num("steps"),
-              weekly_minutes: num("weekly_minutes"),
-              weight_kg: num("weight_kg"),
-            });
+            save.mutate(
+              {
+                intake_kcal: num("intake_kcal"),
+                protein_g: num("protein_g"),
+                steps: num("steps"),
+                weekly_minutes: num("weekly_minutes"),
+                weight_kg: num("weight_kg"),
+              },
+              { onSuccess: () => delete target.dataset.unsaved },
+            );
           }}
         >
           {FIELDS.map((f) => (

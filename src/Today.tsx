@@ -6,6 +6,7 @@ import { ErrorText } from "./ErrorText.tsx";
 import { Progress } from "./Goals.tsx";
 import { MuseExchange } from "./MuseExchange.tsx";
 import { navigate } from "./prefs.ts";
+import { markUnsaved, useSwipe } from "./swipe.ts";
 import { Icon, Segmented, Skeleton } from "./ui.tsx";
 import { WeekStrip } from "./WeekStrip.tsx";
 import { AddWorkout, WorkoutCard } from "./Workouts.tsx";
@@ -57,23 +58,28 @@ const HealthForm = ({ day }: { day: Day }) => {
     <form
       key={JSON.stringify([h?.weight_kg, h?.sleep_hours, h?.condition, h?.note])}
       className="grid grid-cols-2 gap-4"
+      onChange={markUnsaved}
       onSubmit={(e) => {
         e.preventDefault();
-        const form = new FormData(e.currentTarget);
+        const target = e.currentTarget;
+        const form = new FormData(target);
         const num = (name: string) => {
           const value = form.get(name);
           return value ? Number(value) : null;
         };
         const weight_kg = num("weight_kg");
         const sleep_hours = num("sleep_hours");
-        save.mutate({
-          date: day.date,
-          // 画面を開いたあとにヘルスケアから届いた値を、古い表示で消さない
-          ...(weight_kg !== (h?.weight_kg ?? null) && { weight_kg }),
-          ...(sleep_hours !== (h?.sleep_hours ?? null) && { sleep_hours }),
-          condition: num("condition"),
-          note: String(form.get("note")).trim() || null,
-        });
+        save.mutate(
+          {
+            date: day.date,
+            // 画面を開いたあとにヘルスケアから届いた値を、古い表示で消さない
+            ...(weight_kg !== (h?.weight_kg ?? null) && { weight_kg }),
+            ...(sleep_hours !== (h?.sleep_hours ?? null) && { sleep_hours }),
+            condition: num("condition"),
+            note: String(form.get("note")).trim() || null,
+          },
+          { onSuccess: () => delete target.dataset.unsaved },
+        );
       }}
     >
       <label className="grid gap-2 text-xs text-sub">
@@ -168,6 +174,10 @@ export const Today = () => {
   const select = (next: string) => {
     if (next !== date) navigate(() => setDate(next), next < date ? "back" : "forward");
   };
+  const swipe = useSwipe(
+    () => setDate(addDays(date, -1)),
+    () => setDate(addDays(date, 1)),
+  );
   const week = weekOf(date);
   const weekMinutes =
     data?.days
@@ -176,7 +186,7 @@ export const Today = () => {
       .reduce((sum, w) => sum + w.minutes, 0) ?? 0;
 
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-4" {...swipe}>
       <header className="flex items-center gap-2">
         <button className="btn-icon" aria-label="前の日" onClick={() => select(addDays(date, -1))}>
           <Icon path="M15 6l-6 6 6 6" />
@@ -201,6 +211,7 @@ export const Today = () => {
               goal={data.goals.weekly_minutes}
               date={date}
               onSelect={select}
+              onSwipe={setDate}
             />
             <Progress day={day} goals={data.goals} weekMinutes={weekMinutes} />
           </div>
