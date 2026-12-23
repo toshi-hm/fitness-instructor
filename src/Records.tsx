@@ -67,6 +67,8 @@ const ActivityTile = () => {
   const { data: history, error } = useHistory();
   const end = today();
   const result = activity(history ?? [], end);
+  const streak = result.streak > 0 ? `${result.streak}週つづいています` : "今週から始めましょう";
+  const activeDays = result.calendar.flat().filter((d) => d.minutes !== null && d.minutes >= 1);
   const status = error ? (
     <ErrorText error={error} />
   ) : !history ? (
@@ -78,7 +80,7 @@ const ActivityTile = () => {
       title="運動した日"
       summary={
         <span className="grid w-full gap-2">
-          {status ?? <span className="num text-sm font-bold">{result.streak}週つづいています</span>}
+          {status ?? <span className="num text-sm font-bold">{streak}</span>}
           <ActivityGrid calendar={result.calendar} end={end} />
           <span className="text-xs text-sub">直近12週</span>
         </span>
@@ -97,7 +99,7 @@ const ActivityTile = () => {
               </div>
             ))}
           </dl>
-          <p className="text-sm font-bold">{result.streak}週つづいています</p>
+          <p className="text-sm font-bold">{streak}</p>
           <p className="text-xs text-sub">
             週に1日以上の運動で1週。今週がまだでも、先週までの続きは残ります。
           </p>
@@ -118,14 +120,11 @@ const ActivityTile = () => {
           {!result.hasRecords && (
             <p className="text-sm text-sub">運動を実施すると、ここに運動した日が並びます。</p>
           )}
-          <section className="grid gap-2">
-            <h3 className="text-sm font-bold">日ごとの運動時間</h3>
-            <dl className="divide-y divide-line">
-              {result.calendar
-                .flat()
-                .filter((d) => d.minutes !== null)
-                .toReversed()
-                .map((d) => (
+          {activeDays.length > 0 && (
+            <section className="grid gap-2">
+              <h3 className="text-sm font-bold">日ごとの運動時間</h3>
+              <dl className="divide-y divide-line">
+                {activeDays.toReversed().map((d) => (
                   <div key={d.date} className="flex justify-between gap-2 py-2 text-sm">
                     <dt>
                       <time dateTime={d.date}>{d.date}</time>
@@ -134,8 +133,9 @@ const ActivityTile = () => {
                     <dd className="num">{d.minutes}分</dd>
                   </div>
                 ))}
-            </dl>
-          </section>
+              </dl>
+            </section>
+          )}
         </>
       )}
     </Tile>
