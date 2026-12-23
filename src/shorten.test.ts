@@ -42,6 +42,9 @@ test("秒・回数・左右と、最後以外のセットの休憩を数える",
   expect(estimateSeconds([{ name: "保持", sets: 2, minutes: 0.5 }])).toBe(150);
   expect(estimateSeconds([{ name: "回数", sets: 2, reps: 10, note: "左右" }])).toBe(210);
   expect(estimateSeconds([{ name: "保持", sets: 2, minutes: 0.5, note: "左右1回ずつ" }])).toBe(150);
+  expect(estimateSeconds([{ name: "保持", sets: 4, minutes: 0.25, note: "左右2回ずつ" }])).toBe(
+    330,
+  );
   expect(
     estimateSeconds([
       { name: "回数", sets: 1, reps: 10 },

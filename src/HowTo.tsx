@@ -113,19 +113,6 @@ const Detail = ({
     return (
       <>
         <p className="text-sm">この種目のやり方は、まだこのアプリに入っていません。</p>
-        {onPlan && (
-          <div className="grid gap-2">
-            <button
-              type="button"
-              className="btn-primary"
-              disabled={planning}
-              onClick={() => onPlan(howTo)}
-            >
-              今日の予定に入れる
-            </button>
-            <ErrorText error={planError} />
-          </div>
-        )}
         {video}
       </>
     );

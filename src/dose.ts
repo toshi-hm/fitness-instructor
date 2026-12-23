@@ -9,12 +9,23 @@ export const parseDose = (dose: string): Omit<Exercise, "name"> => {
   const seconds = amount.match(/(\d+)(?:〜\d+)?秒/);
   const mins = amount.match(/(\d+)(?:〜\d+)?分/);
   const sets = count.match(/(\d+)(?:〜\d+)?(?:セット|回)/);
+  const bothSides = dose.includes("左右");
+  const baseSets = sets ? Number(sets[1]) : undefined;
+  // 秒で数える左右の種目は、タイマーで左右それぞれのセットを計れるよう 2 倍にする
+  if (seconds && bothSides) {
+    const each = baseSets ?? 1;
+    return {
+      minutes: Number(seconds[1]) / 60,
+      sets: each * 2,
+      note: `左右${each}回ずつ`,
+    };
+  }
   return {
     ...(reps && { reps: Number(reps[1]) }),
     ...(seconds && { minutes: Number(seconds[1]) / 60 }),
     ...(!seconds && mins && { minutes: Number(mins[1]) }),
-    ...(sets && { sets: Number(sets[1]) }),
-    ...(dose.includes("左右") && { note: "左右" }),
+    ...(baseSets !== undefined && { sets: baseSets }),
+    ...(bothSides && { note: "左右" }),
   };
 };
 

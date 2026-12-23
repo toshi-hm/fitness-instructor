@@ -9,15 +9,15 @@ test("回数・秒・分・セット・左右を少ない方で読む", () => {
   expect(parseDose("20〜60秒 × 2〜3セット")).toEqual({ minutes: 20 / 60, sets: 2 });
   expect(parseDose("左右 15〜45秒 × 2〜3セット")).toEqual({
     minutes: 0.25,
-    sets: 2,
-    note: "左右",
+    sets: 4,
+    note: "左右2回ずつ",
   });
   expect(parseDose("20〜40分。会話ができる速さで")).toEqual({ minutes: 20 });
   expect(parseDose("20〜30秒 × 2回")).toEqual({ minutes: 20 / 60, sets: 2 });
   expect(parseDose("左右 20〜30秒 × 1〜2回")).toEqual({
     minutes: 20 / 60,
-    sets: 1,
-    note: "左右",
+    sets: 2,
+    note: "左右1回ずつ",
   });
   expect(parseDose("できる回数 × 2〜3セット")).toEqual({ sets: 2 });
 });
@@ -41,6 +41,12 @@ test("全体の分数を 1回3秒・休憩90秒で見積もり、1分以上の�
     minutes: 1,
     exercises: [{ name: "ストレッチ", minutes: 20 / 60, sets: 1 }],
   });
+  // 15秒×4セット + 休憩90秒×3 = 330秒 → 6分（左右2回ずつは二重に数えない）
+  expect(planFromHowTo({ name: "サイドプランク", dose: "左右 15〜45秒 × 2〜3セット" })).toEqual({
+    title: "サイドプランク",
+    minutes: 6,
+    exercises: [{ name: "サイドプランク", minutes: 0.25, sets: 4, note: "左右2回ずつ" }],
+  });
   // 20分 = 20分
   expect(planFromHowTo({ name: "ランニング", dose: "20〜40分。会話ができる速さで" })).toEqual({
     title: "ランニング",
@@ -59,8 +65,12 @@ test("HOW_TO の全種目の dose を読め、予定の形式に合う", () => {
     expect(plan.exercises).toHaveLength(1);
     const [exercise] = plan.exercises;
     expect(exercise?.name).toBe(h.name);
-    if (h.dose.includes("左右")) expect(exercise?.note).toBe("左右");
-    else expect(exercise?.note).toBeUndefined();
+    if (h.dose.includes("左右")) {
+      if (h.dose.includes("秒")) expect(exercise?.note).toMatch(/^左右\d+回ずつ$/);
+      else expect(exercise?.note).toBe("左右");
+    } else {
+      expect(exercise?.note).toBeUndefined();
+    }
     if (h.name === "懸垂") {
       expect(exercise?.reps).toBeUndefined();
       expect(exercise?.sets).toBe(2);
