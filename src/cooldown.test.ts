@@ -67,6 +67,11 @@ test("クールダウン: ストレッチだけ・知らない種目名・空の
 test("isStretch: ストレッチと別名だけを true にし、筋トレ・知らない種目・近いだけの名前は false", () => {
   expect(isStretch("太もも裏のストレッチ")).toBe(true);
   expect(isStretch("猫と牛のポーズ")).toBe(true);
+  expect(isStretch("首のストレッチ")).toBe(true);
+  expect(isStretch("体側のストレッチ")).toBe(true);
+  expect(isStretch("手首のストレッチ")).toBe(true);
+  expect(isStretch("寝たまま体ひねり")).toBe(true);
+  expect(isStretch("ひざ抱えのポーズ")).toBe(true);
   expect(isStretch("長座前屈")).toBe(true);
   expect(isStretch("キャットカウ")).toBe(true);
   expect(isStretch("スクワット")).toBe(false);

@@ -1,4 +1,5 @@
 import type { Exercise } from "../shared/schema.ts";
+import { isStretch } from "./cooldown.ts";
 import type { Menu } from "./menus.ts";
 
 const pairedSets = (exercise: Exercise) => /左右\d+回ずつ/.test(exercise.note ?? "");
@@ -18,7 +19,7 @@ export const shortenMenu = (menu: Menu, minutes: 5 | 10, restSeconds = 90): Menu
   if (menu.minutes <= minutes) return menu;
   const budget = minutes * 60;
   // ストレッチは間を空けずに続ける
-  const rest = menu.id === "stretch" ? 0 : restSeconds;
+  const rest = menu.exercises.every((e) => isStretch(e.name)) ? 0 : restSeconds;
   const exercises = menu.exercises.map((exercise) => ({ ...exercise }));
   // 先頭の種目を優先し、種目を外す前に後ろからセットを減らす。
   for (const exercise of exercises.toReversed()) {

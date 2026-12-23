@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 
+import { isStretch } from "./cooldown.ts";
 import { BODYWEIGHT_MENUS, type Menu } from "./menus.ts";
 import { estimateSeconds, shortenMenu } from "./shorten.ts";
 
@@ -7,7 +8,7 @@ test("全メニューを上限内に収め、順序・左右・元のデータ�
   const original = structuredClone(BODYWEIGHT_MENUS);
   for (const restSeconds of [15, 90, 300]) {
     for (const menu of BODYWEIGHT_MENUS) {
-      const rest = menu.id === "stretch" ? 0 : restSeconds;
+      const rest = menu.exercises.every((e) => isStretch(e.name)) ? 0 : restSeconds;
       for (const minutes of [5, 10] as const) {
         const short = shortenMenu(menu, minutes, rest);
         if (menu.minutes <= minutes) {
@@ -91,7 +92,10 @@ test("ストレッチは休みを数えず、10分では減らさない", () => 
 
 test("メニューの分数は、休憩90秒（ストレッチは休憩なし）の見積もりと合う", () => {
   for (const menu of BODYWEIGHT_MENUS) {
-    const seconds = estimateSeconds(menu.exercises, menu.id === "stretch" ? 0 : 90);
+    const seconds = estimateSeconds(
+      menu.exercises,
+      menu.exercises.every((e) => isStretch(e.name)) ? 0 : 90,
+    );
     expect(Math.abs(seconds / 60 - menu.minutes), menu.title).toBeLessThan(1);
   }
 });

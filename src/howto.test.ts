@@ -19,6 +19,8 @@ test("やり方: 別の呼び方と、名前に含まれる近い種目で見つ
   expect(find("ルーマニアンデッドリフト")).toEqual(["ルーマニアンデッドリフト", true]);
   expect(find("片足デッドリフト")).toEqual(["片足デッドリフト", true]);
   expect(find("もも上げ")).toEqual(["もも上げ", true]);
+  expect(find("座ったままもも上げ")).toEqual(["座ったままもも上げ", true]);
+  expect(find("椅子からの立ち上がり")).toEqual(["椅子からの立ち上がり", true]);
   expect(find("その場足踏み")).toEqual(["その場足踏み", true]);
   expect(find("ピストルスクワット")).toEqual(["スクワット", false]);
   expect(find("水泳")).toBeNull();
