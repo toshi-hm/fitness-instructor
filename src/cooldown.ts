@@ -1,7 +1,7 @@
 import type { Exercise } from "../shared/schema.ts";
 import { findHowTo, type GROUPS, HOW_TO, type HowTo } from "./howto.ts";
 
-type Group = (typeof GROUPS)[number];
+export type Group = (typeof GROUPS)[number];
 
 /** howto.ts にあるストレッチ種目（有酸素とは分けて扱う） */
 export const STRETCH_NAMES = new Set([
@@ -32,16 +32,20 @@ export const COOLDOWN_BY_GROUP: Record<Group, readonly string[]> = {
 };
 
 const MAX_ITEMS = 3;
-const STRETCH_SECONDS = 30;
+const GUIDE_SECONDS = 30;
 const howToByName = new Map(HOW_TO.map((h) => [h.name, h]));
 
-export interface CooldownStretch {
+export interface GuideItem {
   howTo: HowTo;
   seconds: number;
 }
 
-/** 実際に行った種目の部位に合わせて、運動後のストレッチを最大3種目選ぶ */
-export const selectCooldown = (exercises: Pick<Exercise, "name" | "sets">[]): CooldownStretch[] => {
+/** 種目の部位ごとのセット数に応じて、候補表から重複なく最大3種目選ぶ */
+export const selectByGroup = (
+  exercises: Pick<Exercise, "name" | "sets">[],
+  byGroup: Record<Group, readonly string[]>,
+  exclude?: ReadonlySet<string>,
+): GuideItem[] => {
   const counts = new Map<Group, number>();
   for (const e of exercises) {
     const howTo = findHowTo(e.name)?.howTo;
@@ -51,23 +55,27 @@ export const selectCooldown = (exercises: Pick<Exercise, "name" | "sets">[]): Co
   if (counts.size === 0) return [];
 
   const ranked = [...counts.entries()].toSorted((a, b) => b[1] - a[1]).map(([group]) => group);
-  const picked: CooldownStretch[] = [];
+  const picked: GuideItem[] = [];
   const seen = new Set<string>();
 
   for (let round = 0; picked.length < MAX_ITEMS; round++) {
     let added = false;
     for (const group of ranked) {
-      const name = COOLDOWN_BY_GROUP[group][round];
+      const name = byGroup[group][round];
       if (!name) continue;
       added = true;
-      if (seen.has(name)) continue;
+      if (seen.has(name) || exclude?.has(name)) continue;
       const howTo = howToByName.get(name);
       if (!howTo) continue;
       seen.add(name);
-      picked.push({ howTo, seconds: STRETCH_SECONDS });
+      picked.push({ howTo, seconds: GUIDE_SECONDS });
       if (picked.length >= MAX_ITEMS) break;
     }
     if (!added) break;
   }
   return picked;
 };
+
+/** 実際に行った種目の部位に合わせて、運動後のストレッチを最大3種目選ぶ */
+export const selectCooldown = (exercises: Pick<Exercise, "name" | "sets">[]): GuideItem[] =>
+  selectByGroup(exercises, COOLDOWN_BY_GROUP);
