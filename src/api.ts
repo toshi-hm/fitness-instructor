@@ -44,6 +44,10 @@ const request = async <T>(
     method,
     ...(signal && { signal }),
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  }).catch((error: unknown) => {
+    // 電波が無いときなど。中断（AbortError）はそのまま伝える
+    if (error instanceof TypeError) throw new Error("通信できません。電波の状態を確かめてください");
+    throw error;
   });
   const data = (await res.json().catch(() => null)) as
     (T & { error?: string; issues?: { path: string; message: string }[] }) | null;
