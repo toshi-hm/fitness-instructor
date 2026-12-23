@@ -3,7 +3,7 @@ import { useState } from "react";
 import { animate, draw } from "./figure.ts";
 import { findHowTo, GROUPS, HOW_TO, type HowTo, searchHowTo } from "./howto.ts";
 import { useMotionOn } from "./prefs.ts";
-import { Icon, Modal, Segmented } from "./ui.tsx";
+import { Icon, Modal, Segmented, Switch } from "./ui.tsx";
 
 type Shape = ReturnType<typeof draw>;
 
@@ -161,10 +161,13 @@ export const ExerciseName = ({ name }: { name: string }) => {
 export const HowToList = () => {
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState<string>(GROUPS[0]);
+  const [noGear, setNoGear] = useState(true);
   const [selected, setSelected] = useState("");
   const [open, setOpen] = useState(false);
   const word = query.normalize("NFKC").trim();
-  const shown = word === "" ? HOW_TO.filter((h) => h.group === group) : searchHowTo(word);
+  const matched = word === "" ? HOW_TO.filter((h) => h.group === group) : searchHowTo(word);
+  const shown = noGear ? matched.filter((h) => !h.gear) : matched;
+  const hiddenByGear = word !== "" && shown.length === 0 && matched.length > 0;
   return (
     <div className="flex grow flex-col gap-2 md:gap-4">
       <div className="grid gap-2 md:grid-cols-2 md:gap-4">
@@ -189,6 +192,7 @@ export const HowToList = () => {
           />
         )}
       </div>
+      <Switch label="器具なしの種目だけ" checked={noGear} onChange={setNoGear} />
       <p role="status" className="sr-only">
         {shown.length}種目
       </p>
@@ -210,6 +214,11 @@ export const HowToList = () => {
           </li>
         ))}
       </ul>
+      {hiddenByGear && (
+        <p className="text-sm text-sub">
+          器具を使う種目が見つかりました。「器具なしの種目だけ」をオフにすると表示されます。
+        </p>
+      )}
       {shown.length === 0 && (
         <a
           className="btn flex items-center justify-center gap-2"
