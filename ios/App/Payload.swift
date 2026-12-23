@@ -24,16 +24,23 @@ struct Payload: Encodable {
     active: [(day: Date, value: Double)],
     weights: [(time: Date, value: Double)],
     sleep: [(start: Date, end: Date)],
-    calendar: Calendar = .current
+    timeZone: TimeZone = .current
   ) {
+    // 端末が和暦でも西暦で送る
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = timeZone
     func dayText(_ day: Date) -> String {
       let c = calendar.dateComponents([.year, .month, .day], from: day)
       return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
     }
-    // Worker は日本時間で日を決める。海外でも iPhone の日付のまま届くよう、その日の正午として送る
+    // Worker は日本時間で日を決める。海外でも iPhone の日付のまま届くよう、現地の時刻を日本時間として送る
     func noon(_ day: Date) -> String { "\(dayText(day))T12:00:00+09:00" }
     func join(_ lines: [String]) -> String { lines.joined(separator: "\n") }
-    func time(_ date: Date) -> String { date.formatted(.iso8601) }
+    func time(_ date: Date) -> String {
+      let c = calendar.dateComponents([.hour, .minute, .second], from: date)
+      return dayText(date)
+        + String(format: "T%02d:%02d:%02d+09:00", c.hour!, c.minute!, c.second!)
+    }
 
     date = dayText(today)
     self.steps = join(steps.map { String(Int($0.value.rounded())) })

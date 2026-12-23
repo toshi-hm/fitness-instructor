@@ -12,6 +12,7 @@ case "${1:-}" in
     for hour in 9 12 15 18 21; do
       times+="<dict><key>Hour</key><integer>$hour</integer><key>Minute</key><integer>0</integer></dict>"
     done
+    mkdir -p "${plist%/*}"
     cat >"$plist" <<XML
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
