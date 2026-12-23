@@ -4,6 +4,7 @@ import type { Exercise, Workout } from "../shared/schema.ts";
 import { formatDate, useAction, useHistory } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
 import { describe, EFFORTS, lastTime, sessionKey, toActual } from "./exercises.ts";
+import { ExerciseName } from "./HowTo.tsx";
 import { setPrefs, usePrefs } from "./prefs.ts";
 import { Accordion, CountUp, Ring, Segmented, Slider, Switch } from "./ui.tsx";
 
@@ -49,12 +50,12 @@ const clock = (ms: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
 
-export const EffortChoice = () => (
+export const EffortChoice = ({ value = null }: { value?: number | null }) => (
   <Segmented
     legend="きつさ"
     name="effort"
     options={EFFORTS.map((label, i) => ({ value: String(i + 1), label }))}
-    defaultValue="2"
+    defaultValue={String(value ?? 2)}
   />
 );
 
@@ -232,6 +233,8 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
       aria-label={`${workout.title}の運動モード`}
       className="m-0 h-dvh max-h-none w-screen max-w-none bg-page text-ink"
       onCancel={(e) => {
+        // 中で開いた「やり方」を閉じただけのとき
+        if (e.target !== e.currentTarget) return;
         e.preventDefault();
         onClose();
       }}
@@ -334,7 +337,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                   >
                     <div>
                       <h3 className="text-lg font-bold">
-                        {e.name}
+                        <ExerciseName name={e.name} />
                         {done >= sets && (
                           <span className="inline-block animate-pop pl-2 text-sm text-accent">
                             完了
@@ -352,7 +355,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                           .join("、")}
                       </p>
                     </div>
-                    {workout.exercises[i]?.reps && (
+                    {!e.minutes && (
                       <div className="grid grid-cols-2 gap-4">
                         <Stepper
                           label="重量 kg"

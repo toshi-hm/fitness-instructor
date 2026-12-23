@@ -32,3 +32,23 @@ export const toActual = (exercises: Exercise[], done: number[]): Exercise[] =>
 
 /** 運動モードの途中経過を端末に残すときのキー */
 export const sessionKey = (workoutId: string) => `session:${workoutId}`;
+
+/** ExerciseRows の入力を読む。空欄と 0 は「なし」 */
+export const readExercises = (form: FormData): Exercise[] => {
+  const column = (name: string) => form.getAll(name).map((v) => Number(v) || null);
+  const [reps, sets, weights, minutes] = [
+    column("ex_reps"),
+    column("ex_sets"),
+    column("ex_weight"),
+    column("ex_minutes"),
+  ];
+  const notes = form.getAll("ex_note").map(String);
+  return form.getAll("ex_name").map((name, i) => ({
+    name: String(name),
+    reps: reps[i],
+    sets: sets[i],
+    weight_kg: weights[i],
+    minutes: minutes[i],
+    note: notes[i] || null,
+  }));
+};
