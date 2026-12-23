@@ -36,7 +36,7 @@ esac
 
 notify() {
   osascript -e 'on run {message}' \
-    -e 'display notification message with title "Fitness 送信" sound name "Glass"' -e 'end run' "$1"
+    -e 'display notification message with title "Fitness" sound name "Glass"' -e 'end run' "$1"
 }
 
 expires=$(security cms -D -i build/installed.mobileprovision 2>/dev/null |
