@@ -26,10 +26,12 @@ const Profile = () => {
           onSubmit={(e) => {
             e.preventDefault();
             const target = e.currentTarget;
+            // 保存後の読み直しでフォームが作り直されても閉じられるよう、先に控える
+            const dialog = target.closest("dialog");
             save.mutate(String(new FormData(target).get("profile")), {
               onSuccess: () => {
                 delete target.dataset.unsaved;
-                target.closest("dialog")?.close();
+                dialog?.close();
               },
             });
           }}

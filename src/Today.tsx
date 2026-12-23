@@ -71,6 +71,8 @@ const HealthForm = ({ day }: { day: Day }) => {
       onSubmit={(e) => {
         e.preventDefault();
         const target = e.currentTarget;
+        // 保存後の読み直しでフォームが作り直されても閉じられるよう、先に控える
+        const dialog = target.closest("dialog");
         const form = new FormData(target);
         const num = (name: string) => {
           const value = form.get(name);
@@ -90,7 +92,7 @@ const HealthForm = ({ day }: { day: Day }) => {
           {
             onSuccess: () => {
               delete target.dataset.unsaved;
-              target.closest("dialog")?.close();
+              dialog?.close();
             },
           },
         );
@@ -157,7 +159,7 @@ const Line = ({ label, children }: { label: string; children: ReactNode }) => (
 );
 
 const Meals = ({ day, status }: { day: Day; status: DaysResponse["housekeeper"] }) => {
-  const patch = useAction("patchMeal");
+  const eat = useAction("eatMeals");
   const rest = day.meals.filter((m) => m.portion === 0);
   const problem =
     status === "error"
@@ -192,15 +194,19 @@ const Meals = ({ day, status }: { day: Day; status: DaysResponse["housekeeper"] 
       {rest.length > 1 && (
         <button
           className="btn"
-          disabled={patch.isPending}
+          disabled={eat.isPending}
           onClick={() => {
-            for (const m of rest) patch.mutate({ id: m.recipe_id, portion: 1 });
+            eat.mutate(rest.map((m) => m.recipe_id));
           }}
         >
           残り{rest.length}品を、すべて1人前食べた
         </button>
       )}
-      <ErrorText error={patch.error} />
+      {eat.data !== undefined && eat.data.failed > 0 && (
+        <p role="alert" className="text-sm text-alert">
+          {eat.data.failed}品を記録できませんでした。もう一度お試しください。
+        </p>
+      )}
       <ul className="divide-y divide-line">
         {day.meals.map((m) => (
           <MealRow key={m.recipe_id} meal={m} />

@@ -146,7 +146,7 @@ export const Chart = ({
             {unit}・{current?.label}
           </span>
         </span>
-        <div ref={plot} className="mt-auto w-full short:h-8 short:*:h-full">
+        <div ref={plot} className="mt-auto w-full md:max-lg:*:max-h-28 short:h-8 short:*:h-full">
           {svg}
         </div>
       </>

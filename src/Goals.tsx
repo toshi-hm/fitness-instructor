@@ -151,6 +151,8 @@ export const GoalsForm = () => {
           onSubmit={(e) => {
             e.preventDefault();
             const target = e.currentTarget;
+            // 保存後の読み直しでフォームが作り直されても閉じられるよう、先に控える
+            const dialog = target.closest("dialog");
             const form = new FormData(target);
             const num = (name: keyof Goals) => (form.get(name) ? Number(form.get(name)) : null);
             save.mutate(
@@ -164,7 +166,7 @@ export const GoalsForm = () => {
               {
                 onSuccess: () => {
                   delete target.dataset.unsaved;
-                  target.closest("dialog")?.close();
+                  dialog?.close();
                 },
               },
             );
