@@ -1,0 +1,87 @@
+import { expect, test } from "bun:test";
+
+import { BODYWEIGHT_MENUS, type Menu } from "./menus.ts";
+import { estimateSeconds, shortenMenu } from "./shorten.ts";
+
+test("全メニューを上限内に収め、順序・左右・元のデータを保つ", () => {
+  const original = structuredClone(BODYWEIGHT_MENUS);
+  for (const restSeconds of [15, 90, 300]) {
+    for (const menu of BODYWEIGHT_MENUS) {
+      const rest = menu.id === "stretch" ? 0 : restSeconds;
+      for (const minutes of [5, 10] as const) {
+        const short = shortenMenu(menu, minutes, rest);
+        if (menu.minutes <= minutes) {
+          expect(short).toBe(menu);
+          continue;
+        }
+        expect(estimateSeconds(short.exercises, rest)).toBeLessThanOrEqual(minutes * 60);
+        expect(estimateSeconds(short.exercises, rest)).toBeLessThanOrEqual(
+          estimateSeconds(menu.exercises, rest),
+        );
+        expect(short.minutes).toBeLessThanOrEqual(Math.min(minutes, menu.minutes));
+        expect(short.exercises.length).toBeGreaterThanOrEqual(1);
+        expect(short.exercises.map((exercise) => exercise.name)).toEqual(
+          menu.exercises.slice(0, short.exercises.length).map((exercise) => exercise.name),
+        );
+        for (const [index, exercise] of short.exercises.entries()) {
+          expect(exercise.sets).toBeGreaterThanOrEqual(1);
+          expect(exercise.sets!).toBeLessThanOrEqual(menu.exercises[index]!.sets!);
+          if (exercise.note?.includes("左右1回ずつ")) expect(exercise.sets! % 2).toBe(0);
+          expect(menu.exercises[index]!).toEqual({
+            ...exercise,
+            sets: menu.exercises[index]!.sets,
+          });
+        }
+      }
+    }
+  }
+  expect(BODYWEIGHT_MENUS).toEqual(original);
+});
+
+test("秒・回数・左右と、最後以外のセットの休憩を数える", () => {
+  expect(estimateSeconds([{ name: "保持", sets: 2, minutes: 0.5 }])).toBe(150);
+  expect(estimateSeconds([{ name: "回数", sets: 2, reps: 10, note: "左右" }])).toBe(210);
+  expect(estimateSeconds([{ name: "保持", sets: 2, minutes: 0.5, note: "左右1回ずつ" }])).toBe(150);
+  expect(
+    estimateSeconds([
+      { name: "回数", sets: 1, reps: 10 },
+      { name: "保持", minutes: 0.5 },
+    ]),
+  ).toBe(150);
+});
+
+test("種目を外す前に後ろのセットを減らし、先頭を残す", () => {
+  const menu: Menu = {
+    id: "test",
+    title: "テスト",
+    minutes: 10,
+    exercises: [
+      { name: "中心", reps: 10, sets: 3 },
+      { name: "補助", reps: 10, sets: 3 },
+    ],
+  };
+  const short = shortenMenu(menu, 5);
+  expect(short.exercises.map((exercise) => exercise.sets)).toEqual([2, 1]);
+  expect(short.minutes).toBe(5);
+  expect(shortenMenu(menu, 5, 300).exercises).toEqual([{ name: "中心", reps: 10, sets: 1 }]);
+});
+
+test("左右を表すセットは偶数ずつ減らし、もともと短いメニューは変えない", () => {
+  const menu: Menu = {
+    id: "pair",
+    title: "左右",
+    minutes: 10,
+    exercises: [{ name: "保持", minutes: 0.5, sets: 4, note: "左右1回ずつ" }],
+  };
+  expect(shortenMenu(menu, 5).exercises[0]?.sets).toBe(2);
+  const small = { ...menu, minutes: 3, exercises: [{ name: "保持", minutes: 0.5, sets: 1 }] };
+  expect(shortenMenu(small, 5)).toBe(small);
+  expect(shortenMenu(small, 10)).toBe(small);
+});
+
+test("ストレッチは休みを数えず、10分では減らさない", () => {
+  const stretch = BODYWEIGHT_MENUS.find((m) => m.id === "stretch")!;
+  expect(estimateSeconds(stretch.exercises, 0)).toBeLessThanOrEqual(stretch.minutes * 60);
+  expect(shortenMenu(stretch, 10)).toBe(stretch);
+  expect(shortenMenu(stretch, 5).exercises.length).toBeGreaterThanOrEqual(5);
+});
