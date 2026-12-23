@@ -9,9 +9,11 @@ import { ExerciseRows } from "./ExerciseRows.tsx";
 import { describe, EFFORTS, readExercises, sessionKey } from "./exercises.ts";
 import { ExerciseName } from "./HowTo.tsx";
 import { BODYWEIGHT_MENUS, type Menu, recommendMenu } from "./menus.ts";
+import { usePrefs } from "./prefs.ts";
 import { EffortChoice, Session } from "./Session.tsx";
+import { shortenMenu } from "./shorten.ts";
 import { showToast } from "./toast.ts";
-import { Accordion, Modal } from "./ui.tsx";
+import { Accordion, Modal, Segmented } from "./ui.tsx";
 import { WeekPlan } from "./WeekPlan.tsx";
 
 const STATUS = {
@@ -437,6 +439,12 @@ export const AddWorkout = ({
 }) => {
   const add = useAction("addWorkout");
   const [weeklyBusy, setWeeklyBusy] = useState(false);
+  const [length, setLength] = useState("usual");
+  const { restSeconds } = usePrefs();
+  const fitMenu = (menu: Menu) =>
+    length === "5" || length === "10"
+      ? shortenMenu(menu, length === "5" ? 5 : 10, restSeconds)
+      : menu;
   const busy = add.isPending || weeklyBusy;
   const remove = useAction("deleteWorkout");
   const save = (workout: Omit<NewWorkout, "date" | "status">, onSuccess?: () => void) =>
@@ -460,7 +468,8 @@ export const AddWorkout = ({
   const recent = [...new Map((history ?? []).toReversed().map((w) => [w.title, w])).values()]
     .toReversed()
     .slice(0, 5);
-  const recommended = history ? recommendMenu(history, date) : null;
+  const recommendation = history ? recommendMenu(history, date) : null;
+  const recommended = recommendation && { ...recommendation, menu: fitMenu(recommendation.menu) };
   const others = recommended
     ? BODYWEIGHT_MENUS.filter((m) => m.id !== recommended.menu.id)
     : BODYWEIGHT_MENUS;
@@ -497,6 +506,17 @@ export const AddWorkout = ({
         <h3 className="text-xs text-sub">
           器具なしのメニュー（押すと、そのまま{done ? "記録します" : "予定に入ります"}）
         </h3>
+        <Segmented
+          legend="長さ"
+          name="menu-length"
+          defaultValue="usual"
+          options={[
+            { value: "5", label: "5分" },
+            { value: "10", label: "10分" },
+            { value: "usual", label: "いつもの長さ" },
+          ]}
+          onChange={setLength}
+        />
         {recommended ? (
           <>
             <button
@@ -519,10 +539,10 @@ export const AddWorkout = ({
                 {recommended.menu.exercises.map((e) => e.name).join("・")}
               </span>
             </button>
-            <Accordion title="ほかのメニューを見る">{menuButtons(others)}</Accordion>
+            <Accordion title="ほかのメニューを見る">{menuButtons(others.map(fitMenu))}</Accordion>
           </>
         ) : (
-          menuButtons(others)
+          menuButtons(others.map(fitMenu))
         )}
       </div>
       {open && !done && (
