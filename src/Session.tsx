@@ -19,6 +19,7 @@ import { ExerciseName, MovingFigure } from "./HowTo.tsx";
 import { exerciseLevel } from "./levels.ts";
 import { type SessionOrder, setPrefs, usePrefs } from "./prefs.ts";
 import { currentExerciseIndex, nextExerciseAfterSet } from "./sessionOrder.ts";
+import { buildSwappedExercise, swapCandidates } from "./swapExercise.ts";
 import { showToast } from "./toast.ts";
 import { Accordion, CountUp, Icon, Ring, Segmented, Slider, Switch } from "./ui.tsx";
 import {
@@ -270,6 +271,11 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
   const { restSeconds, sound, voice, order } = usePrefs();
   const [picked, setPicked] = useState<number | null>(null);
   const [finishing, setFinishing] = useState(false);
+  const [swapped, setSwapped] = useState<{
+    index: number;
+    before: Exercise;
+    afterName: string;
+  } | null>(null);
   const progressRef = useRef(progress);
   const restSecondsRef = useRef(restSeconds);
   const orderRef = useRef(order);
@@ -422,11 +428,29 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
     return () => clearTimeout(timer);
   }, [hold, sound, voice]);
 
+  useEffect(() => {
+    if (!swapped) return;
+    const timer = setTimeout(() => setSwapped(null), 7000);
+    return () => clearTimeout(timer);
+  }, [swapped]);
+
   const update = (i: number, change: Partial<Exercise>) =>
     setProgress((p) => ({
       ...p,
       exercises: p.exercises.map((e, j) => (j === i ? { ...e, ...change } : e)),
     }));
+
+  const swapTo = (i: number, targetName: string) => {
+    const before = progress.exercises[i];
+    if (!before || (progress.done[i] ?? 0) > 0 || hold !== null) return;
+    const next = buildSwappedExercise(before, targetName, history);
+    if (!next) return;
+    setProgress((p) => ({
+      ...p,
+      exercises: p.exercises.map((e, j) => (j === i ? next : e)),
+    }));
+    setSwapped({ index: i, before, afterName: next.name });
+  };
 
   const close = () => {
     stopVoice();
@@ -627,12 +651,14 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                 const found = findHowTo(e.name);
                 const howTo = found?.exact ? found.howTo : null;
                 const next = last?.effort === 1 ? exerciseLevel(e.name).next : undefined;
+                const swap =
+                  done === 0 && hold === null ? swapCandidates(e.name, progress.exercises) : null;
                 // 自重の種目は回数だけでよい。重りを付けた記録があれば重量も出す
                 const weighted =
                   !howTo ||
                   howTo.gear ||
                   e.weight_kg ||
-                  workout.exercises[i]?.weight_kg ||
+                  (workout.exercises[i]?.name === e.name && workout.exercises[i]?.weight_kg) ||
                   last?.exercise.weight_kg;
                 return (
                   <li key={i} className="panel grid animate-appear gap-4">
@@ -813,6 +839,28 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                         </button>
                       ))}
                     </div>
+                    {(swap?.previous || swap?.next) && (
+                      <div className="flex flex-wrap gap-2">
+                        {swap.previous && (
+                          <button
+                            type="button"
+                            className="btn text-xs text-sub"
+                            onClick={() => swapTo(i, swap.previous!)}
+                          >
+                            やさしくする（{swap.previous}）
+                          </button>
+                        )}
+                        {swap.next && (
+                          <button
+                            type="button"
+                            className="btn text-xs text-sub"
+                            onClick={() => swapTo(i, swap.next!)}
+                          >
+                            きつくする（{swap.next}）
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </li>
                 );
               })}
@@ -905,6 +953,31 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
           </>
         )}
       </div>
+      {swapped && !finishing && (progress.done[swapped.index] ?? 0) === 0 && (
+        <div
+          role="status"
+          className="pointer-events-none fixed inset-x-4 bottom-[max(16px,env(safe-area-inset-bottom))] z-20 mx-auto max-w-md"
+        >
+          <div className="glass-float pointer-events-auto flex min-h-12 animate-appear items-center justify-between gap-2 rounded-full py-2 pr-2 pl-6 text-sm font-semibold">
+            <span className="truncate">{swapped.afterName}に替えました</span>
+            <button
+              type="button"
+              className="min-h-12 shrink-0 rounded-full px-4 text-accent active:scale-95"
+              onClick={() => {
+                const { index, before } = swapped;
+                setProgress((p) =>
+                  (p.done[index] ?? 0) === 0
+                    ? { ...p, exercises: p.exercises.map((ex, j) => (j === index ? before : ex)) }
+                    : p,
+                );
+                setSwapped(null);
+              }}
+            >
+              元に戻す
+            </button>
+          </div>
+        </div>
+      )}
     </dialog>
   );
 };
