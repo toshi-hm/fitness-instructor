@@ -6,6 +6,7 @@ export type StrengthGroup = "下半身" | "胸・肩・腕" | "背中" | "お腹
 export interface Menu {
   id: string;
   title: string;
+  /** 休憩 90 秒で見積もった分数（ストレッチは休憩なし） */
   minutes: number;
   /** おすすめの判定に使う筋トレの部位 */
   group?: StrengthGroup;
@@ -16,7 +17,7 @@ export const BODYWEIGHT_MENUS: Menu[] = [
   {
     id: "full-body",
     title: "全身",
-    minutes: 10,
+    minutes: 15,
     exercises: [
       { name: "スクワット", sets: 2, reps: 12 },
       { name: "腕立て伏せ", sets: 2, reps: 10 },
@@ -27,7 +28,7 @@ export const BODYWEIGHT_MENUS: Menu[] = [
   {
     id: "lower",
     title: "下半身",
-    minutes: 15,
+    minutes: 21,
     group: "下半身",
     exercises: [
       { name: "スクワット", sets: 3, reps: 12 },
@@ -39,7 +40,7 @@ export const BODYWEIGHT_MENUS: Menu[] = [
   {
     id: "upper-push",
     title: "胸・肩・腕",
-    minutes: 15,
+    minutes: 17,
     group: "胸・肩・腕",
     exercises: [
       { name: "腕立て伏せ", sets: 3, reps: 10 },
@@ -51,7 +52,7 @@ export const BODYWEIGHT_MENUS: Menu[] = [
   {
     id: "back-core",
     title: "背中とお腹",
-    minutes: 15,
+    minutes: 22,
     group: "背中",
     exercises: [
       { name: "バックエクステンション", sets: 3, reps: 12 },
@@ -64,7 +65,7 @@ export const BODYWEIGHT_MENUS: Menu[] = [
   {
     id: "core",
     title: "お腹",
-    minutes: 10,
+    minutes: 16,
     group: "お腹",
     exercises: [
       { name: "クランチ", sets: 2, reps: 15 },
@@ -76,7 +77,7 @@ export const BODYWEIGHT_MENUS: Menu[] = [
   {
     id: "side-glutes",
     title: "わき腹とお尻",
-    minutes: 12,
+    minutes: 20,
     exercises: [
       { name: "サイドプランクヒップアップ", sets: 2, reps: 10, note: "左右" },
       { name: "ヒールタッチ", sets: 2, reps: 12, note: "左右" },
@@ -87,7 +88,7 @@ export const BODYWEIGHT_MENUS: Menu[] = [
   {
     id: "gentle",
     title: "やさしい全身",
-    minutes: 10,
+    minutes: 15,
     exercises: [
       { name: "スクワット", sets: 2, reps: 10 },
       { name: "膝つき腕立て伏せ", sets: 2, reps: 10 },
@@ -98,7 +99,7 @@ export const BODYWEIGHT_MENUS: Menu[] = [
   {
     id: "cardio",
     title: "心肺を上げる",
-    minutes: 10,
+    minutes: 14,
     exercises: [
       { name: "ジャンピングジャック", sets: 2, minutes: 0.5 },
       { name: "もも上げ", sets: 2, minutes: 0.5 },

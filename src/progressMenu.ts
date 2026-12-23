@@ -2,6 +2,7 @@ import type { Exercise, Workout } from "../shared/schema.ts";
 import { isStretch } from "./cooldown.ts";
 import { holdSeconds, lastTime } from "./exercises.ts";
 import type { Menu } from "./menus.ts";
+import { estimateSeconds } from "./shorten.ts";
 
 const MAX_REPS = 30;
 const MAX_SECONDS = 120;
@@ -17,7 +18,11 @@ const nextValue = (prev: number, base: number, step: number, max: number, gapDay
 
 const adjustExercise = (exercise: Exercise, history: Workout[], date: string): Exercise => {
   if (isStretch(exercise.name)) return { ...exercise };
-  const last = lastTime(history, exercise.name);
+  // 重りを付けた回は回数が少ないので、自重の目安にしない
+  const bodyweight = history.filter(
+    (w) => !w.exercises.some((e) => e.name === exercise.name && e.weight_kg),
+  );
+  const last = lastTime(bodyweight, exercise.name);
   if (!last) return { ...exercise };
   const gapDays = Math.round((Date.parse(date) - Date.parse(last.date)) / 86_400_000);
 
@@ -50,8 +55,7 @@ export const progressMenu = (menu: Menu, history: Workout[], date: string): Menu
   // 軽く動きたい日に選ぶので、増やさない
   if (menu.id === "gentle") return menu;
   const eligible = history.filter((w) => w.status === "done" && w.date <= date);
-  return {
-    ...menu,
-    exercises: menu.exercises.map((exercise) => adjustExercise(exercise, eligible, date)),
-  };
+  const exercises = menu.exercises.map((exercise) => adjustExercise(exercise, eligible, date));
+  const added = estimateSeconds(exercises) - estimateSeconds(menu.exercises);
+  return { ...menu, minutes: Math.max(1, menu.minutes + Math.ceil(added / 60)), exercises };
 };
