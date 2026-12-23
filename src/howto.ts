@@ -1,8 +1,8 @@
-import type { Pose } from "./figure.ts";
+import type { Motion, Pose } from "./figure.ts";
 
 export const GROUPS = ["下半身", "胸・肩・腕", "背中", "お腹", "有酸素・ストレッチ"] as const;
 
-export interface HowTo {
+export interface HowTo extends Motion {
   name: string;
   /** 同じ種目の別の呼び方 */
   aliases?: string[];
@@ -12,8 +12,6 @@ export interface HowTo {
   dose: string;
   steps: string[];
   tips: string[];
-  /** はじめの姿勢と、動いた先の姿勢。1 つだけなら止まる種目 */
-  poses: [Pose, Pose?];
   /** 手に持つもの・支えにするもの */
   weight?: boolean;
   bench?: [x: number, y: number, width: number];
@@ -83,6 +81,7 @@ export const HOW_TO: HowTo[] = [
       "前のひざを内側に入れない。",
       "ふらつくときは、壁や椅子に手を添える。",
     ],
+    alternate: true,
     poses: [
       { ...STAND, leg2: { to: [57, 90], bend: -1 } },
       {
@@ -90,7 +89,9 @@ export const HOW_TO: HowTo[] = [
         torso: -88,
         leg: { to: [76, 90], bend: -1 },
         leg2: { to: [32, 87], bend: -1 },
-        arm: [88, 88],
+        arm: [115, 85],
+        arm2: [60, 30],
+        toe2: 55,
       },
     ],
   },
@@ -107,6 +108,7 @@ export const HOW_TO: HowTo[] = [
       "前の足で床を押して戻る。",
     ],
     tips: ["体重の大半を前の足にのせる。後ろの足は支えるだけ。", "動かない、すべらない台を使う。"],
+    alternate: true,
     poses: [
       {
         hip: [60, 54],
@@ -118,6 +120,13 @@ export const HOW_TO: HowTo[] = [
       {
         hip: [54, 70],
         torso: -75,
+        leg: { to: [66, 90], bend: -1 },
+        leg2: { to: [30, 69], bend: -1 },
+        arm: [88, 88],
+      },
+      {
+        hip: [60, 54],
+        torso: -85,
         leg: { to: [66, 90], bend: -1 },
         leg2: { to: [30, 69], bend: -1 },
         arm: [88, 88],
@@ -266,7 +275,7 @@ export const HOW_TO: HowTo[] = [
     tips: ["腰を反らせない。反るなら重すぎる。", "肩をすくめない。"],
     poses: [
       { ...STAND, arm: [60, -90] },
-      { ...STAND, arm: [-45, -90] },
+      { ...STAND, arm: [-35, -90] },
     ],
     weight: true,
   },
@@ -282,21 +291,10 @@ export const HOW_TO: HowTo[] = [
       "肩の高さで止め、ゆっくり下ろす。",
     ],
     tips: ["反動をつけない。軽いおもりで十分効く。", "肩をすくめず、ひじから上げる。"],
+    front: true,
     poses: [
-      {
-        ...STAND,
-        leg: { to: [64, 90], bend: -1 },
-        leg2: { to: [52, 90], bend: 1 },
-        arm: [75, 80],
-        arm2: [105, 100],
-      },
-      {
-        ...STAND,
-        leg: { to: [64, 90], bend: -1 },
-        leg2: { to: [52, 90], bend: 1 },
-        arm: [2, 6],
-        arm2: [178, 174],
-      },
+      { ...STAND, hip: [60, 52], leg: { to: [66, 90], bend: -1 }, arm: [80, 85] },
+      { ...STAND, hip: [60, 52], leg: { to: [66, 90], bend: -1 }, arm: [2, 6] },
     ],
     weight: true,
   },
@@ -417,10 +415,10 @@ export const HOW_TO: HowTo[] = [
       "1回もできないときは、台で上がった位置からゆっくり下ろすだけでも練習になる。",
     ],
     poses: [
-      { hip: [58, 60], torso: -90, leg: [85, 140], arm: { to: [62, 10], bend: 1 } },
-      { hip: [56, 45], torso: -88, leg: [85, 140], arm: { to: [62, 10], bend: 1 } },
+      { hip: [58, 62], torso: -90, leg: [85, 140], arm: { to: [62, 12], bend: 1 } },
+      { hip: [56, 47], torso: -88, leg: [85, 140], arm: { to: [62, 12], bend: 1 } },
     ],
-    bench: [42, 7, 40],
+    bench: [42, 9, 40],
   },
   {
     name: "バックエクステンション",
@@ -491,6 +489,7 @@ export const HOW_TO: HowTo[] = [
       "ゆっくり戻し、反対側も行う。",
     ],
     tips: ["腰を反らせたり、ひねったりしない。", "高く上げるより、ぶれないことを優先する。"],
+    alternate: true,
     poses: [ON_FOURS, { ...ON_FOURS, leg2: [184, 180], arm: [-14, -10] }],
   },
   {
@@ -505,6 +504,7 @@ export const HOW_TO: HowTo[] = [
       "床につく手前で戻し、反対側も行う。",
     ],
     tips: ["腰が床から浮く手前で止める。", "息を吐きながら伸ばす。"],
+    alternate: true,
     poses: [
       {
         ...ON_BACK,
@@ -568,9 +568,14 @@ export const HOW_TO: HowTo[] = [
       "足を入れ替え、走るように続ける。",
     ],
     tips: ["お尻を高く上げない。", "はじめはゆっくりでよい。"],
+    alternate: true,
     poses: [
-      { ...PUSH_UP, leg2: { to: [19, 89], bend: 1 } },
-      { ...PUSH_UP, leg2: [15, 152] },
+      { ...PUSH_UP, leg2: { to: [19, 89], bend: -1 }, leg: { to: [19, 89], bend: -1 } },
+      {
+        ...PUSH_UP,
+        leg: { to: [19, 89], bend: -1 },
+        leg2: { to: [58, 88], bend: -1 },
+      },
     ],
   },
   {
