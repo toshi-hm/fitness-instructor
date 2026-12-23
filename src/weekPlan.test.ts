@@ -16,10 +16,25 @@ const dates = [
 ];
 const spaced = dates.filter((_, i) => i % 2 === 0);
 const groups = BODYWEIGHT_MENUS.filter((m) => m.group !== undefined).map((m) => m.id);
-const entry = (date: string, name: string, status: Workout["status"] = "done") => ({
+const entry = (
+  date: string,
+  name: string,
+  status: Workout["status"] = "done",
+  reps?: number,
+  effort: number | null = 2,
+): Workout => ({
+  id: `${date}-${name}`,
   date,
+  title: name,
+  start_time: null,
+  minutes: 10,
+  kcal: null,
+  exercises: [{ name, sets: 3, ...(reps !== undefined && { reps }) }],
+  reason: null,
   status,
-  exercises: [{ name, sets: 3 }],
+  effort,
+  note: null,
+  on_calendar: false,
 });
 
 test("記録なし・履歴が読めないときは4メニューを並び順で回す", () => {
@@ -197,4 +212,12 @@ test("読み直した日に運動があれば除き、見送りだけの日は�
       dates.map((date) => ({ date, status: "planned" })),
     ),
   ).toEqual([]);
+});
+
+test("週の予定では履歴から1回だけ増やし、同じメニューが2回出ても続けて増やさない", () => {
+  const history = [entry("2026-12-27", "スクワット", "done", 12, 1)];
+  const plan = assignWeek(dates, history);
+  const lowers = plan.filter((p) => p.menu.id === "lower");
+  expect(lowers.length).toBeGreaterThanOrEqual(2);
+  expect(lowers.map((p) => p.menu.exercises[0]?.reps)).toEqual(lowers.map(() => 14));
 });

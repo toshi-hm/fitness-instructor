@@ -17,6 +17,7 @@ import { ErrorText } from "./ErrorText.tsx";
 import { Progress } from "./Goals.tsx";
 import { type Menu as WorkoutMenu, recommendMenu } from "./menus.ts";
 import { MuseExchange } from "./MuseExchange.tsx";
+import { progressMenu } from "./progressMenu.ts";
 import { markUnsaved, useEnter, useSwipe } from "./swipe.ts";
 import { showToast } from "./toast.ts";
 import { Accordion, Icon, Menu, Modal, Segmented, Skeleton, Tile } from "./ui.tsx";
@@ -415,7 +416,9 @@ const Suggestion = ({
 }) => {
   const { data: history } = useHistory();
   if (!history) return null;
-  const { menu, reason } = recommendMenu(history, today());
+  const date = today();
+  const { menu: base, reason } = recommendMenu(history, date);
+  const menu = progressMenu(base, history, date);
   return (
     <button
       className="btn mb-2 grid h-auto w-full justify-items-start py-2 text-left"
