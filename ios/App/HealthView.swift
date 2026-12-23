@@ -74,9 +74,14 @@ struct HealthView: View {
           }
         }
         Section {
-          SecureField("HEALTH_TOKEN", text: $input)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
+          VStack(alignment: .leading, spacing: 8) {
+            Text("HEALTH_TOKEN").font(.footnote).foregroundStyle(.secondary).accessibilityHidden(true)
+            SecureField("", text: $input)
+              .textFieldStyle(.roundedBorder)
+              .textInputAutocapitalization(.never)
+              .autocorrectionDisabled()
+              .accessibilityLabel("HEALTH_TOKEN")
+          }
           Button(health.hasToken ? "トークンを入れ替える" : "保存して送る") {
             if health.save(token: input) {
               input = ""
