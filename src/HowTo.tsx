@@ -57,7 +57,7 @@ const Figure = ({ howTo, animated }: { howTo: HowTo; animated: boolean }) => {
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      <path d="M4 96H116" className="stroke-line" strokeWidth="2" />
+      {howTo.floor !== false && <path d="M4 96H116" className="stroke-line" strokeWidth="2" />}
       {howTo.bench && (
         <path
           d={`M${howTo.bench[0]} ${howTo.bench[1]}h${howTo.bench[2]}`}
