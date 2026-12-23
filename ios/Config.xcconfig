@@ -22,4 +22,4 @@ INFOPLIST_KEY_CFBundleDisplayName = Fitness
 INFOPLIST_KEY_UILaunchScreen_Generation = YES
 INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES
 INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait
-INFOPLIST_KEY_NSHealthShareUsageDescription = 歩数・アクティブエネルギー・体重・睡眠を Fitness Instructor に送るために読みます。
+INFOPLIST_KEY_NSHealthShareUsageDescription = 歩数・消費エネルギー・体重・体組成・心拍数・睡眠を Fitness Instructor に送るために読みます。

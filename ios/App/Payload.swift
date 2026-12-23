@@ -14,6 +14,16 @@ struct Payload: Encodable {
   let active_date: String
   let weight_kg: String
   let weight_date: String
+  let body_fat_pct: String
+  let body_fat_date: String
+  let bmi: String
+  let bmi_date: String
+  let lean_mass_kg: String
+  let lean_mass_date: String
+  let heart_rate: String
+  let heart_rate_date: String
+  let bmr_kcal: String
+  let bmr_date: String
   let sleep_start: String
   let sleep_end: String
   let sleep_value: String
@@ -23,6 +33,11 @@ struct Payload: Encodable {
     steps: [(day: Date, value: Double)],
     active: [(day: Date, value: Double)],
     weights: [(time: Date, value: Double)],
+    bodyFat: [(time: Date, value: Double)],
+    bmi: [(time: Date, value: Double)],
+    leanMass: [(time: Date, value: Double)],
+    heartRate: [(time: Date, value: Double)],
+    bmr: [(time: Date, value: Double)],
     sleep: [(start: Date, end: Date)],
     timeZone: TimeZone = .current
   ) {
@@ -49,6 +64,16 @@ struct Payload: Encodable {
     active_date = join(active.map { noon($0.day) })
     weight_kg = join(weights.map { String(format: "%.2f", $0.value) })
     weight_date = join(weights.map { time($0.time) })
+    body_fat_pct = join(bodyFat.map { String(format: "%.1f", $0.value) })
+    body_fat_date = join(bodyFat.map { time($0.time) })
+    self.bmi = join(bmi.map { String(format: "%.1f", $0.value) })
+    bmi_date = join(bmi.map { time($0.time) })
+    lean_mass_kg = join(leanMass.map { String(format: "%.2f", $0.value) })
+    lean_mass_date = join(leanMass.map { time($0.time) })
+    heart_rate = join(heartRate.map { String(Int($0.value.rounded())) })
+    heart_rate_date = join(heartRate.map { time($0.time) })
+    bmr_kcal = join(bmr.map { String(Int($0.value.rounded())) })
+    bmr_date = join(bmr.map { time($0.time) })
     sleep_start = join(sleep.map { time($0.start) })
     sleep_end = join(sleep.map { time($0.end) })
     sleep_value = join(sleep.map { _ in "asleep" })
