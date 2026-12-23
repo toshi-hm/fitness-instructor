@@ -436,7 +436,7 @@ const Suggestion = ({
         <span className="num ml-auto shrink-0 text-xs text-sub">{menu.minutes}分</span>
       </span>
       <span className="flex w-full gap-2 text-xs">
-        <span className="truncate text-sub">{reason}</span>
+        <span className="min-w-0 text-sub">{reason}</span>
         <span className="ml-auto shrink-0 text-accent">予定に入れる</span>
       </span>
     </button>

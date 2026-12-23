@@ -136,6 +136,13 @@ test("おすすめ: 前日まで筋トレを3日以上続けていたらスト�
   expect(result.reason).toContain("3 日");
 });
 
+test("おすすめ: 軽いメニューを毎日続けても、ストレッチばかりをすすめない", () => {
+  const mornings = ["2026-12-23", "2026-12-22", "2026-12-21"].map((date) =>
+    workout(date, [{ name: "スクワット", sets: 1 }], "done", { title: "朝の目覚まし", effort: 3 }),
+  );
+  expect(recommendMenu(mornings, "2026-12-24").menu.id).toBe("upper-push");
+});
+
 test("おすすめ: 優先順位は 体調1 > 体調2 > 3日連続 > 前日きつかった", () => {
   const threeDaysHard = [
     workout("2026-12-23", [{ name: "スクワット", sets: 3 }], "done", { effort: 3 }),

@@ -262,11 +262,20 @@ const STRENGTH_GROUPS = new Set<string>(GROUP_MENUS.map((m) => m.group));
 type Entry = Pick<Workout, "date" | "status" | "exercises"> &
   Partial<Pick<Workout, "title" | "effort">>;
 
+// api.ts の addDays は、読み込むと端末の保存領域も使うので、ここでは使わない
 const addDays = (date: string, n: number): string =>
   new Date(Date.parse(date) + n * 86_400_000).toISOString().slice(0, 10);
 
+/** 毎日行ってもよい軽いメニュー。続けた日数や前日のきつさに数えない */
+const LIGHT_TITLES = new Set(
+  BODYWEIGHT_MENUS.filter((m) => ["gentle", "morning", "chair-break"].includes(m.id)).map(
+    (m) => m.title,
+  ),
+);
+
 const isStrengthWorkout = (w: Entry): boolean =>
   w.status === "done" &&
+  !LIGHT_TITLES.has(w.title ?? "") &&
   w.exercises.some((e) => STRENGTH_GROUPS.has(findHowTo(e.name)?.howTo.group ?? ""));
 
 /** 体調・続けた日数・前日のきつさ・空いている部位を見てメニューを選ぶ */
@@ -302,9 +311,7 @@ export const recommendMenu = (
     };
   }
 
-  const yesterdayStrength = strengthWorkouts.filter((w) => w.date === yesterday);
-  const maxEffort = Math.max(0, ...yesterdayStrength.map((w) => w.effort ?? 0));
-  if (maxEffort === 3 && !yesterdayStrength.every((w) => w.title === GENTLE_MENU.title)) {
+  if (strengthWorkouts.some((w) => w.date === yesterday && w.effort === 3)) {
     return {
       menu: GENTLE_MENU,
       reason: "昨日がきつかったので、やさしい全身にしましょう",
