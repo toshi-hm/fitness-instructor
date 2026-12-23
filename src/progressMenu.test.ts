@@ -211,3 +211,29 @@ test("やさしい全身は、前回が楽でも増やさない", () => {
   const history = [workout("2026-12-20", [{ name: "スクワット", sets: 3, reps: 20 }], 1)];
   expect(progressMenu(gentle, history, "2026-12-22")).toBe(gentle);
 });
+
+test("回数が増えたら分数も増やし、10分を選んだら上限に収める", () => {
+  const core = BODYWEIGHT_MENUS.find((m) => m.id === "core")!;
+  const history = [
+    workout(
+      "2026-12-20",
+      [
+        { name: "クランチ", sets: 2, reps: 28 },
+        { name: "プランク", sets: 2, minutes: 1.5 },
+      ],
+      1,
+    ),
+  ];
+  const adjusted = progressMenu(core, history, "2026-12-22");
+  expect(adjusted.minutes).toBeGreaterThan(core.minutes);
+  expect(estimateSeconds(shortenMenu(adjusted, 10).exercises)).toBeLessThanOrEqual(600);
+});
+
+test("重りを付けた回は使わず、その前の自重の回に合わせる", () => {
+  const weighted = workout("2026-12-21", [{ name: "スクワット", sets: 3, reps: 5, weight_kg: 40 }]);
+  const plain = workout("2026-12-19", [{ name: "スクワット", sets: 2, reps: 14 }]);
+  const reps = (history: Workout[]) =>
+    progressMenu(fullBody, history, "2026-12-22").exercises[0]?.reps;
+  expect(reps([weighted, plain])).toBe(15);
+  expect(reps([weighted])).toBe(12);
+});
