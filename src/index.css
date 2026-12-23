@@ -247,6 +247,21 @@ dialog.drawer {
   }
 }
 
+/* スワイプする向きだけをアプリで受け、もう一方のスクロールはブラウザに任せる */
+[data-swipe="x"] {
+  touch-action: pan-y pinch-zoom;
+}
+[data-swipe="y"] {
+  touch-action: none;
+}
+
+form[data-unsaved]::after {
+  content: "保存していない変更があります";
+  grid-column: 1 / -1;
+  color: var(--color-alert);
+  font-size: 14px;
+}
+
 /* 画面と日付の切り替え。data-nav は進む向き */
 ::view-transition-group(*) {
   animation-duration: 0.35s;

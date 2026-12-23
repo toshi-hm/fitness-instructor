@@ -1,5 +1,6 @@
 import type { Day } from "../shared/schema.ts";
-import { formatDate, today, weekOf } from "./api.ts";
+import { addDays, formatDate, today, weekOf } from "./api.ts";
+import { useSwipe } from "./swipe.ts";
 import { CountUp } from "./ui.tsx";
 
 const minutesOf = (day: Day | undefined, status: "done" | "planned") =>
@@ -11,12 +12,19 @@ export const WeekStrip = ({
   goal,
   date,
   onSelect,
+  onSwipe,
 }: {
   days: Day[];
   goal: number | null;
   date: string;
   onSelect: (date: string) => void;
+  /** スワイプで前後の週の同じ曜日へ移る。動きはスワイプ側で付ける */
+  onSwipe: (date: string) => void;
 }) => {
+  const swipe = useSwipe(
+    () => onSwipe(addDays(date, -7)),
+    () => onSwipe(addDays(date, 7)),
+  );
   const week = weekOf(date).map((d) => {
     const day = days.find((x) => x.date === d);
     return { date: d, done: minutesOf(day, "done"), planned: minutesOf(day, "planned") };
@@ -24,8 +32,8 @@ export const WeekStrip = ({
   const total = week.reduce((sum, d) => sum + d.done, 0);
   const max = Math.max(60, ...week.map((d) => d.done + d.planned));
   return (
-    <section aria-label="この週の運動" className="panel grid gap-4">
-      <div className="grid grid-cols-7">
+    <section aria-label="この週の運動" className="panel grid gap-4 overflow-x-clip">
+      <div className="grid grid-cols-7" {...swipe}>
         {week.map((d, i) => {
           const selected = d.date === date;
           const [, weekday] = /\((.+)\)/.exec(formatDate(d.date)) ?? [];

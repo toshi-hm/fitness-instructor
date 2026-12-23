@@ -1,6 +1,7 @@
 import { type CSSProperties, type ReactNode, useEffect, useId, useRef, useState } from "react";
 
 import { motionOn } from "./prefs.ts";
+import { useDrag } from "./swipe.ts";
 import { useSeen } from "./useSeen.ts";
 
 export const Icon = ({ path }: { path: string }) => (
@@ -36,6 +37,24 @@ export const Modal = ({
     if (open) ref.current?.showModal();
     else ref.current?.close();
   }, [open]);
+  // シートは見出しを下へ、引き出しは左へ払うと閉じる
+  const drawer = variant === "drawer";
+  const drag = useDrag(
+    drawer ? "x" : "y",
+    (e, distance) => {
+      e.currentTarget
+        .closest("dialog")
+        ?.setAttribute(
+          "style",
+          `transition: none; transform: ${drawer ? `translateX(${Math.min(0, distance)}px)` : `translateY(${Math.max(0, distance)}px)`}`,
+        );
+    },
+    (e, distance, done) => {
+      const dialog = e.currentTarget.closest("dialog");
+      dialog?.removeAttribute("style");
+      if (done && distance < 0 === drawer) dialog?.close();
+    },
+  );
   const shape =
     variant === "sheet"
       ? "sheet mt-auto max-h-[88dvh] w-full max-w-none rounded-t-4xl pb-[env(safe-area-inset-bottom)] md:m-auto md:max-w-lg md:rounded-4xl md:pb-0"
@@ -47,9 +66,13 @@ export const Modal = ({
       className={`glass-float overflow-y-auto overscroll-contain text-ink ${shape}`}
       onClose={onClose}
       onClick={(e) => e.target === e.currentTarget && onClose()}
+      {...(drawer && drag)}
     >
       <div className="grid gap-4 p-4 md:p-6">
-        <header className="flex items-center justify-between gap-4">
+        <header
+          className={`relative flex items-center justify-between gap-4 ${drawer ? "" : "before:absolute before:-top-2 before:left-1/2 before:h-1 before:w-10 before:-translate-x-1/2 before:rounded-full before:bg-sub/50 md:before:hidden"}`}
+          {...(!drawer && drag)}
+        >
           <h2 id={titleId} className="text-lg font-bold">
             {title}
           </h2>

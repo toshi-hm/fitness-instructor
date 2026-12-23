@@ -198,7 +198,7 @@ export const Records = () => {
             <ExerciseProgress />
           </div>
           <Accordion title="日ごとの表" className="panel">
-            <div className="overflow-x-auto">
+            <div className="overflow-x-auto" data-swipe="off">
               <table className="w-full text-right text-sm whitespace-nowrap tabular-nums">
                 <thead className="text-xs text-sub">
                   <tr>

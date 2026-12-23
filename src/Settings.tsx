@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { GOOGLE_RESULT, today, useAction, useDays, useGoogle } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
 import { GoalsForm } from "./Goals.tsx";
+import { markUnsaved } from "./swipe.ts";
 
 const Profile = () => {
   const { data, error } = useDays(today(), today());
@@ -14,9 +15,13 @@ const Profile = () => {
       {data && (
         <form
           className="grid gap-2"
+          onChange={markUnsaved}
           onSubmit={(e) => {
             e.preventDefault();
-            save.mutate(String(new FormData(e.currentTarget).get("profile")));
+            const target = e.currentTarget;
+            save.mutate(String(new FormData(target).get("profile")), {
+              onSuccess: () => delete target.dataset.unsaved,
+            });
           }}
         >
           <label className="grid gap-2 text-sm text-sub">
