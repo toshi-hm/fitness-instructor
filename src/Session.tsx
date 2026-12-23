@@ -3,7 +3,15 @@ import { useEffect, useRef, useState } from "react";
 import type { Exercise, Workout } from "../shared/schema.ts";
 import { formatDate, useAction, useHistory } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
-import { describe, EFFORTS, lastTime, sessionKey, toActual } from "./exercises.ts";
+import {
+  describe,
+  EFFORTS,
+  formatDuration,
+  holdSeconds,
+  lastTime,
+  sessionKey,
+  toActual,
+} from "./exercises.ts";
 import { ExerciseName } from "./HowTo.tsx";
 import { setPrefs, usePrefs } from "./prefs.ts";
 import { showToast } from "./toast.ts";
@@ -25,7 +33,18 @@ const load = (id: string): Progress | null => {
   }
 };
 
+interface Hold {
+  index: number;
+  set: number;
+  end: number;
+  total: number;
+}
+
 const restFor = (seconds: number) => ({ end: Date.now() + seconds * 1000, total: seconds });
+const holdFor = (index: number, set: number, minutes: number): Hold => {
+  const total = holdSeconds(minutes);
+  return { index, set, end: Date.now() + total * 1000, total };
+};
 
 let audio: AudioContext | undefined;
 /** iPhone はタップの中で準備しないと、あとから音を鳴らせない */
@@ -154,14 +173,28 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
   );
   const [now, setNow] = useState(() => Date.now());
   const [rest, setRest] = useState<{ end: number; total: number } | null>(null);
+  const [hold, setHold] = useState<Hold | null>(null);
   const { restSeconds, sound } = usePrefs();
   const [picked, setPicked] = useState<number | null>(null);
   const [finishing, setFinishing] = useState(false);
+  const progressRef = useRef(progress);
+  const restSecondsRef = useRef(restSeconds);
+  useEffect(() => {
+    progressRef.current = progress;
+  }, [progress]);
+  useEffect(() => {
+    restSecondsRef.current = restSeconds;
+  }, [restSeconds]);
 
   useEffect(() => {
     dialog.current?.showModal();
-    const timer = setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(timer);
+    const sync = () => setNow(Date.now());
+    const timer = setInterval(sync, 500);
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", sync);
+    };
   }, []);
 
   useEffect(() => {
@@ -194,14 +227,40 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
     };
   }, []);
 
+  const applyDone = (i: number, count: number, startRest: boolean) => {
+    const p = progressRef.current;
+    const next = p.done.map((n, j) => (j === i ? count : n));
+    setProgress({ ...p, done: next });
+    // 終わったら、次の種目を自動で開く
+    if (count >= (p.exercises[i]?.sets ?? 1)) setPicked(null);
+    else setPicked(i);
+    const remaining = p.exercises.some((e, j) => (next[j] ?? 0) < (e.sets ?? 1));
+    setRest(startRest && remaining ? restFor(restSecondsRef.current) : null);
+  };
+
   useEffect(() => {
     if (!rest) return;
-    const timer = setTimeout(() => {
-      if (sound) beep();
-      setRest(null);
-    }, rest.end - Date.now());
+    const timer = setTimeout(
+      () => {
+        if (sound) beep();
+        setRest(null);
+      },
+      Math.max(0, rest.end - Date.now()),
+    );
     return () => clearTimeout(timer);
   }, [rest, sound]);
+
+  useEffect(() => {
+    if (!hold) return;
+    const finish = () => {
+      if (sound) beep();
+      setHold(null);
+      const done = progressRef.current.done[hold.index] ?? 0;
+      applyDone(hold.index, Math.max(done, hold.set), true);
+    };
+    const timer = setTimeout(finish, Math.max(0, hold.end - Date.now()));
+    return () => clearTimeout(timer);
+  }, [hold, sound]);
 
   const update = (i: number, change: Partial<Exercise>) =>
     setProgress((p) => ({
@@ -212,14 +271,17 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
   const tick = (i: number, set: number) => {
     prepareSound();
     const count = progress.done[i] === set ? set - 1 : set;
-    const next = progress.done.map((n, j) => (j === i ? count : n));
-    setProgress({ ...progress, done: next });
-    // 終わったら、次の種目を自動で開く
-    if (count >= (progress.exercises[i]?.sets ?? 1)) setPicked(null);
-    else setPicked(i);
-    const remaining = progress.exercises.some((e, j) => (next[j] ?? 0) < (e.sets ?? 1));
-    const resting = count === set && remaining;
-    setRest(resting ? restFor(restSeconds) : null);
+    if (hold?.index === i && count >= hold.set) setHold(null);
+    applyDone(i, count, count === set);
+  };
+
+  const startHold = (i: number, set: number, minutes: number) => {
+    if (hold) return;
+    prepareSound();
+    const next = holdFor(i, set, minutes);
+    setNow(next.end - next.total * 1000);
+    setRest(null);
+    setHold(next);
   };
 
   const actual = toActual(progress.exercises, progress.done);
@@ -230,6 +292,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
   const current =
     picked ?? progress.exercises.findIndex((e, i) => (progress.done[i] ?? 0) < (e.sets ?? 1));
   const left = rest ? rest.end - now : 0;
+  const holdLeft = hold ? hold.end - now : 0;
   const totalSets = progress.exercises.reduce((n, e) => n + (e.sets ?? 1), 0);
   const doneSets = progress.done.reduce((a, b) => a + b, 0);
   const volume = actual.reduce((n, e) => n + (e.weight_kg ?? 0) * (e.reps ?? 0) * (e.sets ?? 1), 0);
@@ -348,7 +411,11 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                       >
                         <span className="min-w-0 flex-1 truncate font-semibold">{e.name}</span>
                         <span className="num">
-                          {done >= sets ? "完了" : `${done} / ${sets}セット`}
+                          {hold?.index === i
+                            ? `計測中 ${clock(holdLeft)}`
+                            : done >= sets
+                              ? "完了"
+                              : `${done} / ${sets}セット`}
                         </span>
                       </button>
                     </li>
@@ -367,7 +434,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                       </h3>
                       <p className="text-sm text-sub">
                         {[
-                          e.minutes && `${e.minutes}分`,
+                          e.minutes && formatDuration(e.minutes),
                           e.note,
                           last &&
                             `前回 ${formatDate(last.date)} ${describe({ ...last.exercise, note: null })}`,
@@ -376,7 +443,42 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                           .join("、")}
                       </p>
                     </div>
-                    {!e.minutes && (
+                    {e.minutes ? (
+                      hold?.index === i ? (
+                        <div className="flex animate-pop items-center gap-4">
+                          <div className="w-28">
+                            <Ring ratio={holdLeft / (hold.total * 1000)}>
+                              <span className="text-xs text-sub">
+                                {e.sets ? `${hold.set}セット目` : "残り"}
+                              </span>
+                              <p role="timer" className="num text-2xl leading-tight font-bold">
+                                {clock(holdLeft)}
+                              </p>
+                            </Ring>
+                          </div>
+                          <button
+                            type="button"
+                            className="btn flex-1"
+                            onClick={() => setHold(null)}
+                          >
+                            やめる
+                          </button>
+                        </div>
+                      ) : (
+                        done < sets && (
+                          <button
+                            type="button"
+                            className="btn-primary"
+                            disabled={hold !== null}
+                            onClick={() => startHold(i, done + 1, e.minutes!)}
+                          >
+                            {e.sets
+                              ? `${done + 1}セット目を計る（${formatDuration(e.minutes)}）`
+                              : `計る（${formatDuration(e.minutes)}）`}
+                          </button>
+                        )
+                      )
+                    ) : (
                       <div className="grid grid-cols-2 gap-4">
                         <Stepper
                           label="重量 kg"
@@ -451,12 +553,19 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                       onChange={(value) => setPrefs({ restSeconds: value })}
                     />
                     <Switch
-                      label="休憩の終わりに音を鳴らす"
+                      label="タイマーの終わりに音を鳴らす"
                       checked={sound}
                       onChange={(value) => setPrefs({ sound: value })}
                     />
                   </Accordion>
-                  <button type="button" className="btn-primary" onClick={() => setFinishing(true)}>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={() => {
+                      setHold(null);
+                      setFinishing(true);
+                    }}
+                  >
                     運動を終える
                   </button>
                 </div>

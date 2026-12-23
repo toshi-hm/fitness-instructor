@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { readExercises, toActual } from "./exercises.ts";
+import { describe, formatDuration, holdSeconds, readExercises, toActual } from "./exercises.ts";
 
 const plan = [
   { name: "スクワット", sets: 3, reps: 12 },
@@ -32,4 +32,14 @@ test("種目の入力: 種目ごとに値を読み、空欄は「なし」にす
     { ...none, name: "スクワット", reps: 12, sets: 3, note: "ゆっくり" },
     { ...none, name: "ランニング", minutes: 20 },
   ]);
+});
+
+test("時間の表示: 1分未満や割り切れない分は秒まで丸めて表す", () => {
+  expect(formatDuration(0.5)).toBe("30秒");
+  expect(formatDuration(1.5)).toBe("1分30秒");
+  expect(formatDuration(5)).toBe("5分");
+  expect(formatDuration(0.33)).toBe("20秒");
+  expect(holdSeconds(0.33)).toBe(20);
+  expect(describe({ name: "プランク", sets: 3, minutes: 0.5 })).toBe("3セット 30秒");
+  expect(describe({ name: "プランク", minutes: 1.5 })).toBe("1分30秒");
 });
