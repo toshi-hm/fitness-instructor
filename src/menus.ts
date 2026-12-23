@@ -1,4 +1,5 @@
 import type { Exercise, Workout } from "../shared/schema.ts";
+import { findHowTo } from "./howto.ts";
 import { muscleBalance } from "./muscleBalance.ts";
 
 export type StrengthGroup = "下半身" | "胸・肩・腕" | "背中" | "お腹";
@@ -252,14 +253,71 @@ export const MENU_SECTIONS: { title: string; ids: string[] }[] = [
 ];
 
 const STRETCH_MENU = BODYWEIGHT_MENUS.find((m) => m.id === "stretch")!;
+const BEDTIME_STRETCH_MENU = BODYWEIGHT_MENUS.find((m) => m.id === "bedtime-stretch")!;
 const GROUP_MENUS = BODYWEIGHT_MENUS.filter(
   (m): m is Menu & { group: StrengthGroup } => m.group !== undefined,
 );
+const STRENGTH_GROUPS = new Set<string>(GROUP_MENUS.map((m) => m.group));
 
-type Entry = Pick<Workout, "date" | "status" | "exercises">;
+type Entry = Pick<Workout, "date" | "status" | "exercises"> &
+  Partial<Pick<Workout, "title" | "effort">>;
 
-/** 最後に行ってからいちばん長く空いている筋トレの部位のメニューを選ぶ */
-export const recommendMenu = (history: Entry[], date: string): { menu: Menu; reason: string } => {
+// api.ts の addDays は、読み込むと端末の保存領域も使うので、ここでは使わない
+const addDays = (date: string, n: number): string =>
+  new Date(Date.parse(date) + n * 86_400_000).toISOString().slice(0, 10);
+
+/** 毎日行ってもよい軽いメニュー。続けた日数や前日のきつさに数えない */
+const LIGHT_TITLES = new Set(
+  BODYWEIGHT_MENUS.filter((m) => ["gentle", "morning", "chair-break"].includes(m.id)).map(
+    (m) => m.title,
+  ),
+);
+
+const isStrengthWorkout = (w: Entry): boolean =>
+  w.status === "done" &&
+  !LIGHT_TITLES.has(w.title ?? "") &&
+  w.exercises.some((e) => STRENGTH_GROUPS.has(findHowTo(e.name)?.howTo.group ?? ""));
+
+/** 体調・続けた日数・前日のきつさ・空いている部位を見てメニューを選ぶ */
+export const recommendMenu = (
+  history: Entry[],
+  date: string,
+  condition?: number | null,
+): { menu: Menu; reason: string } => {
+  if (condition === 1) {
+    return {
+      menu: BEDTIME_STRETCH_MENU,
+      reason: "体調が悪い日なので軽めに。無理せず休んでも大丈夫です",
+    };
+  }
+  if (condition === 2) {
+    return {
+      menu: GENTLE_MENU,
+      reason: "体調が低めなので、軽めのメニューにしましょう",
+    };
+  }
+
+  const strengthWorkouts = history.filter(isStrengthWorkout);
+  const strengthDates = new Set(strengthWorkouts.map((w) => w.date));
+  const yesterday = addDays(date, -1);
+  let streak = 0;
+  for (let d = yesterday; strengthDates.has(d); d = addDays(d, -1)) {
+    streak += 1;
+  }
+  if (streak >= 3) {
+    return {
+      menu: STRETCH_MENU,
+      reason: `筋トレが ${streak} 日続いているので、ストレッチで休ませましょう`,
+    };
+  }
+
+  if (strengthWorkouts.some((w) => w.date === yesterday && w.effort === 3)) {
+    return {
+      menu: GENTLE_MENU,
+      reason: "昨日がきつかったので、やさしい全身にしましょう",
+    };
+  }
+
   const balance = muscleBalance([], history, date, date);
   const lastByGroup = new Map(balance.map((b) => [b.group, b.last]));
   const candidates = GROUP_MENUS.map((menu) => ({
