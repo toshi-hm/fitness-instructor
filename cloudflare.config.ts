@@ -8,7 +8,7 @@ export default defineConfig(({ mode }) => ({
     entrypoint: "worker/index.ts",
     compatibilityDate: "2026-12-01",
     observability: { enabled: true },
-    assets: { notFoundHandling: "single-page-application", runWorkerFirst: ["/api/*"] },
+    assets: { runWorkerFirst: ["/api/*"] },
     env: {
       DB: bindings.d1({ id: pkg.config.d1_database_id, name: "fitness-instructor" }),
       // 宣言した秘密値は、未設定だとデプロイが止まる

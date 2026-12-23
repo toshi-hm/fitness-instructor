@@ -84,7 +84,7 @@ const FIELDS = [
 ] as const;
 
 export const GoalsForm = () => {
-  const { data, error } = useDays(today(), today());
+  const { data, error } = useDays(today());
   const save = useAction("putGoals");
   return (
     <section className="panel grid content-start gap-4">
@@ -93,7 +93,7 @@ export const GoalsForm = () => {
         決めた項目だけ「今日」と「記録」に進み具合が出ます。Muse も提案の前に読みます。
       </p>
       <ErrorText error={error} />
-      {data && (
+      {data && !data.stored && (
         <form
           key={JSON.stringify(data.goals)}
           className="grid grid-cols-2 items-end gap-4"

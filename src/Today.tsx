@@ -167,8 +167,9 @@ const Calendar = ({ date }: { date: string }) => {
 
 export const Today = () => {
   const [date, setDate] = useState(today);
-  const from = addDays(date, -7);
-  const { data, error, isPending } = useDays(from, addDays(date, 7));
+  const { data, error } = useDays(date);
+  // 記録の読み込みを待たず、同時に読み始める。表示は Calendar で行う
+  useCalendar(date);
   const day = data?.days.find((d) => d.date === date);
 
   const select = (next: string) => {
@@ -191,7 +192,12 @@ export const Today = () => {
         <button className="btn-icon" aria-label="前の日" onClick={() => select(addDays(date, -1))}>
           <Icon path="M15 6l-6 6 6 6" />
         </button>
-        <h2 className="flex-1 text-center text-xl font-bold">{formatDate(date)}</h2>
+        <div className="flex-1 text-center">
+          <h2 className="text-xl font-bold">{formatDate(date)}</h2>
+          <p role="status" className="text-xs text-sub">
+            {data?.stored && "前回の内容・更新中"}
+          </p>
+        </div>
         {date !== today() && (
           <button className="btn animate-pop" onClick={() => select(today())}>
             今日
@@ -202,9 +208,10 @@ export const Today = () => {
         </button>
       </header>
       <ErrorText error={error} />
-      {isPending && <Skeleton />}
+      {!day && !error && <Skeleton />}
       {data && day && (
-        <div className="grid gap-4 lg:grid-cols-[2fr_3fr] lg:gap-6">
+        // 古い内容をもとに記録や変更をしないよう、最新が届くまでは見るだけにする
+        <div className="grid gap-4 lg:grid-cols-[2fr_3fr] lg:gap-6" inert={data.stored}>
           <div className="grid content-start gap-4">
             <WeekStrip
               days={data.days}

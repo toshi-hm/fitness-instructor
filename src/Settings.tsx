@@ -6,13 +6,13 @@ import { GoalsForm } from "./Goals.tsx";
 import { markUnsaved } from "./swipe.ts";
 
 const Profile = () => {
-  const { data, error } = useDays(today(), today());
+  const { data, error } = useDays(today());
   const save = useAction("putProfile");
   return (
     <section className="panel grid content-start gap-4">
       <h2 className="font-bold">プロフィール</h2>
       <ErrorText error={error} />
-      {data && (
+      {data && !data.stored && (
         <form
           className="grid gap-2"
           onChange={markUnsaved}

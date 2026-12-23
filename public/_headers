@@ -1,0 +1,4 @@
+# ファイル名に内容のハッシュが入るので、変わることがない
+/assets/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
