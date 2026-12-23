@@ -130,6 +130,30 @@ export const BODYWEIGHT_MENUS: Menu[] = [
     ],
   },
   {
+    id: "chair-break",
+    title: "すきま時間（椅子）",
+    minutes: 12,
+    exercises: [
+      { name: "椅子からの立ち上がり", sets: 2, reps: 10 },
+      { name: "座ったままひざ伸ばし", sets: 1, reps: 10, note: "左右" },
+      { name: "座ったままもも上げ", sets: 1, reps: 10, note: "左右" },
+      { name: "首のストレッチ", sets: 2, minutes: 0.5, note: "左右1回ずつ" },
+    ],
+  },
+  {
+    id: "bedtime-stretch",
+    title: "寝る前のストレッチ",
+    minutes: 5,
+    exercises: [
+      { name: "首のストレッチ", sets: 2, minutes: 0.5, note: "左右1回ずつ" },
+      { name: "体側のストレッチ", sets: 2, minutes: 0.5, note: "左右1回ずつ" },
+      { name: "手首のストレッチ", sets: 2, minutes: 0.5, note: "左右1回ずつ" },
+      { name: "寝たまま体ひねり", sets: 2, minutes: 0.5, note: "左右1回ずつ" },
+      { name: "ひざ抱えのポーズ", sets: 1, minutes: 0.5 },
+      { name: "チャイルドポーズ", sets: 1, minutes: 0.5 },
+    ],
+  },
+  {
     id: "stretch",
     title: "ストレッチ",
     minutes: 7,
