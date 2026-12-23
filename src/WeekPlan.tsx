@@ -1,11 +1,11 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { Workout } from "../shared/schema.ts";
 import { addDays, formatDate, today, useAction, useDays } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
 import { showToast } from "./toast.ts";
 import { Accordion } from "./ui.tsx";
-import { assignWeek, saveWeek } from "./weekPlan.ts";
+import { assignWeek, pendingWeek, saveWeek } from "./weekPlan.ts";
 
 export const WeekPlan = ({
   history,
@@ -27,21 +27,45 @@ export const WeekPlan = ({
   const [saved, setSaved] = useState<{ date: string; id: string }[]>([]);
   const [submitted, setSubmitted] = useState<ReturnType<typeof assignWeek> | null>(null);
   const [error, setError] = useState<Error | null>(null);
+  const [needsRefresh, setNeedsRefresh] = useState(false);
   const sending = useRef(false);
-  const occupied = new Set(
-    days.data?.days
-      .filter((d) => d.workouts.some((w) => w.status !== "skipped"))
-      .map((d) => d.date),
-  );
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const workouts = days.data?.days.flatMap((d) => d.workouts) ?? [];
+  const occupied = new Set(workouts.filter((w) => w.status !== "skipped").map((w) => w.date));
   const savedDates = new Set(saved.map((s) => s.date));
-  const ready = days.data && !days.isPlaceholderData && !days.isFetching && !days.isError;
+  const ready =
+    days.data && !days.isPlaceholderData && !days.isFetching && !days.isError && !needsRefresh;
   const plan =
     submitted ??
     assignWeek(
       selected.filter((date) => !occupied.has(date)),
       history,
     );
-  const remaining = plan.filter((p) => !savedDates.has(p.date) && !occupied.has(p.date));
+  const remaining = pendingWeek(plan, workouts).filter((p) => !savedDates.has(p.date));
+  const reload = async () => {
+    setNeedsRefresh(true);
+    await days.refetch({ throwOnError: true });
+    setNeedsRefresh(false);
+  };
+  const undo = (inserted: typeof saved) =>
+    inserted.length === 0
+      ? undefined
+      : {
+          label: "取り消す",
+          run: async () => {
+            const results = await Promise.allSettled(
+              inserted.map(({ id }) => remove.mutateAsync(id)),
+            );
+            if (results.some((r) => r.status === "rejected"))
+              throw new Error("予定を取り消せませんでした");
+          },
+        };
   const submit = async () => {
     if (sending.current || busy || !ready || remaining.length === 0) return;
     sending.current = true;
@@ -51,25 +75,28 @@ export const WeekPlan = ({
     setSubmitted(plan);
     const inserted = [...saved];
     try {
-      await saveWeek(remaining, add.mutateAsync, (entry) => {
-        inserted.push(entry);
-        setSaved([...inserted]);
-      });
-      onClose();
-      showToast(`${inserted.length}日分を予定に入れました`, {
-        label: "取り消す",
-        run: async () => {
-          const results = await Promise.allSettled(
-            inserted.map(({ id }) => remove.mutateAsync(id)),
-          );
-          if (results.some((r) => r.status === "rejected")) {
-            throw new Error("予定を取り消せませんでした");
-          }
+      await saveWeek(
+        remaining,
+        add.mutateAsync,
+        (entry) => {
+          inserted.push(entry);
+          setSaved([...inserted]);
         },
-      });
+        reload,
+      );
+      if (mounted.current) onClose();
+      showToast(
+        error ? "予定を確認し、残りを登録しました" : `${inserted.length}日分を予定に入れました`,
+        undo(inserted),
+      );
     } catch (cause) {
-      if (inserted.length === 0) setSubmitted(null);
       setError(cause instanceof Error ? cause : new Error("予定を保存できませんでした"));
+      if (!mounted.current) {
+        showToast(
+          `${inserted.length}日分の保存を確認しました。途中で止まったため予定を確認してください`,
+          undo(inserted),
+        );
+      }
     } finally {
       sending.current = false;
       onBusy(false);
@@ -124,23 +151,44 @@ export const WeekPlan = ({
         })}
         {(saved.length > 0 || error) && (
           <p role="status" className="text-sm">
-            {saved.length}日分を登録しました。登録済みの日はもう一度入れません。
+            {saved.length}日分の登録を確認しました。
+            {error
+              ? "応答が届かなかった日も、保存されていることがあります。"
+              : "登録済みの日はもう一度入れません。"}
           </p>
         )}
         <ErrorText error={error ?? days.error} />
-        {days.isError && (
-          <button type="button" className="btn" disabled={busy} onClick={() => void days.refetch()}>
+        {(days.isError || needsRefresh) && (
+          <button
+            type="button"
+            className="btn"
+            disabled={busy || days.isFetching}
+            onClick={() =>
+              void reload().catch((cause: unknown) =>
+                setError(cause instanceof Error ? cause : new Error("予定を読み直せませんでした")),
+              )
+            }
+          >
             予定を読み直す
           </button>
         )}
-        <button
-          type="button"
-          className="btn-primary"
-          disabled={!ready || busy || remaining.length === 0}
-          onClick={() => void submit()}
-        >
-          {busy ? "登録中…" : `${remaining.length}日分を予定に入れる`}
-        </button>
+        {error && ready && remaining.length === 0 ? (
+          <>
+            <p className="text-sm">選んだ日にはすでに運動が入っています。</p>
+            <button type="button" className="btn-primary" onClick={onClose}>
+              閉じる
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            className="btn-primary"
+            disabled={!ready || busy || remaining.length === 0}
+            onClick={() => void submit()}
+          >
+            {busy ? "登録中…" : `${remaining.length}日分を予定に入れる`}
+          </button>
+        )}
       </div>
     </Accordion>
   );
