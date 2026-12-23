@@ -19,6 +19,7 @@ import { ExerciseName, MovingFigure } from "./HowTo.tsx";
 import { exerciseLevel } from "./levels.ts";
 import { type SessionOrder, setPrefs, usePrefs } from "./prefs.ts";
 import { currentExerciseIndex, nextExerciseAfterSet } from "./sessionOrder.ts";
+import { buildSwappedExercise, swapCandidates } from "./swapExercise.ts";
 import { showToast } from "./toast.ts";
 import { Accordion, CountUp, Icon, Ring, Segmented, Slider, Switch } from "./ui.tsx";
 import {
@@ -270,6 +271,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
   const { restSeconds, sound, voice, order } = usePrefs();
   const [picked, setPicked] = useState<number | null>(null);
   const [finishing, setFinishing] = useState(false);
+  const [swapped, setSwapped] = useState<{ index: number; before: Exercise } | null>(null);
   const progressRef = useRef(progress);
   const restSecondsRef = useRef(restSeconds);
   const orderRef = useRef(order);
@@ -427,6 +429,21 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
       ...p,
       exercises: p.exercises.map((e, j) => (j === i ? { ...e, ...change } : e)),
     }));
+
+  const replace = (i: number, exercise: Exercise) =>
+    setProgress((p) => ({
+      ...p,
+      exercises: p.exercises.map((e, j) => (j === i ? exercise : e)),
+    }));
+
+  const swapTo = (i: number, targetName: string) => {
+    const before = progress.exercises[i];
+    if (!before || (progress.done[i] ?? 0) > 0 || hold !== null) return;
+    const next = buildSwappedExercise(before, targetName, history);
+    if (!next) return;
+    replace(i, next);
+    setSwapped({ index: i, before });
+  };
 
   const close = () => {
     stopVoice();
@@ -627,12 +644,19 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                 const found = findHowTo(e.name);
                 const howTo = found?.exact ? found.howTo : null;
                 const next = last?.effort === 1 ? exerciseLevel(e.name).next : undefined;
+                const swap =
+                  done === 0 && hold === null ? swapCandidates(e.name, progress.exercises) : null;
+                const original = swap && swapped?.index === i ? swapped.before : null;
+                const swaps = [
+                  { label: "やさしくする", name: swap?.previous },
+                  { label: "きつくする", name: swap?.next },
+                ].filter((s) => s.name && s.name !== original?.name);
                 // 自重の種目は回数だけでよい。重りを付けた記録があれば重量も出す
                 const weighted =
                   !howTo ||
                   howTo.gear ||
                   e.weight_kg ||
-                  workout.exercises[i]?.weight_kg ||
+                  (workout.exercises[i]?.name === e.name && workout.exercises[i]?.weight_kg) ||
                   last?.exercise.weight_kg;
                 return (
                   <li key={i} className="panel grid animate-appear gap-4">
@@ -813,6 +837,32 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                         </button>
                       ))}
                     </div>
+                    {(original || swaps.length > 0) && (
+                      <div className="flex flex-wrap gap-2">
+                        {original && (
+                          <button
+                            type="button"
+                            className="btn text-xs"
+                            onClick={() => {
+                              replace(i, original);
+                              setSwapped(null);
+                            }}
+                          >
+                            元に戻す（{original.name}）
+                          </button>
+                        )}
+                        {swaps.map(({ label, name }) => (
+                          <button
+                            key={label}
+                            type="button"
+                            className="btn text-xs text-sub"
+                            onClick={() => swapTo(i, name!)}
+                          >
+                            {label}（{name}）
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </li>
                 );
               })}
