@@ -8,6 +8,7 @@ import { navigate, setPrefs, usePrefs } from "./prefs.ts";
 import { Records } from "./Records.tsx";
 import { Settings } from "./Settings.tsx";
 import { showUnsaved, useDrag, useSwipe } from "./swipe.ts";
+import { Toaster } from "./Toaster.tsx";
 import { DayHeader, Today } from "./Today.tsx";
 import { Icon, Modal, RadioList, Slider, Switch } from "./ui.tsx";
 
@@ -226,6 +227,7 @@ export const App = () => {
         </div>
       </div>
 
+      <Toaster />
       <nav
         ref={tabBar}
         aria-label="タブ"

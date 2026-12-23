@@ -2,13 +2,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { EVENT_COLORS } from "../shared/colors.ts";
-import type { Workout } from "../shared/schema.ts";
+import type { NewWorkout, Workout } from "../shared/schema.ts";
 import { today, useAction, useHistory } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
 import { ExerciseRows } from "./ExerciseRows.tsx";
 import { describe, EFFORTS, readExercises, sessionKey } from "./exercises.ts";
 import { ExerciseName } from "./HowTo.tsx";
 import { EffortChoice, Session } from "./Session.tsx";
+import { showToast } from "./toast.ts";
 import { Accordion, Modal } from "./ui.tsx";
 
 const STATUS = {
@@ -40,6 +41,14 @@ const REMINDERS = [
   ["1440", "1日前"],
 ] as const;
 
+/** 同じ内容でもう 1 件作るときに引き継ぐもの */
+const copyOf = ({ title, minutes, kcal, exercises }: Workout) => ({
+  title,
+  minutes,
+  kcal,
+  exercises,
+});
+
 /** 一覧の 1 行。押すと種目や操作が開く。only はその日の運動が 1 つだけのとき */
 export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boolean }) => {
   const client = useQueryClient();
@@ -63,14 +72,23 @@ export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boole
   };
 
   const scheduled = w.status === "planned" && w.start_time !== null;
-  const again = () =>
-    add.mutate({
-      date: today(),
-      title: w.title,
-      minutes: w.minutes,
-      kcal: w.kcal,
-      exercises: w.exercises,
-    });
+  const again = (date: string, status: "planned" | "done") =>
+    add.mutate(
+      { ...copyOf(w), date, status },
+      {
+        onSuccess: ({ id }) => {
+          close();
+          showToast(status === "done" ? "もう1回分を記録しました" : "今日の予定に入れました", {
+            label: "取り消す",
+            run: () => remove.mutateAsync(id),
+          });
+        },
+      },
+    );
+  const toPlan = {
+    label: "予定に戻す",
+    run: () => patch.mutateAsync({ id: w.id, status: "planned" }),
+  };
 
   const calendarError = schedule.data?.calendar === "error" && (
     <p role="alert" className="text-sm text-alert">
@@ -182,11 +200,22 @@ export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boole
           )}
           {w.status === "done" && (
             <>
+              <button
+                className="btn-primary col-span-2"
+                disabled={add.isPending}
+                onClick={() => again(w.date, "done")}
+              >
+                同じ日にもう1回した
+              </button>
               <button className="btn" disabled={busy} onClick={() => setDialog("result")}>
                 回数や結果を直す
               </button>
-              <button className="btn" disabled={add.isPending} onClick={again}>
-                今日もう一度
+              <button
+                className="btn"
+                disabled={add.isPending}
+                onClick={() => again(today(), "planned")}
+              >
+                今日の予定に入れる
               </button>
             </>
           )}
@@ -194,7 +223,15 @@ export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boole
             className="btn"
             disabled={busy}
             onClick={() =>
-              patch.mutate({ id: w.id, status: open ? "skipped" : "planned" }, { onSuccess: close })
+              patch.mutate(
+                { id: w.id, status: open ? "skipped" : "planned" },
+                {
+                  onSuccess: () => {
+                    close();
+                    if (open) showToast("見送りにしました", toPlan);
+                  },
+                },
+              )
             }
           >
             {open ? "見送る" : "予定に戻す"}
@@ -203,9 +240,6 @@ export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boole
             削除
           </button>
         </div>
-        <p role="status" className="text-sm text-sub empty:hidden">
-          {add.isSuccess && "今日の予定に追加しました"}
-        </p>
         <ErrorText error={error} />
       </Modal>
 
@@ -328,7 +362,13 @@ export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boole
                 note: String(form.get("note")).trim() || null,
                 exercises: readExercises(form),
               },
-              { onSuccess: close },
+              {
+                onSuccess: () => {
+                  close();
+                  if (open) showToast("実施を記録しました", toPlan);
+                  else showToast("記録を直しました");
+                },
+              },
             );
           }}
         >
@@ -374,14 +414,32 @@ export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boole
 
 export const AddWorkout = ({
   date,
+  done,
   open,
   onClose,
 }: {
   date: string;
+  /** もう終えた運動として記録する。false なら予定に入れる */
+  done: boolean;
   open: boolean;
   onClose: () => void;
 }) => {
   const add = useAction("addWorkout");
+  const remove = useAction("deleteWorkout");
+  const save = (workout: Omit<NewWorkout, "date" | "status">, onSuccess?: () => void) =>
+    add.mutate(
+      { ...workout, date, status: done ? "done" : "planned" },
+      {
+        onSuccess: ({ id }) => {
+          onSuccess?.();
+          onClose();
+          showToast(done ? "実施を記録しました" : "予定に入れました", {
+            label: "取り消す",
+            run: () => remove.mutateAsync(id),
+          });
+        },
+      },
+    );
   const { data: history = [] } = useHistory();
   // 追加のたびに変えて、種目の入力欄を空に戻す
   const [added, setAdded] = useState(0);
@@ -389,28 +447,19 @@ export const AddWorkout = ({
     .toReversed()
     .slice(0, 5);
   return (
-    <Modal title="運動を追加" open={open} onClose={onClose}>
+    <Modal title={done ? "した運動を記録" : "運動の予定を追加"} open={open} onClose={onClose}>
       {recent.length > 0 && (
         <div className="grid gap-2">
-          <h3 className="text-xs text-sub">前にした運動から（押すとこの日の予定に入ります）</h3>
+          <h3 className="text-xs text-sub">
+            前にした運動から（押すと、同じ内容で{done ? "記録します" : "予定に入ります"}）
+          </h3>
           <div className="flex flex-wrap gap-2">
             {recent.map((w) => (
               <button
                 key={w.id}
                 className="btn"
                 disabled={add.isPending}
-                onClick={() =>
-                  add.mutate(
-                    {
-                      date,
-                      title: w.title,
-                      minutes: w.minutes,
-                      kcal: w.kcal,
-                      exercises: w.exercises,
-                    },
-                    { onSuccess: onClose },
-                  )
-                }
+                onClick={() => save(copyOf(w))}
               >
                 {w.title}
               </button>
@@ -424,20 +473,16 @@ export const AddWorkout = ({
           e.preventDefault();
           const target = e.currentTarget;
           const form = new FormData(target);
-          add.mutate(
+          save(
             {
-              date,
               title: String(form.get("title")),
               minutes: Number(form.get("minutes")),
               kcal: form.get("kcal") ? Number(form.get("kcal")) : null,
               exercises: readExercises(form),
             },
-            {
-              onSuccess: () => {
-                target.reset();
-                setAdded(added + 1);
-                onClose();
-              },
+            () => {
+              target.reset();
+              setAdded(added + 1);
             },
           );
         }}
@@ -475,7 +520,7 @@ export const AddWorkout = ({
           <ExerciseRows key={added} />
         </div>
         <button className="btn-primary col-span-2" disabled={add.isPending}>
-          追加
+          {done ? "記録する" : "予定に入れる"}
         </button>
         <div className="col-span-2">
           <ErrorText error={add.error} />
