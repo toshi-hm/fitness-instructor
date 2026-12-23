@@ -207,5 +207,7 @@ export const useAction = <K extends keyof Actions>(name: K) => {
       input: Parameters<Actions[K]>[0],
     ) => Promise<Awaited<ReturnType<Actions[K]>>>,
     onSuccess: () => refresh(client),
+    // 保存されたのに応答だけ届かないことがある。読み直してから押せるようにし、二重に入れない
+    onError: () => (name === "addWorkout" ? refresh(client) : undefined),
   });
 };
