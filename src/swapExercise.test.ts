@@ -92,6 +92,22 @@ test("種目を替えても休憩の指定を引き継ぎ、ほかの note は�
   expect(buildSwappedExercise(invalidRest, "片足ヒップリフト", [])?.note).toBe("左右");
 });
 
+test("インターバルの記録は目安に使わず、インターバル中に替えるときは動く長さを保つ", () => {
+  const history = [
+    workout([{ name: "ジャンピングジャック", sets: 3, minutes: 1 / 3, note: "休憩20秒" }]),
+    workout([{ name: "ジャンピングジャック", sets: 2, minutes: 0.75 }]),
+  ];
+  const step: Exercise = { name: "ステップジャック", sets: 2, minutes: 0.5 };
+  expect(buildSwappedExercise(step, "ジャンピングジャック", history)?.minutes).toBe(0.75);
+  expect(
+    buildSwappedExercise(
+      { ...step, minutes: 1 / 3, note: "休憩20秒" },
+      "ジャンピングジャック",
+      history,
+    ),
+  ).toEqual({ name: "ジャンピングジャック", sets: 2, minutes: 1 / 3, note: "休憩20秒" });
+});
+
 test("左右を1セットずつ計る種目との行き来で、行う量が変わらない", () => {
   const plank: Exercise = { name: "サイドプランク", minutes: 0.5, sets: 4, note: "左右2回ずつ" };
   const lift = buildSwappedExercise(plank, "サイドプランクヒップアップ", []);
