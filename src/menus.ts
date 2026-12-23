@@ -56,6 +56,7 @@ export const BODYWEIGHT_MENUS: Menu[] = [
     exercises: [
       { name: "バックエクステンション", sets: 3, reps: 12 },
       { name: "リバーススノーエンジェル", sets: 2, reps: 12 },
+      { name: "うつ伏せのYレイズ", sets: 2, reps: 12 },
       { name: "バードドッグ", sets: 2, reps: 10, note: "左右" },
       { name: "プランク", sets: 2, minutes: 0.5 },
     ],
@@ -70,6 +71,17 @@ export const BODYWEIGHT_MENUS: Menu[] = [
       { name: "デッドバグ", sets: 2, reps: 10, note: "左右" },
       { name: "レッグレイズ", sets: 2, reps: 10 },
       { name: "プランク", sets: 2, minutes: 0.5 },
+    ],
+  },
+  {
+    id: "side-glutes",
+    title: "わき腹とお尻",
+    minutes: 12,
+    exercises: [
+      { name: "サイドプランクヒップアップ", sets: 2, reps: 10, note: "左右" },
+      { name: "ヒールタッチ", sets: 2, reps: 12, note: "左右" },
+      { name: "サイドレッグレイズ", sets: 2, reps: 12, note: "左右" },
+      { name: "クラムシェル", sets: 2, reps: 12, note: "左右" },
     ],
   },
   {
