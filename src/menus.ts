@@ -206,6 +206,19 @@ export const BODYWEIGHT_MENUS: Menu[] = [
 ];
 
 const GENTLE_MENU = BODYWEIGHT_MENUS.find((m) => m.id === "gentle")!;
+/** 一覧での分け方。メニューを足したら、ここにも入れる */
+export const MENU_SECTIONS: { title: string; ids: string[] }[] = [
+  {
+    title: "鍛える部位で選ぶ",
+    ids: ["lower", "single-leg", "upper-push", "back-core", "core", "brace", "side-glutes"],
+  },
+  {
+    title: "目的で選ぶ",
+    ids: ["full-body", "gentle", "cardio", "quiet-cardio", "morning", "posture", "chair-break"],
+  },
+  { title: "ストレッチ", ids: ["stretch", "bedtime-stretch"] },
+];
+
 const STRETCH_MENU = BODYWEIGHT_MENUS.find((m) => m.id === "stretch")!;
 const GROUP_MENUS = BODYWEIGHT_MENUS.filter(
   (m): m is Menu & { group: StrengthGroup } => m.group !== undefined,

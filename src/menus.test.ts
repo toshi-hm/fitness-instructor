@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import type { Workout } from "../shared/schema.ts";
 import { HOW_TO } from "./howto.ts";
-import { BODYWEIGHT_MENUS, recommendMenu } from "./menus.ts";
+import { BODYWEIGHT_MENUS, MENU_SECTIONS, recommendMenu } from "./menus.ts";
 
 const workout = (
   date: string,
@@ -89,4 +89,10 @@ test("おすすめ: 筋トレの4部位をすべて今日行っているとき�
   const result = recommendMenu(history, "2026-12-24");
   expect(result.menu.id).toBe("stretch");
   expect(result.reason).toBe("今日はもう全身を鍛えました。ストレッチで整えましょう");
+});
+
+test("すべてのメニューが、一覧の見出しのどれか1つに入る", () => {
+  expect(MENU_SECTIONS.flatMap((s) => s.ids).toSorted()).toEqual(
+    BODYWEIGHT_MENUS.map((m) => m.id).toSorted(),
+  );
 });

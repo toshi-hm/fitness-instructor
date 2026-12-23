@@ -8,7 +8,7 @@ import { ErrorText } from "./ErrorText.tsx";
 import { ExerciseRows } from "./ExerciseRows.tsx";
 import { describe, EFFORTS, readExercises, sessionKey } from "./exercises.ts";
 import { ExerciseName } from "./HowTo.tsx";
-import { BODYWEIGHT_MENUS, type Menu, recommendMenu } from "./menus.ts";
+import { BODYWEIGHT_MENUS, type Menu, MENU_SECTIONS, recommendMenu } from "./menus.ts";
 import { usePrefs } from "./prefs.ts";
 import { progressMenu } from "./progressMenu.ts";
 import { EffortChoice, Session } from "./Session.tsx";
@@ -482,8 +482,9 @@ export const AddWorkout = ({
       minutes: menu.minutes,
       exercises: menu.exercises,
     });
-  const menuButtons = (menus: Menu[]) => (
-    <div className="grid gap-2 md:grid-cols-2">
+  const menuButtons = (title: string, menus: Menu[]) => (
+    <div key={title} className="grid gap-2 md:grid-cols-2">
+      <h3 className="pt-2 text-xs text-sub md:col-span-2">{title}</h3>
       {menus.map((menu) => (
         <button
           key={menu.id}
@@ -502,6 +503,9 @@ export const AddWorkout = ({
         </button>
       ))}
     </div>
+  );
+  const menuList = MENU_SECTIONS.map(({ title, ids }) =>
+    menuButtons(title, others.filter((m) => ids.includes(m.id)).map(fitMenu)),
   );
   return (
     <Modal title={done ? "した運動を記録" : "運動の予定を追加"} open={open} onClose={onClose}>
@@ -543,10 +547,10 @@ export const AddWorkout = ({
                 {recommended.menu.exercises.map((e) => e.name).join("・")}
               </span>
             </button>
-            <Accordion title="ほかのメニューを見る">{menuButtons(others.map(fitMenu))}</Accordion>
+            <Accordion title="ほかのメニューを見る">{menuList}</Accordion>
           </>
         ) : (
-          menuButtons(others.map(fitMenu))
+          menuList
         )}
       </div>
       {open && !done && (
