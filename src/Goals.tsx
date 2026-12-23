@@ -1,78 +1,12 @@
+import { useState } from "react";
+
 import type { Day, Goals } from "../shared/schema.ts";
-import { today, useAction, useDays } from "./api.ts";
+import { formatDate, today, useAction, useDays, weekOf } from "./api.ts";
+import { Chart } from "./Chart.tsx";
 import { ErrorText } from "./ErrorText.tsx";
 import { markUnsaved } from "./swipe.ts";
-import { CountUp, Ring, Tile } from "./ui.tsx";
-
-const Gauge = ({
-  label,
-  value,
-  goal,
-  unit,
-  note,
-}: {
-  label: string;
-  value: number | null;
-  goal: number | null;
-  unit: string;
-  note?: string | false;
-}) => {
-  const reached = goal !== null && value !== null && value >= goal;
-  return (
-    <div className="grid content-start justify-items-center text-center lg:gap-2">
-      <dt className="text-xs font-semibold lg:text-sm">{label}</dt>
-      <dd className="grid w-full max-w-36">
-        <Ring ratio={goal === null ? 0 : (value ?? 0) / goal}>
-          <p className="num leading-tight font-bold lg:text-2xl">
-            {value === null ? "—" : <CountUp value={value} />}
-          </p>
-          <p className="text-xs text-sub">{unit}</p>
-        </Ring>
-        <p className={`text-xs ${reached ? "font-bold text-accent" : "text-sub"}`}>
-          {reached ? note || "達成" : goal === null ? "目標なし" : `/ ${goal.toLocaleString()}`}
-        </p>
-      </dd>
-    </div>
-  );
-};
-
-export const Progress = ({
-  day,
-  goals,
-  weekMinutes,
-}: {
-  day: Day;
-  goals: Goals;
-  weekMinutes: number;
-}) => {
-  const over = goals.intake_kcal === null ? 0 : day.intake_kcal - goals.intake_kcal;
-  const active = day.health?.active_kcal ?? null;
-  return (
-    <section aria-label="目標の進み具合" className="panel grid gap-2 short:py-2 lg:gap-4">
-      <dl className="grid grid-cols-4 gap-2 lg:grid-cols-2 lg:gap-4">
-        <Gauge
-          label="食べた"
-          value={day.intake_kcal}
-          goal={goals.intake_kcal}
-          unit="kcal"
-          note={over > 0 && `${over.toLocaleString()} 超過`}
-        />
-        <Gauge label="たんぱく質" value={day.intake_protein_g} goal={goals.protein_g} unit="g" />
-        <Gauge label="歩数" value={day.health?.steps ?? null} goal={goals.steps} unit="歩" />
-        <Gauge label="週の運動" value={weekMinutes} goal={goals.weekly_minutes} unit="分" />
-      </dl>
-      <p className="text-xs text-sub short:sr-only">
-        {[
-          `運動で ${day.burned_kcal.toLocaleString()}kcal 消費`,
-          active !== null && `活動全体 ${active.toLocaleString()}kcal`,
-          day.unestimated_meals > 0 && `kcal 未推定の食事 ${day.unestimated_meals}品`,
-        ]
-          .filter(Boolean)
-          .join("・")}
-      </p>
-    </section>
-  );
-};
+import { showToast } from "./toast.ts";
+import { CountUp, Modal, Ring, Tile } from "./ui.tsx";
 
 const FIELDS = [
   {
@@ -121,6 +55,223 @@ const FIELDS = [
     step: 0.1,
   },
 ] as const;
+
+type Field = (typeof FIELDS)[number];
+
+const eatenOf = (day: Day) => day.meals.filter((m) => m.portion > 0);
+/** 食べたのに 1 つも推定されていない日は、0 ではなく「分からない」とする */
+const intakeOf = (day: Day) =>
+  eatenOf(day).length > 0 && eatenOf(day).every((m) => m.kcal === null) ? null : day.intake_kcal;
+const proteinOf = (day: Day) =>
+  eatenOf(day).length > 0 && eatenOf(day).every((m) => m.protein_g === null)
+    ? null
+    : day.intake_protein_g;
+const doneOf = (day: Day) => day.workouts.filter((w) => w.status === "done");
+const minutesOf = (day: Day) => doneOf(day).reduce((sum, w) => sum + w.minutes, 0);
+
+/** 輪を押すと開くシートの中で、その目標だけを決める */
+const GoalField = ({
+  field,
+  goals,
+  onSaved,
+}: {
+  field: Field;
+  goals: Goals;
+  onSaved: () => void;
+}) => {
+  const save = useAction("putGoals");
+  return (
+    <form
+      className="grid grid-cols-[1fr_auto] items-end gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const value = new FormData(e.currentTarget).get("goal");
+        save.mutate(
+          { ...goals, [field.name]: value ? Number(value) : null },
+          {
+            onSuccess: () => {
+              onSaved();
+              showToast(value ? "目標を保存しました" : "目標をなしにしました");
+            },
+          },
+        );
+      }}
+    >
+      <label className="grid gap-2 text-xs text-sub">
+        目標: {field.label}
+        <input
+          className="field text-ink"
+          name="goal"
+          type="number"
+          inputMode="numeric"
+          min={field.min}
+          max={field.max}
+          step={field.step}
+          placeholder="なし"
+          defaultValue={goals[field.name] ?? ""}
+        />
+      </label>
+      <button className="btn-primary" disabled={save.isPending}>
+        目標を保存
+      </button>
+      <div className="col-span-2">
+        <ErrorText error={save.error} />
+      </div>
+    </form>
+  );
+};
+
+const GAUGES = [
+  {
+    name: "intake_kcal",
+    label: "食べた",
+    unit: "kcal",
+    of: intakeOf,
+    help: "作った料理は1人前食べたとみなします。量は「食事」で直せます。kcal は Muse が推定します。",
+  },
+  {
+    name: "protein_g",
+    label: "たんぱく質",
+    unit: "g",
+    of: proteinOf,
+    help: "Muse が推定した、食べた分の合計です。",
+  },
+  {
+    name: "steps",
+    label: "歩数",
+    unit: "歩",
+    of: (day: Day) => day.health?.steps ?? null,
+    help: "ヘルスケアから届いた合計です。違うときは「体調」で直せます。",
+  },
+  {
+    name: "weekly_minutes",
+    label: "週の運動",
+    unit: "分",
+    of: minutesOf,
+    help: "月曜から日曜までに実施した運動の合計です。グラフは日ごとの分です。",
+  },
+] as const;
+
+/** 目標までの割合の輪。押すと、日ごとの値と目標が開く */
+const Gauge = ({
+  gauge,
+  value,
+  goals,
+  days,
+}: {
+  gauge: (typeof GAUGES)[number];
+  value: number | null;
+  goals: Goals;
+  days: Day[];
+}) => {
+  const [open, setOpen] = useState(false);
+  const { name, label, unit, help } = gauge;
+  const goal = goals[name];
+  const field = FIELDS.find((f) => f.name === name);
+  const reached = goal !== null && value !== null && value >= goal;
+  const over = name === "intake_kcal" && reached ? value - goal : 0;
+  const status = reached
+    ? over > 0
+      ? `${over.toLocaleString()} 超過`
+      : "達成"
+    : goal === null
+      ? "目標なし"
+      : `/ ${goal.toLocaleString()}`;
+  return (
+    <div className="grid min-w-0">
+      <button
+        type="button"
+        className="grid content-start justify-items-center rounded-2xl text-center transition duration-300 ease-spring active:scale-95 lg:gap-2"
+        onClick={() => setOpen(true)}
+      >
+        <span className="text-xs font-semibold lg:text-sm">{label}</span>
+        <span className="grid w-full max-w-36">
+          <Ring ratio={goal === null ? 0 : (value ?? 0) / goal}>
+            <span className="num block leading-tight font-bold lg:text-2xl">
+              {value === null ? "—" : <CountUp value={value} />}
+            </span>
+            <span className="block text-xs text-sub">{unit}</span>
+          </Ring>
+        </span>
+        <span className={`text-xs ${reached ? "font-bold text-accent" : "text-sub"}`}>
+          {status}
+        </span>
+      </button>
+      <Modal title={label} open={open} onClose={() => setOpen(false)}>
+        {open && (
+          <>
+            <Chart
+              title={label}
+              unit={unit}
+              kind="bar"
+              note={name === "weekly_minutes" ? `この週の合計 ${value ?? 0}分` : undefined}
+              points={days.map((d) => ({
+                label: formatDate(d.date),
+                value: d.date > today() ? null : gauge.of(d),
+              }))}
+              goal={name === "weekly_minutes" ? null : goal}
+            />
+            <p className="text-sm text-sub">{help}</p>
+            {field && <GoalField field={field} goals={goals} onSaved={() => setOpen(false)} />}
+          </>
+        )}
+      </Modal>
+    </div>
+  );
+};
+
+/** 運動の消費。推定していない分を 0 と見せない */
+const burnedText = (day: Day) => {
+  const done = doneOf(day);
+  const unknown = done.filter((w) => w.kcal === null).length;
+  if (done.length === 0) return "この日の運動の記録はまだありません";
+  if (unknown === done.length) return "運動の消費は未推定";
+  return `運動で ${day.burned_kcal.toLocaleString()}kcal 消費${unknown > 0 ? `＋未推定${unknown}件` : ""}`;
+};
+
+export const Progress = ({
+  date,
+  days,
+  day,
+  goals,
+}: {
+  date: string;
+  days: Day[];
+  day: Day;
+  goals: Goals;
+}) => {
+  const active = day.health?.active_kcal ?? null;
+  const week = days.filter((d) => weekOf(date).includes(d.date));
+  const recent = days.filter((d) => d.date <= date).slice(-7);
+  return (
+    <section aria-label="目標の進み具合" className="panel grid gap-2 short:py-2 lg:gap-4">
+      <div className="grid grid-cols-4 gap-2 lg:grid-cols-2 lg:gap-4">
+        {GAUGES.map((g) => (
+          <Gauge
+            key={g.name}
+            gauge={g}
+            goals={goals}
+            value={
+              g.name === "weekly_minutes"
+                ? week.reduce((sum, d) => sum + minutesOf(d), 0)
+                : g.of(day)
+            }
+            days={g.name === "weekly_minutes" ? week : recent}
+          />
+        ))}
+      </div>
+      <p className="truncate text-xs text-sub short:sr-only">
+        {[
+          burnedText(day),
+          active !== null && `活動全体 ${active.toLocaleString()}kcal`,
+          day.unestimated_meals > 0 && `未推定の食事 ${day.unestimated_meals}品`,
+        ]
+          .filter(Boolean)
+          .join("・")}
+      </p>
+    </section>
+  );
+};
 
 export const GoalsForm = () => {
   const { data, error } = useDays(today());

@@ -24,6 +24,8 @@ export const Chart = ({
   goal = null,
   note,
   mini = false,
+  headline,
+  empty = "記録なし",
 }: {
   title: string;
   unit: string;
@@ -33,6 +35,10 @@ export const Chart = ({
   goal?: number | null;
   note?: string | undefined;
   mini?: boolean;
+  /** mini で、最新の値の代わりに出す期間のまとめ */
+  headline?: { value: number | null; label: string } | undefined;
+  /** mini で、記録が 1 つも無いときの案内 */
+  empty?: string;
 }) => {
   const [W, H] = mini ? [240, 96] : [340, 120];
   const [picked, setPicked] = useState<number | null>(null);
@@ -40,7 +46,9 @@ export const Chart = ({
   const known = points.flatMap((p) => p.value ?? []);
   if (known.length === 0) {
     return (
-      <p className="text-sm text-sub">{mini ? "記録なし" : "この期間の記録はまだありません。"}</p>
+      <p className={`${mini ? "text-xs" : "text-sm"} text-sub`}>
+        {mini ? empty : "この期間の記録はまだありません。"}
+      </p>
     );
   }
 
@@ -141,9 +149,9 @@ export const Chart = ({
     return (
       <>
         <span className="num w-full truncate text-xl leading-6 font-bold">
-          {current?.value?.toLocaleString() ?? "—"}
+          {(headline ?? current)?.value?.toLocaleString() ?? "—"}
           <span className="pl-2 text-xs font-normal text-sub">
-            {unit}・{current?.label}
+            {unit}・{(headline ?? current)?.label}
           </span>
         </span>
         <div ref={plot} className="mt-auto w-full md:max-lg:*:max-h-28 short:h-8 short:*:h-full">

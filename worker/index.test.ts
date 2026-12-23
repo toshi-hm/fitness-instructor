@@ -352,6 +352,17 @@ test("ヘルスケア: 専用トークンは記録を送れるだけで、読み
   expect((await call("health", "POST", "healthkit", { steps: 1 })).status).toBe(401);
 });
 
+test("運動: 同じ日に 2 回した記録は、別々に残って合計される", async () => {
+  const run = { date: DATE, title: "ラン", minutes: 30, kcal: 250 };
+  await call("app", "POST", "workouts", { ...run, status: "done" });
+  await call("app", "POST", "workouts", { ...run, status: "done" });
+  await call("app", "POST", "workouts", run);
+  const day = await getDay();
+  expect(day.workouts.map((w) => w.status)).toEqual(["done", "done", "planned"]);
+  expect(day.burned_kcal).toBe(500);
+  expect((await call("app", "POST", "workouts", { ...run, status: "skipped" })).status).toBe(400);
+});
+
 test("ヘルスケア: 空と 0 は手入力の値を消さず、届いた値だけを上書きする", async () => {
   await call("app", "PUT", `health/${DATE}`, { weight_kg: 60.5, sleep_hours: 7, note: "快調" });
   const send = (body: object) => call("health", "POST", "healthkit", { date: DATE, ...body });
@@ -411,6 +422,24 @@ test("ヘルスケア: days を付けると抜けた日も埋め、範囲の端�
   );
   expect((await send({ steps: "1", steps_date: "2099/01/10" })).body.message).toContain("ISO 8601");
   expect((await getDay()).health?.steps).toBe(8000);
+});
+
+test("ヘルスケア: iPhone アプリの形（30 日分を days 31 で送る）で、手で入れた歩数を置き換える", async () => {
+  await call("app", "PUT", `health/${DATE}`, { steps: 11007 });
+  expect((await getDay()).health?.steps).toBe(11007);
+  const dates = Array.from({ length: 30 }, (_, i) =>
+    new Date(Date.parse(DATE) - i * 86_400_000).toISOString().slice(0, 10),
+  );
+  const { body } = await call("health", "POST", "healthkit", {
+    date: DATE,
+    days: 31,
+    steps: dates.map((_, i) => 5602 + i).join("\n"),
+    steps_date: dates.map((d) => `${d}T12:00:00+09:00`).join("\n"),
+    active_kcal: "",
+    active_date: "",
+  });
+  expect(body.message).toContain(`過去 29 日分も更新（${dates[29]} から）`);
+  expect((await getDay()).health?.steps).toBe(5602);
 });
 
 test("ヘルスケア: 睡眠は重なりと覚醒を除き、前日 18 時からの分だけを数える", async () => {
