@@ -1,0 +1,35 @@
+import type { NewWorkout, Workout } from "../shared/schema.ts";
+import { BODYWEIGHT_MENUS } from "./menus.ts";
+import { muscleBalance } from "./muscleBalance.ts";
+
+type Entry = Pick<Workout, "date" | "status" | "exercises">;
+
+/** 空いている部位から順に、4 メニューをくり返す。 */
+export const assignWeek = (dates: string[], history: Entry[] = []) => {
+  const sorted = [...new Set(dates)].sort();
+  const first = sorted[0];
+  if (!first) return [];
+  const last = new Map(muscleBalance([], history, first, first).map((b) => [b.group, b.last]));
+  const menus = BODYWEIGHT_MENUS.filter((m) => m.group !== undefined).sort((a, b) =>
+    (last.get(a.group!) ?? "").localeCompare(last.get(b.group!) ?? ""),
+  );
+  return sorted.map((date, i) => ({ date, menu: menus[i % menus.length]! }));
+};
+
+/** 保存できた日をその都度知らせ、失敗したら残りは送らない。 */
+export const saveWeek = async (
+  plan: ReturnType<typeof assignWeek>,
+  add: (workout: NewWorkout) => Promise<{ id: string }>,
+  saved: (entry: { date: string; id: string }) => void,
+) => {
+  for (const { date, menu } of plan) {
+    const { id } = await add({
+      date,
+      title: menu.title,
+      minutes: menu.minutes,
+      exercises: menu.exercises,
+      status: "planned",
+    });
+    saved({ date, id });
+  }
+};
