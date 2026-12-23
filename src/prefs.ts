@@ -1,6 +1,9 @@
 import { useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 
+/** 運動モードでの進め方。同じ種目を続けるか、1セットずつ順番に回すか */
+export type SessionOrder = "straight" | "circuit";
+
 /** この端末だけの表示設定 */
 interface Prefs {
   theme: "auto" | "light" | "dark";
@@ -9,6 +12,7 @@ interface Prefs {
   sound: boolean;
   voice: boolean;
   restSeconds: number;
+  order: SessionOrder;
 }
 
 const KEY = "prefs";
@@ -19,6 +23,7 @@ const DEFAULTS: Prefs = {
   sound: true,
   voice: false,
   restSeconds: 90,
+  order: "straight",
 };
 
 const load = (): Prefs => {

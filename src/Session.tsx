@@ -17,7 +17,8 @@ import {
 import { findHowTo } from "./howto.ts";
 import { ExerciseName, MovingFigure } from "./HowTo.tsx";
 import { exerciseLevel } from "./levels.ts";
-import { setPrefs, usePrefs } from "./prefs.ts";
+import { type SessionOrder, setPrefs, usePrefs } from "./prefs.ts";
+import { currentExerciseIndex, nextExerciseAfterSet } from "./sessionOrder.ts";
 import { showToast } from "./toast.ts";
 import { Accordion, CountUp, Icon, Ring, Segmented, Slider, Switch } from "./ui.tsx";
 import {
@@ -29,6 +30,7 @@ import {
   repPlan,
   repProgress,
   repTotalSeconds,
+  setEndCue,
   speak,
   stopVoice,
 } from "./voice.ts";
@@ -265,11 +267,12 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
   const [now, setNow] = useState(() => Date.now());
   const [rest, setRest] = useState<{ end: number; total: number } | null>(null);
   const [hold, setHold] = useState<Hold | null>(null);
-  const { restSeconds, sound, voice } = usePrefs();
+  const { restSeconds, sound, voice, order } = usePrefs();
   const [picked, setPicked] = useState<number | null>(null);
   const [finishing, setFinishing] = useState(false);
   const progressRef = useRef(progress);
   const restSecondsRef = useRef(restSeconds);
+  const orderRef = useRef(order);
   const pickedRef = useRef(picked);
   const lastCueRef = useRef<number | null>(null);
   useEffect(() => {
@@ -278,6 +281,9 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
   useEffect(() => {
     restSecondsRef.current = restSeconds;
   }, [restSeconds]);
+  useEffect(() => {
+    orderRef.current = order;
+  }, [order]);
   useEffect(() => {
     pickedRef.current = picked;
   }, [picked]);
@@ -327,7 +333,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
   const applyDone = (i: number, count: number, startRest: boolean) => {
     const p = progressRef.current;
     const next = p.done.map((n, j) => (j === i ? count : n));
-    const nextPicked = count >= (p.exercises[i]?.sets ?? 1) ? null : i;
+    const nextPicked = nextExerciseAfterSet(p.exercises, next, i, orderRef.current, startRest);
     setProgress({ ...p, done: next });
     // 終わったら、次の種目を自動で開く
     setPicked(nextPicked);
@@ -408,8 +414,8 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
       const done = progressRef.current.done[hold.index] ?? 0;
       const { willRest, nextCue } = applyDone(hold.index, Math.max(done, hold.set), true);
       if (voice) {
-        if (willRest) speak("おわり。休憩");
-        else speak(nextCue ? `おわり。${nextCue}` : "おわり");
+        const cue = setEndCue(willRest, nextCue, orderRef.current, true);
+        if (cue) speak(cue);
       }
     };
     const timer = setTimeout(finish, Math.max(0, hold.end - Date.now()));
@@ -436,8 +442,8 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
     const completed = count === set;
     const { willRest, nextCue } = applyDone(i, count, completed);
     if (voice && completed) {
-      if (willRest) speak("休憩");
-      else if (nextCue) speak(nextCue);
+      const cue = setEndCue(willRest, nextCue, orderRef.current, false);
+      if (cue) speak(cue);
     }
   };
 
@@ -456,8 +462,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
     (e, i) => progress.done[i] === 0 && !actual.includes(e),
   );
   // 開いておくのは 1 種目だけ。選んでいなければ、まだ終わっていない最初の種目
-  const current =
-    picked ?? progress.exercises.findIndex((e, i) => (progress.done[i] ?? 0) < (e.sets ?? 1));
+  const current = picked ?? currentExerciseIndex(progress.exercises, progress.done, null);
   const left = rest ? rest.end - now : 0;
   const holdLeft = hold ? hold.end - now : 0;
   const repState =
@@ -855,6 +860,18 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                       step={15}
                       onChange={(value) => setPrefs({ restSeconds: value })}
                     />
+                    {progress.exercises.length > 1 && (
+                      <Segmented
+                        legend="進め方"
+                        name="order"
+                        options={[
+                          { value: "straight", label: "同じ種目を続ける" },
+                          { value: "circuit", label: "1セットずつ順番に" },
+                        ]}
+                        defaultValue={order}
+                        onChange={(value) => setPrefs({ order: value as SessionOrder })}
+                      />
+                    )}
                     <Switch
                       label="タイマーの終わりに音を鳴らす"
                       checked={sound}

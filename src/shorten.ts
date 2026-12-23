@@ -2,7 +2,8 @@ import type { Exercise } from "../shared/schema.ts";
 import { isStretch } from "./cooldown.ts";
 import type { Menu } from "./menus.ts";
 
-const pairedSets = (exercise: Exercise) => /左右\d+回ずつ/.test(exercise.note ?? "");
+/** 左右を1セットずつに分けて数える種目 */
+export const pairedSets = (exercise: Exercise) => /左右\d+回ずつ/.test(exercise.note ?? "");
 
 /** 回数は1回3秒。左右をセットで分ける種目は二重に数えない。 */
 export const estimateSeconds = (exercises: Exercise[], restSeconds = 90) => {

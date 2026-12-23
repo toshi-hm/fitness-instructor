@@ -9,6 +9,7 @@ import {
   repPlan,
   repProgress,
   repTotalSeconds,
+  setEndCue,
 } from "./voice.ts";
 
 describe("holdCue", () => {
@@ -175,5 +176,25 @@ describe("nextExerciseCue", () => {
 
   test("すべて終わっていれば読まない", () => {
     expect(nextExerciseCue(exercises, [3, 2], null)).toBeNull();
+  });
+});
+
+describe("setEndCue", () => {
+  test("同じ種目を続けるときは、これまでと同じ文を返す", () => {
+    expect(setEndCue(true, "次はプランク、2セット目", "straight", true)).toBe("おわり。休憩");
+    expect(setEndCue(true, "次はプランク、2セット目", "straight", false)).toBe("休憩");
+    expect(setEndCue(false, "次は腕立て伏せ", "straight", true)).toBe("おわり。次は腕立て伏せ");
+    expect(setEndCue(false, "次は腕立て伏せ", "straight", false)).toBe("次は腕立て伏せ");
+    expect(setEndCue(false, null, "straight", true)).toBe("おわり");
+    expect(setEndCue(false, null, "straight", false)).toBeNull();
+  });
+
+  test("1セットずつ順番に回すときは、休憩に入るときも次の種目名を付ける", () => {
+    expect(setEndCue(true, "次は腕立て伏せ", "circuit", true)).toBe("おわり。休憩。次は腕立て伏せ");
+    expect(setEndCue(true, "次は腕立て伏せ", "circuit", false)).toBe("休憩。次は腕立て伏せ");
+    expect(setEndCue(true, "次はプランク、2セット目", "circuit", false)).toBe(
+      "休憩。次はプランク、2セット目",
+    );
+    expect(setEndCue(false, null, "circuit", true)).toBe("おわり");
   });
 });
