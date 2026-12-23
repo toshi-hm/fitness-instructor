@@ -19,6 +19,7 @@ device="${1:-$(/usr/bin/python3 -I -c '
 import json, sys
 devices = json.load(open(sys.argv[1]))["result"]["devices"]
 phones = [d["hardwareProperties"]["udid"] for d in devices if d["hardwareProperties"].get("deviceType") == "iPhone"
+          and d["hardwareProperties"].get("reality") != "simulated"
           and d["connectionProperties"].get("tunnelState") != "unavailable"]
 if not phones:
     print("iPhone が見つかりません。つないでロックを解除してください", file=sys.stderr)
