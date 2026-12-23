@@ -442,7 +442,12 @@ export const Today = ({ date, onSelect }: DateProps) => {
   const { data, error } = useDays(date);
   const add = useAction("addWorkout");
   const remove = useAction("deleteWorkout");
-  const plan = ({ title, minutes, exercises }: WorkoutMenu) =>
+  const plan = ({ title, minutes, exercises }: WorkoutMenu) => {
+    // 開いたまま日をまたいだら、昨日に入れずに今日を見せる
+    if (date !== today()) {
+      onSelect(today());
+      return;
+    }
     add.mutate(
       { title, minutes, exercises, date, status: "planned" },
       {
@@ -453,6 +458,7 @@ export const Today = ({ date, onSelect }: DateProps) => {
           }),
       },
     );
+  };
   // 記録の読み込みを待たず、同時に読み始める。表示は Calendar で行う
   useCalendar(date);
   const day = data?.days.find((d) => d.date === date);
@@ -519,7 +525,10 @@ export const Today = ({ date, onSelect }: DateProps) => {
                           </button>
                         ))}
                       </div>
-                      {date === today() && <Suggestion disabled={add.isPending} onPick={plan} />}
+                      {date === today() && (
+                        // 読み直しに失敗した一覧は古いことがあり、二重に登録してしまう
+                        <Suggestion disabled={add.isPending || error !== null} onPick={plan} />
+                      )}
                     </div>
                   )}
                   <ErrorText error={add.error} />
