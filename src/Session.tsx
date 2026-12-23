@@ -15,6 +15,7 @@ import {
 } from "./exercises.ts";
 import { findHowTo } from "./howto.ts";
 import { ExerciseName, MovingFigure } from "./HowTo.tsx";
+import { exerciseLevel } from "./levels.ts";
 import { setPrefs, usePrefs } from "./prefs.ts";
 import { showToast } from "./toast.ts";
 import { Accordion, CountUp, Ring, Segmented, Slider, Switch } from "./ui.tsx";
@@ -440,6 +441,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                 }
                 const found = findHowTo(e.name);
                 const howTo = found?.exact ? found.howTo : null;
+                const next = last?.effort === 1 ? exerciseLevel(e.name).next : undefined;
                 // 自重の種目は回数だけでよい。重りを付けた記録があれば重量も出す
                 const weighted =
                   !howTo ||
@@ -476,6 +478,9 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                         </div>
                       )}
                     </div>
+                    {next && (
+                      <p className="text-sm text-sub">前回は楽でした。次は{next}も試せます</p>
+                    )}
                     {e.minutes ? (
                       hold?.index === i ? (
                         <div className="flex animate-pop items-center gap-4">

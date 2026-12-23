@@ -2,6 +2,7 @@ import { memo, useState } from "react";
 
 import { animate, draw } from "./figure.ts";
 import { findHowTo, GROUPS, HOW_TO, type HowTo, searchHowTo } from "./howto.ts";
+import { exerciseLevel } from "./levels.ts";
 import { useMotionOn } from "./prefs.ts";
 import { Icon, Modal, Segmented, Switch } from "./ui.tsx";
 
@@ -76,9 +77,18 @@ export const MovingFigure = ({ howTo }: { howTo: HowTo }) => (
   <Figure howTo={howTo} animated={useMotionOn()} />
 );
 
-const Detail = ({ name, active }: { name: string; active: boolean }) => {
+const Detail = ({
+  name,
+  active,
+  onSelect,
+}: {
+  name: string;
+  active: boolean;
+  onSelect: (name: string) => void;
+}) => {
   const motion = useMotionOn();
   const found = findHowTo(name);
+  const { previous, next } = exerciseLevel(name);
   const video = (
     <a
       className="btn grid place-items-center text-center"
@@ -135,6 +145,28 @@ const Detail = ({ name, active }: { name: string; active: boolean }) => {
           ))}
         </ul>
       </section>
+      {(previous || next) && (
+        <div className="grid gap-2">
+          {[
+            ["きついとき", previous],
+            ["楽になったら", next],
+          ].map(([label, target]) =>
+            target ? (
+              <button
+                key={label}
+                type="button"
+                className="btn text-left"
+                onClick={(e) => {
+                  onSelect(target);
+                  e.currentTarget.closest("dialog")?.scrollTo({ top: 0, behavior: "instant" });
+                }}
+              >
+                {label}: {target}
+              </button>
+            ) : null,
+          )}
+        </div>
+      )}
       {video}
       <p className="text-xs text-sub">
         一般的なやり方です。痛みが出たら中止し、けがや持病がある場合は医師に相談してください。
@@ -146,18 +178,22 @@ const Detail = ({ name, active }: { name: string; active: boolean }) => {
 /** 種目名。押すと、その場でやり方が開く */
 export const ExerciseName = ({ name }: { name: string }) => {
   const [open, setOpen] = useState(false);
+  const [selected, setSelected] = useState(name);
   return (
     <>
       <button
         type="button"
         className="min-h-8 text-left font-semibold underline decoration-accent decoration-dotted decoration-2 underline-offset-4"
         aria-label={`${name}のやり方を見る`}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setSelected(name);
+          setOpen(true);
+        }}
       >
         {name}
       </button>
-      <Modal title={name} open={open} onClose={() => setOpen(false)}>
-        {open && <Detail name={name} active />}
+      <Modal title={selected} open={open} onClose={() => setOpen(false)}>
+        {open && <Detail name={selected} active onSelect={setSelected} />}
       </Modal>
     </>
   );
@@ -236,7 +272,7 @@ export const HowToList = () => {
         </a>
       )}
       <Modal title={selected} open={open} onClose={() => setOpen(false)}>
-        {selected && <Detail name={selected} active={open} />}
+        {selected && <Detail name={selected} active={open} onSelect={setSelected} />}
       </Modal>
     </div>
   );

@@ -30,7 +30,7 @@ export const describe = (e: Exercise) =>
 export const lastTime = (history: Workout[], name: string) => {
   const workout = history.find((w) => w.exercises.some((e) => e.name === name));
   const exercise = workout?.exercises.find((e) => e.name === name);
-  return workout && exercise ? { date: workout.date, exercise } : null;
+  return workout && exercise ? { date: workout.date, exercise, effort: workout.effort } : null;
 };
 
 /** 記録の最高を超えた種目。はじめて行った種目は比べられないので含めない */

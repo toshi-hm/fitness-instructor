@@ -5,6 +5,7 @@ import {
   describe,
   formatDuration,
   holdSeconds,
+  lastTime,
   newBests,
   readExercises,
   toActual,
@@ -15,6 +16,21 @@ const plan = [
   { name: "ローイング", sets: 3 },
   { name: "ストレッチ", minutes: 5 },
 ];
+
+test("前回の記録: 同じ種目を最後に行った運動のきつさも返す", () => {
+  const history = [
+    { date: "2026-12-24", exercises: [{ name: "プランク" }], effort: 1 },
+    { date: "2026-12-23", exercises: plan, effort: null },
+    { date: "2026-12-22", exercises: plan, effort: 1 },
+  ] as Workout[];
+  expect(lastTime(history, "スクワット")).toEqual({
+    date: "2026-12-23",
+    exercise: { name: "スクワット", sets: 3, reps: 12 },
+    effort: null,
+  });
+  expect(lastTime(history, "プランク")?.effort).toBe(1);
+  expect(lastTime(history, "未知の種目")).toBeNull();
+});
 
 test("実績: チェックしたセット数だけを残し、チェックが無ければ予定どおりとみなす", () => {
   expect(toActual(plan, [2, 0, 1])).toEqual([
