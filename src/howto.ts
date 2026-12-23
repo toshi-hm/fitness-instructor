@@ -647,8 +647,18 @@ export const HOW_TO: HowTo[] = [
 const normalize = (name: string) =>
   name
     .normalize("NFKC")
+    // カタカナをひらがなにそろえる（文字コードの差は 0x60）
+    .replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60))
     .replace(/\(.*?\)|[\s・]/g, "")
     .replaceAll("ひざ", "膝");
+
+/** 名前・別の呼び方・部位に、ことばを含む種目。ひらがなとカタカナは区別しない */
+export const searchHowTo = (word: string) => {
+  const key = normalize(word);
+  return HOW_TO.filter((h) =>
+    [h.name, h.target, ...(h.aliases ?? [])].some((text) => normalize(text).includes(key)),
+  );
+};
 
 /** 種目名に合うやり方。同じ名前が無ければ、名前に含まれるいちばん長い種目を近いものとして返す */
 export const findHowTo = (name: string): { howTo: HowTo; exact: boolean } | null => {

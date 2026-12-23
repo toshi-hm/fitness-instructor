@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { draw, type Pose } from "./figure.ts";
-import { findHowTo, GROUPS, HOW_TO, type HowTo } from "./howto.ts";
+import { findHowTo, GROUPS, HOW_TO, type HowTo, searchHowTo } from "./howto.ts";
 import { useMotionOn } from "./prefs.ts";
 import { Icon, Modal, Segmented } from "./ui.tsx";
 
@@ -187,11 +187,7 @@ export const HowToList = () => {
   const [selected, setSelected] = useState("");
   const [open, setOpen] = useState(false);
   const word = query.normalize("NFKC").trim();
-  const shown = HOW_TO.filter(
-    (h) =>
-      (word !== "" || h.group === group) &&
-      [h.name, h.target, ...(h.aliases ?? [])].some((text) => text.includes(word)),
-  );
+  const shown = word === "" ? HOW_TO.filter((h) => h.group === group) : searchHowTo(word);
   return (
     <div className="flex grow flex-col gap-2 md:gap-4">
       <div className="grid gap-2 md:grid-cols-2 md:gap-4">

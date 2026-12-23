@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
 import { draw } from "./figure.ts";
-import { findHowTo, HOW_TO } from "./howto.ts";
+import { findHowTo, HOW_TO, searchHowTo } from "./howto.ts";
 
 test("やり方: 別の呼び方と、名前に含まれる近い種目で見つかる", () => {
   const find = (name: string) => {
@@ -13,6 +13,16 @@ test("やり方: 別の呼び方と、名前に含まれる近い種目で見つ
   expect(find("ブルガリアンスクワット")).toEqual(["ブルガリアンスクワット", true]);
   expect(find("ジャンプスクワット")).toEqual(["スクワット", false]);
   expect(find("水泳")).toBeNull();
+});
+
+test("やり方の検索: ひらがなとカタカナを区別しない", () => {
+  const names = (word: string) => searchHowTo(word).map((h) => h.name);
+  expect(names("すくわっと")).toEqual(["スクワット", "ブルガリアンスクワット"]);
+  expect(names("ぷらんく")).toEqual(["プランク", "サイドプランク"]);
+  expect(names("ﾌﾟﾗﾝｸ")).toEqual(names("プランク"));
+  expect(names("フクラハギ")).toEqual(["カーフレイズ"]);
+  expect(names("ヒザつき")).toEqual(["膝つき腕立て伏せ"]);
+  expect(names("すいえい")).toEqual([]);
 });
 
 test("やり方の図: 枠に収まり、動く前後で線の数がそろう", () => {
