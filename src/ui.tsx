@@ -1,4 +1,12 @@
-import { type CSSProperties, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  Fragment,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 
 import { motionOn } from "./prefs.ts";
 import { useDrag } from "./swipe.ts";
@@ -151,6 +159,8 @@ export const Accordion = ({
       <div
         id={id}
         inert={!open}
+        // 閉じた中の値が範囲の外だと、理由が見えないまま保存できない
+        onInvalidCapture={() => setOpen(true)}
         className={`grid transition-[grid-template-rows,opacity] duration-300 ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr] opacity-0"}`}
       >
         <div className="min-h-0 overflow-hidden">
@@ -314,12 +324,12 @@ export const Segmented = ({
     <fieldset>
       <legend className={hideLegend ? "sr-only" : "pb-2 text-xs text-sub"}>{legend}</legend>
       <div
-        className="relative grid min-h-12 rounded-full bg-line/50"
-        style={{ gridTemplateColumns: `repeat(${options.length}, 1fr)` }}
+        className="relative grid min-h-12 rounded-full bg-line/40 shadow-inner"
+        style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
       >
         <span
           aria-hidden="true"
-          className="absolute inset-y-0 left-0 rounded-full border border-accent bg-panel shadow transition-transform duration-500 ease-spring"
+          className="glass absolute inset-y-0 left-0 rounded-full transition-transform duration-500 ease-spring"
           style={{
             width: `${100 / options.length}%`,
             transform: `translateX(${Math.max(0, index) * 100}%)`,
@@ -341,7 +351,19 @@ export const Segmented = ({
                 onChange?.(o.value);
               }}
             />
-            {o.label}
+            <span>
+              {o.label.split("・").map((part, i) => (
+                // 幅が足りなければ「・」のあとで折り返す
+                <Fragment key={part}>
+                  {i > 0 && (
+                    <>
+                      ・<wbr />
+                    </>
+                  )}
+                  {part}
+                </Fragment>
+              ))}
+            </span>
           </label>
         ))}
       </div>
