@@ -2,7 +2,7 @@ import type { Exercise, Workout } from "../shared/schema.ts";
 import { isStretch } from "./cooldown.ts";
 import { holdSeconds, lastTime } from "./exercises.ts";
 import type { Menu } from "./menus.ts";
-import { estimateSeconds } from "./shorten.ts";
+import { estimateSeconds, parseRestSeconds } from "./shorten.ts";
 
 const MAX_REPS = 30;
 const MAX_SECONDS = 120;
@@ -17,12 +17,16 @@ const nextValue = (prev: number, base: number, step: number, max: number, gapDay
 };
 
 const adjustExercise = (exercise: Exercise, history: Workout[], date: string): Exercise => {
-  if (isStretch(exercise.name)) return { ...exercise };
-  // 重りを付けた回は回数が少ないので、自重の目安にしない
-  const bodyweight = history.filter(
-    (w) => !w.exercises.some((e) => e.name === exercise.name && e.weight_kg),
+  // 休憩の長さを決めた種目（インターバル）は、動く長さとの組み合わせに意味があるので変えない
+  if (isStretch(exercise.name) || parseRestSeconds(exercise.note)) return { ...exercise };
+  // 重りを付けた回やインターバルの回は回数や秒が少ないので、目安にしない
+  const comparable = history.filter(
+    (w) =>
+      !w.exercises.some(
+        (e) => e.name === exercise.name && (e.weight_kg || parseRestSeconds(e.note)),
+      ),
   );
-  const last = lastTime(bodyweight, exercise.name);
+  const last = lastTime(comparable, exercise.name);
   if (!last) return { ...exercise };
   const gapDays = Math.round((Date.parse(date) - Date.parse(last.date)) / 86_400_000);
 
