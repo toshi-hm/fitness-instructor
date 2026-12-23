@@ -39,3 +39,41 @@ export const nextExerciseAfterSet = (
   }
   return null;
 };
+
+export type AutoNextTarget =
+  | { kind: "hold"; index: number; set: number; minutes: number }
+  | {
+      kind: "reps";
+      index: number;
+      set: number;
+      reps: number;
+      note: string | null | undefined;
+      name: string;
+    };
+
+/** 休憩やストレッチのあとに自動で始める次のセットを決める。対象が無ければ null */
+export const nextAutoStart = (
+  exercises: Exercise[],
+  done: number[],
+  picked: number | null,
+): AutoNextTarget | null => {
+  const index = currentExerciseIndex(exercises, done, picked);
+  if (index === null) return null;
+  const exercise = exercises[index];
+  if (!exercise) return null;
+  const set = (done[index] ?? 0) + 1;
+  if (exercise.minutes && exercise.minutes > 0) {
+    return { kind: "hold", index, set, minutes: exercise.minutes };
+  }
+  if (exercise.reps && exercise.reps > 0) {
+    return {
+      kind: "reps",
+      index,
+      set,
+      reps: exercise.reps,
+      note: exercise.note,
+      name: exercise.name,
+    };
+  }
+  return null;
+};
