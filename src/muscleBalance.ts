@@ -1,12 +1,20 @@
 import type { Workout } from "../shared/schema.ts";
 import { findHowTo, GROUPS } from "./howto.ts";
 
-type Record = Pick<Workout, "date" | "status" | "exercises">;
+type Entry = Pick<Workout, "date" | "status" | "exercises">;
 
-export const muscleBalance = (workouts: Record[], history: Record[], from: string, to: string) =>
-  [...GROUPS, "その他"].map((group) => {
-    const matches = (w: Record) =>
-      w.exercises.filter((e) => (findHowTo(e.name)?.howTo.group ?? "その他") === group);
+export const muscleBalance = (workouts: Entry[], history: Entry[], from: string, to: string) => {
+  const groups = new Map<string, string>();
+  const groupOf = (name: string) => {
+    let group = groups.get(name);
+    if (group === undefined) {
+      group = findHowTo(name)?.howTo.group ?? "その他";
+      groups.set(name, group);
+    }
+    return group;
+  };
+  return [...GROUPS, "その他"].map((group) => {
+    const matches = (w: Entry) => w.exercises.filter((e) => groupOf(e.name) === group);
     const sets = workouts
       .filter((w) => w.status === "done" && w.date >= from && w.date <= to)
       .flatMap(matches)
@@ -18,3 +26,4 @@ export const muscleBalance = (workouts: Record[], history: Record[], from: strin
       .at(-1);
     return { group, sets, last: last ?? null };
   });
+};

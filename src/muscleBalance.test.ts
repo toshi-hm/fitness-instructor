@@ -58,3 +58,18 @@ test("空の記録でも全ての部位を0セットで返す", () => {
   expect(rows).toHaveLength(6);
   expect(rows.every((r) => r.sets === 0 && r.last === null)).toBe(true);
 });
+
+test("同じ6種目を含む300件の記録でも各部位の合計が変わらない", () => {
+  const exercises = [
+    "スクワット",
+    "腕立て伏せ",
+    "ローイング",
+    "プランク",
+    "ランニング",
+    "未登録の運動",
+  ].map((name) => ({ name, sets: 3 }));
+  const records = Array.from({ length: 300 }, () => workout("2026-12-24", exercises));
+  const rows = muscleBalance(records, records, "2026-11-25", "2026-12-24");
+  expect(rows.map((r) => r.sets)).toEqual([900, 900, 900, 900, 900, 900]);
+  expect(rows.every((r) => r.last === "2026-12-24")).toBe(true);
+});
