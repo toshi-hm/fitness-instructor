@@ -2,11 +2,10 @@ import type { NewWorkout, Workout } from "../shared/schema.ts";
 import { findHowTo } from "./howto.ts";
 import { BODYWEIGHT_MENUS } from "./menus.ts";
 import { muscleBalance } from "./muscleBalance.ts";
-
-type Entry = Pick<Workout, "date" | "status" | "exercises">;
+import { progressMenu } from "./progressMenu.ts";
 
 /** 空いている部位から順に、4 メニューをくり返す。 */
-export const assignWeek = (dates: string[], history: Entry[] = []) => {
+export const assignWeek = (dates: string[], history: Workout[] = []) => {
   const sorted = [...new Set(dates)].sort();
   const first = sorted[0];
   if (!first) return [];
@@ -25,7 +24,7 @@ export const assignWeek = (dates: string[], history: Entry[] = []) => {
     const menu = menus.splice(index, 1)[0]!;
     menus.push(menu);
     previous = groupsOf(menu);
-    return { date, menu };
+    return { date, menu: progressMenu(menu, history, date) };
   });
 };
 

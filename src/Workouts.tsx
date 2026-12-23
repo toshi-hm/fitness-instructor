@@ -10,6 +10,7 @@ import { describe, EFFORTS, readExercises, sessionKey } from "./exercises.ts";
 import { ExerciseName } from "./HowTo.tsx";
 import { BODYWEIGHT_MENUS, type Menu, recommendMenu } from "./menus.ts";
 import { usePrefs } from "./prefs.ts";
+import { progressMenu } from "./progressMenu.ts";
 import { EffortChoice, Session } from "./Session.tsx";
 import { shortenMenu } from "./shorten.ts";
 import { showToast } from "./toast.ts";
@@ -441,10 +442,12 @@ export const AddWorkout = ({
   const [weeklyBusy, setWeeklyBusy] = useState(false);
   const [length, setLength] = useState("usual");
   const { restSeconds } = usePrefs();
-  const fitMenu = (menu: Menu) =>
-    length === "5" || length === "10"
-      ? shortenMenu(menu, length === "5" ? 5 : 10, restSeconds)
-      : menu;
+  const fitMenu = (menu: Menu) => {
+    const adjusted = !done && history ? progressMenu(menu, history, date) : menu;
+    return length === "5" || length === "10"
+      ? shortenMenu(adjusted, length === "5" ? 5 : 10, restSeconds)
+      : adjusted;
+  };
   const busy = add.isPending || weeklyBusy;
   const remove = useAction("deleteWorkout");
   const save = (workout: Omit<NewWorkout, "date" | "status">, onSuccess?: () => void) =>
@@ -506,6 +509,7 @@ export const AddWorkout = ({
         <h3 className="text-xs text-sub">
           器具なしのメニュー（押すと、そのまま{done ? "記録します" : "予定に入ります"}）
         </h3>
+        {!done && <p className="text-xs text-sub">回数は前回の結果に合わせます</p>}
         <Segmented
           legend="長さ"
           name="menu-length"

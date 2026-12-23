@@ -1,0 +1,55 @@
+import type { Exercise, Workout } from "../shared/schema.ts";
+import { isStretch } from "./cooldown.ts";
+import { holdSeconds, lastTime } from "./exercises.ts";
+import type { Menu } from "./menus.ts";
+
+const MAX_REPS = 30;
+const MAX_SECONDS = 120;
+const MAX_GAP_DAYS = 28;
+
+const repStep = (effort: number | null) => (effort === 1 ? 2 : effort === 3 ? 0 : 1);
+const secondStep = (effort: number | null) => (effort === 1 ? 10 : effort === 3 ? 0 : 5);
+
+const nextValue = (prev: number, base: number, step: number, max: number, gapDays: number) => {
+  if (gapDays > MAX_GAP_DAYS) return Math.min(prev, base);
+  return prev >= max ? prev : Math.min(max, prev + step);
+};
+
+const adjustExercise = (exercise: Exercise, history: Workout[], date: string): Exercise => {
+  if (isStretch(exercise.name)) return { ...exercise };
+  const last = lastTime(history, exercise.name);
+  if (!last) return { ...exercise };
+  const gapDays = Math.round((Date.parse(date) - Date.parse(last.date)) / 86_400_000);
+
+  const menuReps = exercise.reps ?? null;
+  const menuMinutes = exercise.minutes ?? null;
+  const prevReps = last.exercise.reps ?? null;
+  const prevMinutes = last.exercise.minutes ?? null;
+
+  if (menuReps && !menuMinutes && prevReps && !prevMinutes) {
+    return {
+      ...exercise,
+      reps: nextValue(prevReps, menuReps, repStep(last.effort), MAX_REPS, gapDays),
+    };
+  }
+  if (menuMinutes && !menuReps && prevMinutes && !prevReps) {
+    const seconds = nextValue(
+      holdSeconds(prevMinutes),
+      holdSeconds(menuMinutes),
+      secondStep(last.effort),
+      MAX_SECONDS,
+      gapDays,
+    );
+    return { ...exercise, minutes: seconds / 60 };
+  }
+  return { ...exercise };
+};
+
+/** 履歴の直近の結果に合わせて、メニューの種目ごとの回数・秒を少しずつ増やす */
+export const progressMenu = (menu: Menu, history: Workout[], date: string): Menu => {
+  const eligible = history.filter((w) => w.status === "done" && w.date <= date);
+  return {
+    ...menu,
+    exercises: menu.exercises.map((exercise) => adjustExercise(exercise, eligible, date)),
+  };
+};
