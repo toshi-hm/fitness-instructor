@@ -371,11 +371,9 @@ export const Today = ({ date, onSelect }: DateProps) => {
   useCalendar(date);
   const day = data?.days.find((d) => d.date === date);
   const actions = [
-    ...(date <= today()
-      ? [{ label: "した運動を記録する", onSelect: () => setDialog("record") }]
-      : []),
-    { label: "予定を追加する", onSelect: () => setDialog("plan") },
-    { label: "Muse に相談する", onSelect: () => setDialog("muse") },
+    ...(date <= today() ? [{ label: "した運動を記録", onSelect: () => setDialog("record") }] : []),
+    { label: "予定を追加", onSelect: () => setDialog("plan") },
+    { label: "Muse に相談", onSelect: () => setDialog("muse") },
   ];
 
   // 日付で動かすのは運動・食事・体調だけ。週のグラフと目標の輪は、その場で値と印が変わる
@@ -400,11 +398,7 @@ export const Today = ({ date, onSelect }: DateProps) => {
         >
           <div className="grid content-start gap-2 md:gap-4">
             <WeekStrip days={data.days} date={date} onSelect={onSelect} />
-            <Progress
-              day={day ?? NO_DAY}
-              goals={data.goals}
-              weekMinutes={weekMinutesOf(data.days, date)}
-            />
+            <Progress date={date} days={data.days} day={day ?? NO_DAY} goals={data.goals} />
           </div>
 
           {day ? (
