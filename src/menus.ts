@@ -15,7 +15,7 @@ export interface Menu {
 export const BODYWEIGHT_MENUS: Menu[] = [
   {
     id: "full-body",
-    title: "全身 10 分",
+    title: "全身",
     minutes: 10,
     exercises: [
       { name: "スクワット", sets: 2, reps: 12 },
@@ -85,7 +85,7 @@ export const BODYWEIGHT_MENUS: Menu[] = [
   },
   {
     id: "cardio",
-    title: "心肺を上げる 10 分",
+    title: "心肺を上げる",
     minutes: 10,
     exercises: [
       { name: "ジャンピングジャック", sets: 2, minutes: 0.5 },
@@ -123,11 +123,11 @@ export const recommendMenu = (history: Entry[], date: string): { menu: Menu; rea
 
   const oldest = candidates.reduce((best, cur) => (cur.last! < best.last! ? cur : best));
   const days = Math.round((Date.parse(date) - Date.parse(oldest.last!)) / 86_400_000);
+  if (days <= 0) {
+    return { menu: GENTLE_MENU, reason: "今日はもう全身を鍛えました。軽めに" };
+  }
   return {
     menu: oldest.menu,
-    reason:
-      days > 0
-        ? `${oldest.menu.group}は ${days} 日空いています`
-        : `${oldest.menu.group}は今日行っています`,
+    reason: `${oldest.menu.group}は ${days} 日空いています`,
   };
 };

@@ -76,3 +76,17 @@ test("おすすめ: すべて同じ日なら並び順の最初を選ぶ", () => 
   expect(result.menu.id).toBe("lower");
   expect(result.reason).toBe("下半身は 4 日空いています");
 });
+
+test("おすすめ: 筋トレの4部位をすべて今日行っているときはやさしい全身を選ぶ", () => {
+  const history = [
+    workout("2026-12-24", [
+      { name: "スクワット", sets: 3 },
+      { name: "腕立て伏せ", sets: 3 },
+      { name: "バックエクステンション", sets: 3 },
+      { name: "プランク", sets: 2 },
+    ]),
+  ];
+  const result = recommendMenu(history, "2026-12-24");
+  expect(result.menu.id).toBe("gentle");
+  expect(result.reason).toBe("今日はもう全身を鍛えました。軽めに");
+});

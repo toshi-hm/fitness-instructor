@@ -450,70 +450,77 @@ export const AddWorkout = ({
         },
       },
     );
-  const { data: history = [] } = useHistory();
+  const { data: history } = useHistory();
   // 追加のたびに変えて、種目の入力欄を空に戻す
   const [added, setAdded] = useState(0);
   const [missing, setMissing] = useState(false);
-  const recent = [...new Map(history.toReversed().map((w) => [w.title, w])).values()]
+  const recent = [...new Map((history ?? []).toReversed().map((w) => [w.title, w])).values()]
     .toReversed()
     .slice(0, 5);
-  const recommended = recommendMenu(history, date);
-  const others = BODYWEIGHT_MENUS.filter((m) => m.id !== recommended.menu.id);
+  const recommended = history ? recommendMenu(history, date) : null;
+  const others = recommended
+    ? BODYWEIGHT_MENUS.filter((m) => m.id !== recommended.menu.id)
+    : BODYWEIGHT_MENUS;
   const pickMenu = (menu: Menu) =>
     save({
       title: menu.title,
       minutes: menu.minutes,
       exercises: menu.exercises,
     });
+  const menuButtons = (menus: Menu[]) => (
+    <div className="grid gap-2 md:grid-cols-2">
+      {menus.map((menu) => (
+        <button
+          key={menu.id}
+          type="button"
+          className="btn grid h-auto min-h-12 w-full justify-items-start py-2 text-left"
+          disabled={add.isPending}
+          onClick={() => pickMenu(menu)}
+        >
+          <span className="flex w-full items-center gap-2">
+            <span className="truncate font-bold">{menu.title}</span>
+            <span className="ml-auto shrink-0 text-xs text-sub tabular-nums">{menu.minutes}分</span>
+          </span>
+          <span className="w-full truncate text-xs text-sub">
+            {menu.exercises.map((e) => e.name).join("・")}
+          </span>
+        </button>
+      ))}
+    </div>
+  );
   return (
     <Modal title={done ? "した運動を記録" : "運動の予定を追加"} open={open} onClose={onClose}>
       <div className="grid gap-2">
         <h3 className="text-xs text-sub">
           器具なしのメニュー（押すと、そのまま{done ? "記録します" : "予定に入ります"}）
         </h3>
-        <button
-          type="button"
-          className="btn grid h-auto min-h-12 w-full justify-items-start py-2 text-left"
-          disabled={add.isPending}
-          onClick={() => pickMenu(recommended.menu)}
-        >
-          <span className="flex w-full items-center gap-2">
-            <span className="shrink-0 rounded-full bg-accent px-2 text-xs font-semibold text-on-accent">
-              おすすめ
-            </span>
-            <span className="truncate font-bold">{recommended.menu.title}</span>
-            <span className="ml-auto shrink-0 text-xs text-sub tabular-nums">
-              {recommended.menu.minutes}分
-            </span>
-          </span>
-          <span className="text-xs text-sub">{recommended.reason}</span>
-          <span className="w-full truncate text-xs text-sub">
-            {recommended.menu.exercises.map((e) => e.name).join("・")}
-          </span>
-        </button>
-        <Accordion title="ほかのメニューを見る">
-          <div className="grid gap-2 md:grid-cols-2">
-            {others.map((menu) => (
-              <button
-                key={menu.id}
-                type="button"
-                className="btn grid h-auto min-h-12 w-full justify-items-start py-2 text-left"
-                disabled={add.isPending}
-                onClick={() => pickMenu(menu)}
-              >
-                <span className="flex w-full items-center gap-2">
-                  <span className="truncate font-bold">{menu.title}</span>
-                  <span className="ml-auto shrink-0 text-xs text-sub tabular-nums">
-                    {menu.minutes}分
-                  </span>
+        {recommended ? (
+          <>
+            <button
+              type="button"
+              className="btn grid h-auto min-h-12 w-full justify-items-start py-2 text-left"
+              disabled={add.isPending}
+              onClick={() => pickMenu(recommended.menu)}
+            >
+              <span className="flex w-full items-center gap-2">
+                <span className="shrink-0 rounded-full bg-accent px-2 text-xs font-semibold text-on-accent">
+                  おすすめ
                 </span>
-                <span className="w-full truncate text-xs text-sub">
-                  {menu.exercises.map((e) => e.name).join("・")}
+                <span className="truncate font-bold">{recommended.menu.title}</span>
+                <span className="ml-auto shrink-0 text-xs text-sub tabular-nums">
+                  {recommended.menu.minutes}分
                 </span>
-              </button>
-            ))}
-          </div>
-        </Accordion>
+              </span>
+              <span className="text-xs text-sub">{recommended.reason}</span>
+              <span className="w-full truncate text-xs text-sub">
+                {recommended.menu.exercises.map((e) => e.name).join("・")}
+              </span>
+            </button>
+            <Accordion title="ほかのメニューを見る">{menuButtons(others)}</Accordion>
+          </>
+        ) : (
+          menuButtons(others)
+        )}
       </div>
       {recent.length > 0 && (
         <div className="grid gap-2">
