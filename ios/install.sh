@@ -17,12 +17,13 @@ xcrun devicectl list devices --timeout 20 --json-output "$list" >/dev/null
 device="${1:-$(/usr/bin/python3 -I -c '
 import json, sys
 devices = json.load(open(sys.argv[1]))["result"]["devices"]
-phones = [d["identifier"] for d in devices if d["hardwareProperties"].get("deviceType") == "iPhone"]
+phones = [d["hardwareProperties"]["udid"] for d in devices if d["hardwareProperties"].get("deviceType") == "iPhone"]
 if len(phones) != 1:
     sys.exit(f"iPhone が {len(phones)} 台見つかりました。1 台だけつなぐか、ID を引数で渡してください")
 print(phones[0])' "$list")}"
 
 xcodebuild -quiet -project FitnessHealth.xcodeproj -scheme FitnessHealth \
-  -destination generic/platform=iOS -derivedDataPath build -allowProvisioningUpdates build
+  -destination "id=$device" -derivedDataPath build \
+  -allowProvisioningUpdates -allowProvisioningDeviceRegistration build
 xcrun devicectl device install app --device "$device" \
   build/Build/Products/Release-iphoneos/FitnessHealth.app
