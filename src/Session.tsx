@@ -25,6 +25,7 @@ import {
   nextExerciseCue,
   PREP_SECONDS,
   prepareVoice,
+  REP_SECONDS,
   repPlan,
   repProgress,
   repTotalSeconds,
@@ -72,9 +73,9 @@ const repsFor = (
   set: number,
   target: number,
   note: string | null | undefined,
-  steps?: readonly string[],
+  name?: string,
 ): Hold => {
-  const { repSeconds, sides } = repPlan(note, steps);
+  const { repSeconds, sides } = repPlan(note, name);
   return {
     index,
     set,
@@ -741,9 +742,11 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                                         ? repState?.side === 1
                                           ? "片側"
                                           : "反対側"
-                                        : e.sets
-                                          ? `${hold.set}セット目`
-                                          : "回数"}
+                                        : (hold.reps?.repSeconds ?? 0) > REP_SECONDS
+                                          ? "左右で1回"
+                                          : e.sets
+                                            ? `${hold.set}セット目`
+                                            : "回数"}
                                 </span>
                                 <p role="timer" className="num text-2xl leading-tight font-bold">
                                   {hold.phase === "prep"
@@ -773,7 +776,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                               className="btn-primary"
                               disabled={hold !== null}
                               onClick={() =>
-                                startHold(repsFor(i, done + 1, e.reps!, e.note, howTo?.steps))
+                                startHold(repsFor(i, done + 1, e.reps!, e.note, howTo?.name))
                               }
                             >
                               {e.sets ? `${done + 1}セット目を数える` : "数える"}

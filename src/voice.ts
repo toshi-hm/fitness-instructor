@@ -27,13 +27,24 @@ export interface RepState {
 export const isSplitSide = (note: string | null | undefined): boolean =>
   Boolean(note && note.includes("左右") && !note.includes("ずつ"));
 
-/** 手順に「交互」とある種目は、片側ずつ止めずに左右で1回として数える */
+/** 1回ごとに左右を入れ替える種目。片側ずつ続けず、左右で1回と数える */
+export const ALTERNATING = new Set([
+  "カーテシーランジ",
+  "プランクショルダータップ",
+  "スイマー",
+  "バードドッグ",
+  "デッドバグ",
+  "バイシクルクランチ",
+  "ロシアンツイスト",
+  "ヒールタッチ",
+]);
+
 export const repPlan = (
   note: string | null | undefined,
-  steps?: readonly string[],
+  name?: string,
 ): { repSeconds: number; sides: 1 | 2 } => {
   if (!isSplitSide(note)) return { repSeconds: REP_SECONDS, sides: 1 };
-  if (steps?.some((s) => s.includes("交互"))) return { repSeconds: REP_SECONDS * 2, sides: 1 };
+  if (name && ALTERNATING.has(name)) return { repSeconds: REP_SECONDS * 2, sides: 1 };
   return { repSeconds: REP_SECONDS, sides: 2 };
 };
 

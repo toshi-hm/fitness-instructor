@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
+import { HOW_TO } from "./howto.ts";
 import {
+  ALTERNATING,
   holdCue,
   isSplitSide,
   nextExerciseCue,
@@ -46,9 +48,21 @@ describe("repPlan / isSplitSide", () => {
 
   test("交互の種目は左右で1回（6秒）、それ以外の左右は片側ずつ（3秒×2側）", () => {
     expect(repPlan(null)).toEqual({ repSeconds: 3, sides: 1 });
-    expect(repPlan("左右", ["片足を後ろへ引く。"])).toEqual({ repSeconds: 3, sides: 2 });
-    expect(repPlan("左右", ["左右を交互に入れ替える。"])).toEqual({ repSeconds: 6, sides: 1 });
+    expect(repPlan("左右", "バックランジ")).toEqual({ repSeconds: 3, sides: 2 });
+    expect(repPlan("左右", "デッドバグ")).toEqual({ repSeconds: 6, sides: 1 });
     expect(repPlan("左右1回ずつ")).toEqual({ repSeconds: 3, sides: 1 });
+  });
+
+  test("交互の種目名は、すべてやり方にある左右の種目", () => {
+    for (const name of ALTERNATING) {
+      expect(HOW_TO.find((h) => h.name === name)?.dose, name).toContain("左右");
+    }
+    // 説明に「交互」とある回数の種目は、一覧から漏らさない
+    for (const h of HOW_TO) {
+      if (h.dose.includes("左右") && h.steps.some((s) => s.includes("交互"))) {
+        expect(ALTERNATING.has(h.name), h.name).toBe(true);
+      }
+    }
   });
 
   test("合計秒数に反対側への切り替え5秒を含む", () => {
