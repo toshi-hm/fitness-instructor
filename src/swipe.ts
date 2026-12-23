@@ -102,6 +102,8 @@ export const useSwipe = (
   } = {},
 ) => {
   const leaving = useRef(false);
+  // 指を置いている間に読み込みが終わって中身が替わっても、動かした要素を元に戻せるよう控える
+  const moving = useRef<HTMLElement | null>(null);
   const mark = (ratio: number | null, dragging = false) => {
     const el = indicatorRef?.current;
     if (!el) return;
@@ -113,14 +115,15 @@ export const useSwipe = (
     "x",
     ({ currentTarget }, x) => {
       if (leaving.current) return;
-      const el = targetRef?.current ?? currentTarget;
+      const el = (moving.current ??= targetRef?.current ?? currentTarget);
       const shift = (x > 0 ? previous : next) ? x : x / 4;
       el.style.transform = `translateX(${shift}px)`;
       mark(-shift / el.offsetWidth, true);
     },
     ({ currentTarget }, x, done) => {
       if (leaving.current) return;
-      const el = targetRef?.current ?? currentTarget;
+      const el = moving.current ?? currentTarget;
+      moving.current = null;
       const from = el.style.transform;
       el.style.transform = "";
       const go = done ? (x > 0 ? previous : next) : undefined;

@@ -435,7 +435,11 @@ export const Today = ({ date, onSelect }: DateProps) => {
               />
             </div>
           ) : (
-            !error && <Skeleton />
+            !error && (
+              <div className="h-0 min-h-60 grow overflow-hidden">
+                <Skeleton />
+              </div>
+            )
           )}
         </div>
       )}

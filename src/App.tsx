@@ -165,7 +165,7 @@ export const App = () => {
   const select = (next: Tab) => {
     setMenuOpen(false);
     if (next === tab) {
-      show(next);
+      if (!showUnsaved()) show(next);
       return;
     }
     navigate(() => show(next), TABS.findIndex((t) => t.id === next) < index ? "back" : "forward");
