@@ -12,6 +12,7 @@ import { BODYWEIGHT_MENUS, type Menu, recommendMenu } from "./menus.ts";
 import { EffortChoice, Session } from "./Session.tsx";
 import { showToast } from "./toast.ts";
 import { Accordion, Modal } from "./ui.tsx";
+import { WeekPlan } from "./WeekPlan.tsx";
 
 const STATUS = {
   proposed: "Muse の提案",
@@ -435,6 +436,8 @@ export const AddWorkout = ({
   onClose: () => void;
 }) => {
   const add = useAction("addWorkout");
+  const [weeklyBusy, setWeeklyBusy] = useState(false);
+  const busy = add.isPending || weeklyBusy;
   const remove = useAction("deleteWorkout");
   const save = (workout: Omit<NewWorkout, "date" | "status">, onSuccess?: () => void) =>
     add.mutate(
@@ -474,7 +477,7 @@ export const AddWorkout = ({
           key={menu.id}
           type="button"
           className="btn grid h-auto min-h-12 w-full justify-items-start py-2 text-left"
-          disabled={add.isPending}
+          disabled={busy}
           onClick={() => pickMenu(menu)}
         >
           <span className="flex w-full items-center gap-2">
@@ -499,7 +502,7 @@ export const AddWorkout = ({
             <button
               type="button"
               className="btn grid h-auto min-h-12 w-full justify-items-start py-2 text-left"
-              disabled={add.isPending}
+              disabled={busy}
               onClick={() => pickMenu(recommended.menu)}
             >
               <span className="flex w-full items-center gap-2">
@@ -522,6 +525,9 @@ export const AddWorkout = ({
           menuButtons(others)
         )}
       </div>
+      {open && !done && (
+        <WeekPlan history={history} busy={busy} onBusy={setWeeklyBusy} onClose={onClose} />
+      )}
       {recent.length > 0 && (
         <div className="grid gap-2">
           <h3 className="text-xs text-sub">
@@ -529,12 +535,7 @@ export const AddWorkout = ({
           </h3>
           <div className="flex flex-wrap gap-2">
             {recent.map((w) => (
-              <button
-                key={w.id}
-                className="btn"
-                disabled={add.isPending}
-                onClick={() => save(copyOf(w))}
-              >
+              <button key={w.id} className="btn" disabled={busy} onClick={() => save(copyOf(w))}>
                 {w.title}
               </button>
             ))}
@@ -605,7 +606,7 @@ export const AddWorkout = ({
           <p className="text-xs text-sub">種目（筋トレは、種目ごとに回数とセットを入れる）</p>
           <ExerciseRows key={added} />
         </div>
-        <button className="btn-primary col-span-2" disabled={add.isPending}>
+        <button className="btn-primary col-span-2" disabled={busy}>
           {done ? "記録する" : "予定に入れる"}
         </button>
         <div className="col-span-2">
