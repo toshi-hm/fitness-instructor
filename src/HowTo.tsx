@@ -195,14 +195,16 @@ export const HowToList = () => {
   return (
     <div className="flex grow flex-col gap-2 md:gap-4">
       <div className="grid gap-2 md:grid-cols-2 md:gap-4">
-        <input
-          className="field"
-          type="search"
-          aria-label="すべての部位から種目をさがす"
-          placeholder="種目や部位でさがす"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
+        <label className="grid gap-2 text-xs text-sub">
+          種目や部位でさがす
+          <input
+            className="field text-ink"
+            type="search"
+            enterKeyHint="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
         {word === "" && (
           <Segmented
             legend="部位"

@@ -122,9 +122,8 @@ const Stepper = ({
         <input
           className="num w-full min-w-0 bg-transparent text-center text-xl font-bold"
           type="number"
-          inputMode="decimal"
+          inputMode={step % 1 === 0 ? "numeric" : "decimal"}
           aria-label={label}
-          placeholder="—"
           value={value ?? ""}
           onChange={(e) => set(e.target.value === "" ? min - 1 : Number(e.target.value))}
         />
@@ -315,14 +314,15 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
               </p>
             )}
             <EffortChoice />
-            <input
-              className="field"
-              name="note"
-              aria-label="実施メモ"
-              placeholder="メモ（痛みや気づいたこと）"
-              maxLength={1000}
-              defaultValue={workout.note ?? ""}
-            />
+            <label className="grid gap-2 text-xs text-sub">
+              メモ（痛みや気づいたこと）
+              <input
+                className="field text-ink"
+                name="note"
+                maxLength={1000}
+                defaultValue={workout.note ?? ""}
+              />
+            </label>
             <button className="btn-primary min-h-14 text-base" disabled={patch.isPending}>
               この内容で記録する
             </button>

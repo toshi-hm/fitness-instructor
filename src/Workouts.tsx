@@ -283,58 +283,67 @@ export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boole
             );
           }}
         >
-          <input
-            className="field col-span-2"
-            aria-label="日付"
-            name="date"
-            type="date"
-            required
-            defaultValue={w.date}
-          />
-          <input
-            className="field"
-            aria-label="開始時刻"
-            name="start_time"
-            type="time"
-            required
-            defaultValue={w.start_time ?? ""}
-          />
-          <input
-            className="field"
-            aria-label="時間（分）"
-            name="minutes"
-            type="number"
-            inputMode="numeric"
-            min="1"
-            max="600"
-            required
-            defaultValue={w.minutes}
-          />
+          <label className="col-span-2 grid gap-2 text-xs text-sub">
+            日付
+            <input
+              className="field text-ink"
+              name="date"
+              type="date"
+              required
+              defaultValue={w.date}
+            />
+          </label>
+          <label className="grid gap-2 text-xs text-sub">
+            開始時刻
+            <input
+              className="field text-ink"
+              name="start_time"
+              type="time"
+              required
+              defaultValue={w.start_time ?? ""}
+            />
+          </label>
+          <label className="grid gap-2 text-xs text-sub">
+            時間（分）
+            <input
+              className="field text-ink"
+              name="minutes"
+              type="number"
+              inputMode="numeric"
+              min="1"
+              max="600"
+              required
+              defaultValue={w.minutes}
+            />
+          </label>
           <Accordion title="カレンダーの色・通知・場所" className="col-span-2">
             <div className="grid grid-cols-2 gap-2">
-              <select className="field" aria-label="カレンダーの色" name="color" defaultValue="">
-                <option value="">色: 指定しない</option>
-                {EVENT_COLORS.map((c) => (
-                  <option key={c} value={c}>
-                    {COLOR_LABELS[c]}
-                  </option>
-                ))}
-              </select>
-              <select className="field" aria-label="通知" name="reminder" defaultValue="">
-                <option value="">通知: 指定しない</option>
-                {REMINDERS.map(([value, label]) => (
-                  <option key={value} value={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-              <input
-                className="field col-span-2"
-                aria-label="場所"
-                name="location"
-                maxLength={200}
-                placeholder="場所（ジムの名前など）"
-              />
+              <label className="grid gap-2 text-xs text-sub">
+                色
+                <select className="field text-ink" name="color" defaultValue="">
+                  <option value="">指定しない</option>
+                  {EVENT_COLORS.map((c) => (
+                    <option key={c} value={c}>
+                      {COLOR_LABELS[c]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="grid gap-2 text-xs text-sub">
+                通知
+                <select className="field text-ink" name="reminder" defaultValue="">
+                  <option value="">指定しない</option>
+                  {REMINDERS.map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="col-span-2 grid gap-2 text-xs text-sub">
+                場所（ジムの名前など）
+                <input className="field text-ink" name="location" maxLength={200} />
+              </label>
               <p className="col-span-2 text-xs text-sub">
                 指定しない項目は、カレンダーの今の設定のままです。
               </p>
@@ -501,13 +510,8 @@ export const AddWorkout = ({
         }}
       >
         <label className="col-span-2 grid gap-2 text-xs text-sub">
-          内容
-          <input
-            className="field text-ink"
-            name="title"
-            maxLength={100}
-            placeholder="種目を選べば、空でもかまいません"
-          />
+          内容（種目を選べば、空でもかまいません）
+          <input className="field text-ink" name="title" maxLength={100} aria-invalid={missing} />
         </label>
         <label className="grid gap-2 text-xs text-sub">
           分

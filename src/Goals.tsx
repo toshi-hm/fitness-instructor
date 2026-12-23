@@ -98,7 +98,7 @@ const GoalField = ({
       }}
     >
       <label className="grid gap-2 text-xs text-sub">
-        目標: {field.label}
+        目標: {field.label}。空欄なら目標なし
         <input
           className="field text-ink"
           name="goal"
@@ -107,7 +107,6 @@ const GoalField = ({
           min={field.min}
           max={field.max}
           step={field.step}
-          placeholder="なし"
           defaultValue={goals[field.name] ?? ""}
         />
       </label>
@@ -292,6 +291,7 @@ export const GoalsForm = () => {
     >
       <p className="text-sm text-sub">
         決めた項目だけ「今日」と「記録」に進み具合が出ます。Muse も提案の前に読みます。
+        空欄の項目は、目標なしになります。
       </p>
       <ErrorText error={error} />
       {data && !data.stored && (
@@ -330,11 +330,10 @@ export const GoalsForm = () => {
                 className="field text-ink"
                 name={f.name}
                 type="number"
-                inputMode="decimal"
+                inputMode={f.step < 1 ? "decimal" : "numeric"}
                 min={f.min}
                 max={f.max}
                 step={f.step}
-                placeholder="なし"
                 defaultValue={data.goals[f.name] ?? ""}
               />
             </label>
