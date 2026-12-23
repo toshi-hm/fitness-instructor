@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import type { Exercise, Workout } from "../shared/schema.ts";
 import { formatDate, useAction, useHistory } from "./api.ts";
+import { type CooldownStretch, selectCooldown } from "./cooldown.ts";
 import { ErrorText } from "./ErrorText.tsx";
 import {
   describe,
@@ -18,7 +19,7 @@ import { ExerciseName, MovingFigure } from "./HowTo.tsx";
 import { exerciseLevel } from "./levels.ts";
 import { setPrefs, usePrefs } from "./prefs.ts";
 import { showToast } from "./toast.ts";
-import { Accordion, CountUp, Ring, Segmented, Slider, Switch } from "./ui.tsx";
+import { Accordion, CountUp, Icon, Ring, Segmented, Slider, Switch } from "./ui.tsx";
 import { holdCue, nextExerciseCue, PREP_SECONDS, prepareVoice, speak, stopVoice } from "./voice.ts";
 
 interface Progress {
@@ -78,6 +79,48 @@ const beep = () => {
 const clock = (ms: number) => {
   const s = Math.max(0, Math.round(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
+
+/** 運動後に使った部位のストレッチを案内する。閉じている間は図を動かさない */
+const CooldownGuide = ({ items }: { items: CooldownStretch[] }) => {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  if (items.length === 0) return null;
+  return (
+    <section className="panel grid gap-2">
+      <button
+        type="button"
+        className="flex min-h-12 w-full items-center justify-between gap-4 text-left text-sm font-semibold"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => setOpen(!open)}
+      >
+        <span>このあとのストレッチ（{items.length}種目）</span>
+        <span className={`transition duration-300 ease-spring ${open ? "rotate-180" : ""}`}>
+          <Icon path="M6 9l6 6 6-6" />
+        </span>
+      </button>
+      {open && (
+        <ul id={id} className="grid gap-4 pt-2">
+          {items.map(({ howTo, seconds }) => (
+            <li key={howTo.name} className="flex items-center gap-4">
+              <div className="w-24 shrink-0">
+                <MovingFigure howTo={howTo} />
+              </div>
+              <div className="grid min-w-0 flex-1 gap-2">
+                <span className="text-sm">
+                  <ExerciseName name={howTo.name} />
+                </span>
+                <span className="num text-xs text-sub">
+                  {howTo.alternate ? `左右 ${seconds}秒` : `${seconds}秒`}
+                </span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
 };
 
 export const EffortChoice = ({ value = null }: { value?: number | null }) => (
@@ -363,6 +406,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
   const totalSets = progress.exercises.reduce((n, e) => n + (e.sets ?? 1), 0);
   const doneSets = progress.done.reduce((a, b) => a + b, 0);
   const bests = finishing ? newBests(history, actual) : [];
+  const cooldown = finishing ? selectCooldown(actual) : [];
   const volume = actual.reduce((n, e) => n + (e.weight_kg ?? 0) * (e.reps ?? 0) * (e.sets ?? 1), 0);
 
   return (
@@ -474,6 +518,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
             <button type="button" className="btn" onClick={() => setFinishing(false)}>
               運動に戻る
             </button>
+            <CooldownGuide items={cooldown} />
             <ErrorText error={patch.error} />
           </form>
         ) : (
