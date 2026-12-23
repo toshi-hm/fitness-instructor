@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { Exercise } from "../shared/schema.ts";
 import { BODYWEIGHT_MENUS } from "./menus.ts";
 import type { SessionOrder } from "./prefs.ts";
-import { currentExerciseIndex, nextExerciseAfterSet } from "./sessionOrder.ts";
+import { currentExerciseIndex, nextAutoStart, nextExerciseAfterSet } from "./sessionOrder.ts";
 import { nextExerciseCue } from "./voice.ts";
 
 const ex = (name: string, sets: number): Exercise => ({
@@ -115,5 +115,51 @@ describe("nextExerciseAfterSet", () => {
         expect(done).toEqual(exercises.map((e) => e.sets ?? 1));
       }
     }
+  });
+});
+
+describe("nextAutoStart", () => {
+  test("秒の種目は hold、回数の種目は reps を返す", () => {
+    const list: Exercise[] = [
+      { name: "プランク", reps: null, sets: 2, weight_kg: null, minutes: 0.5, note: null },
+      { name: "腕立て伏せ", reps: 10, sets: 2, weight_kg: null, minutes: null, note: "左右" },
+    ];
+    expect(nextAutoStart(list, [1, 0], 0)).toEqual({
+      kind: "hold",
+      index: 0,
+      set: 2,
+      minutes: 0.5,
+    });
+    expect(nextAutoStart(list, [2, 0], 0)).toEqual({
+      kind: "reps",
+      index: 1,
+      set: 1,
+      reps: 10,
+      note: "左右",
+      name: "腕立て伏せ",
+    });
+  });
+
+  test("選び直した種目・直した回数・替えた種目をそのまま使う", () => {
+    const list: Exercise[] = [
+      { name: "スクワット", reps: 15, sets: 3, weight_kg: null, minutes: null, note: null },
+      { name: "バックランジ", reps: 12, sets: 2, weight_kg: null, minutes: null, note: "左右" },
+    ];
+    expect(nextAutoStart(list, [1, 0], 1)).toEqual({
+      kind: "reps",
+      index: 1,
+      set: 1,
+      reps: 12,
+      note: "左右",
+      name: "バックランジ",
+    });
+  });
+
+  test("回数も秒も無い種目や、すべて終わったときは null を返す", () => {
+    const list: Exercise[] = [
+      { name: "ウォーキング", reps: null, sets: 1, weight_kg: null, minutes: null, note: null },
+    ];
+    expect(nextAutoStart(list, [0], 0)).toBeNull();
+    expect(nextAutoStart([ex("A", 1)], [1], 0)).toBeNull();
   });
 });

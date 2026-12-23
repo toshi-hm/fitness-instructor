@@ -11,6 +11,7 @@ interface Prefs {
   glass: number;
   sound: boolean;
   voice: boolean;
+  autoNext: boolean;
   restSeconds: number;
   order: SessionOrder;
 }
@@ -22,6 +23,7 @@ const DEFAULTS: Prefs = {
   glass: 60,
   sound: true,
   voice: false,
+  autoNext: false,
   restSeconds: 90,
   order: "straight",
 };
