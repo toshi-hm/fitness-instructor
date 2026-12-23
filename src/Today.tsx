@@ -409,16 +409,18 @@ const NO_DAY: Day = {
 
 /** 運動の無い今日に、器具なしのメニューを 1 つすすめる */
 const Suggestion = ({
+  condition,
   disabled,
   onPick,
 }: {
+  condition?: number | null;
   disabled: boolean;
   onPick: (menu: WorkoutMenu) => void;
 }) => {
   const { data: history } = useHistory();
   if (!history) return null;
   const date = today();
-  const { menu: base, reason } = recommendMenu(history, date);
+  const { menu: base, reason } = recommendMenu(history, date, condition);
   const menu = progressMenu(base, history, date);
   return (
     <button
@@ -638,7 +640,11 @@ export const Today = ({ date, onSelect }: DateProps) => {
                           />
                         ) : (
                           // 読み直しに失敗した一覧は古いことがあり、二重に登録してしまう
-                          <Suggestion disabled={add.isPending || error !== null} onPick={plan} />
+                          <Suggestion
+                            condition={day.health?.condition}
+                            disabled={add.isPending || error !== null}
+                            onPick={plan}
+                          />
                         ))}
                     </div>
                   )}
@@ -655,6 +661,7 @@ export const Today = ({ date, onSelect }: DateProps) => {
               <AddWorkout
                 key={date}
                 date={date}
+                condition={day.health?.condition}
                 done={dialog === "record"}
                 open={dialog === "plan" || dialog === "record"}
                 onClose={() => setDialog(null)}

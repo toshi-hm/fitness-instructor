@@ -428,11 +428,13 @@ export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boole
 
 export const AddWorkout = ({
   date,
+  condition,
   done,
   open,
   onClose,
 }: {
   date: string;
+  condition?: number | null;
   /** もう終えた運動として記録する。false なら予定に入れる */
   done: boolean;
   open: boolean;
@@ -471,7 +473,7 @@ export const AddWorkout = ({
   const recent = [...new Map((history ?? []).toReversed().map((w) => [w.title, w])).values()]
     .toReversed()
     .slice(0, 5);
-  const recommendation = history ? recommendMenu(history, date) : null;
+  const recommendation = history ? recommendMenu(history, date, condition) : null;
   const recommended = recommendation && { ...recommendation, menu: fitMenu(recommendation.menu) };
   const others = recommended
     ? BODYWEIGHT_MENUS.filter((m) => m.id !== recommended.menu.id)
