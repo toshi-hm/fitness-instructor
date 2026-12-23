@@ -1,9 +1,13 @@
 import { memo, useState } from "react";
 
+import { today, useAction } from "./api.ts";
+import { planFromHowTo } from "./dose.ts";
+import { ErrorText } from "./ErrorText.tsx";
 import { animate, draw } from "./figure.ts";
 import { findHowTo, GROUPS, HOW_TO, type HowTo, searchHowTo } from "./howto.ts";
 import { exerciseLevel } from "./levels.ts";
 import { useMotionOn } from "./prefs.ts";
+import { showToast } from "./toast.ts";
 import { Icon, Modal, Segmented, Switch } from "./ui.tsx";
 
 type Shape = ReturnType<typeof draw>;
@@ -81,10 +85,16 @@ const Detail = ({
   name,
   active,
   onSelect,
+  onPlan,
+  planning = false,
+  planError = null,
 }: {
   name: string;
   active: boolean;
   onSelect: (name: string) => void;
+  onPlan?: (howTo: HowTo) => void;
+  planning?: boolean;
+  planError?: Error | null;
 }) => {
   const motion = useMotionOn();
   const found = findHowTo(name);
@@ -167,6 +177,19 @@ const Detail = ({
           )}
         </div>
       )}
+      {onPlan && (
+        <div className="grid gap-2">
+          <button
+            type="button"
+            className="btn-primary"
+            disabled={planning}
+            onClick={() => onPlan(howTo)}
+          >
+            今日の予定に入れる
+          </button>
+          <ErrorText error={planError} />
+        </div>
+      )}
       {video}
       <p className="text-xs text-sub">
         一般的なやり方です。痛みが出たら中止し、けがや持病がある場合は医師に相談してください。
@@ -205,6 +228,26 @@ export const HowToList = () => {
   const [noGear, setNoGear] = useState(true);
   const [selected, setSelected] = useState("");
   const [open, setOpen] = useState(false);
+  const add = useAction("addWorkout");
+  const remove = useAction("deleteWorkout");
+  const select = (name: string) => {
+    add.reset();
+    setSelected(name);
+  };
+  const plan = (howTo: HowTo) => {
+    add.mutate(
+      { ...planFromHowTo(howTo), date: today(), status: "planned" },
+      {
+        onSuccess: ({ id }) => {
+          setOpen(false);
+          showToast("今日の予定に入れました", {
+            label: "取り消す",
+            run: () => remove.mutateAsync(id),
+          });
+        },
+      },
+    );
+  };
   const word = query.normalize("NFKC").trim();
   const matched = word === "" ? HOW_TO.filter((h) => h.group === group) : searchHowTo(word);
   const shown = noGear ? matched.filter((h) => !h.gear) : matched;
@@ -244,7 +287,7 @@ export const HowToList = () => {
               type="button"
               className="glass grid animate-appear content-start rounded-3xl p-2 text-center transition duration-300 ease-spring active:scale-95 md:p-4"
               onClick={() => {
-                setSelected(h.name);
+                select(h.name);
                 setOpen(true);
               }}
             >
@@ -272,7 +315,16 @@ export const HowToList = () => {
         </a>
       )}
       <Modal title={selected} open={open} onClose={() => setOpen(false)}>
-        {selected && <Detail name={selected} active={open} onSelect={setSelected} />}
+        {selected && (
+          <Detail
+            name={selected}
+            active={open}
+            onSelect={select}
+            onPlan={plan}
+            planning={add.isPending}
+            planError={add.error}
+          />
+        )}
       </Modal>
     </div>
   );
