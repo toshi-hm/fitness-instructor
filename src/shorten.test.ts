@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
 import { BODYWEIGHT_MENUS, type Menu } from "./menus.ts";
-import { estimateSeconds, shortenMenu } from "./shorten.ts";
+import { estimateSeconds, exerciseRestSeconds, parseRestSeconds, shortenMenu } from "./shorten.ts";
 
 test("全メニューを上限内に収め、順序・左右・元のデータを保つ", () => {
   const original = structuredClone(BODYWEIGHT_MENUS);
@@ -100,4 +100,45 @@ test("メニューの分数は、休憩90秒（ストレッチは休憩なし）
     const seconds = estimateSeconds(menu.exercises);
     expect(Math.abs(seconds / 60 - menu.minutes), menu.title).toBeLessThan(1);
   }
+});
+
+test("note から休憩秒数を読む。左右との組み合わせも読め、範囲外や読めない書き方は無視する", () => {
+  expect(parseRestSeconds("休憩15秒")).toBe(15);
+  expect(parseRestSeconds("休憩 20 秒")).toBe(20);
+  expect(parseRestSeconds("左右、休憩15秒")).toBe(15);
+  expect(parseRestSeconds("休憩15秒、左右")).toBe(15);
+  expect(parseRestSeconds("休憩5秒")).toBe(5);
+  expect(parseRestSeconds("休憩300秒")).toBe(300);
+
+  expect(parseRestSeconds("休憩4秒")).toBeNull();
+  expect(parseRestSeconds("休憩301秒")).toBeNull();
+  expect(parseRestSeconds("休憩0秒")).toBeNull();
+  expect(parseRestSeconds("休憩-10秒")).toBeNull();
+  expect(parseRestSeconds("休憩15")).toBeNull();
+  expect(parseRestSeconds("休憩abc秒")).toBeNull();
+  expect(parseRestSeconds("左右")).toBeNull();
+  expect(parseRestSeconds("")).toBeNull();
+  expect(parseRestSeconds(null)).toBeNull();
+  expect(parseRestSeconds(undefined)).toBeNull();
+
+  expect(exerciseRestSeconds("左右、休憩15秒", 90)).toBe(15);
+  expect(exerciseRestSeconds("休憩4秒", 90)).toBe(90);
+  expect(exerciseRestSeconds(null, 90)).toBe(90);
+});
+
+test("見積もりと短縮で、note の休憩秒数を使い、短縮後も指定を残す", () => {
+  expect(
+    estimateSeconds(
+      [
+        { name: "ステップジャック", sets: 2, minutes: 0.5, note: "休憩15秒" },
+        { name: "首のストレッチ", sets: 1, minutes: 0.5, note: "休憩15秒" },
+      ],
+      90,
+    ),
+  ).toBe(30 * 2 + 15 * 2 + 30);
+
+  const quiet = BODYWEIGHT_MENUS.find((m) => m.id === "quiet-interval")!;
+  const short = shortenMenu(quiet, 5, 90);
+  expect(short.minutes).toBeLessThanOrEqual(5);
+  expect(short.exercises.every((e) => e.note === "休憩15秒")).toBe(true);
 });

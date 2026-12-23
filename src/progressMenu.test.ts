@@ -237,3 +237,12 @@ test("重りを付けた回は使わず、その前の自重の回に合わせ�
   expect(reps([weighted, plain])).toBe(15);
   expect(reps([weighted])).toBe(12);
 });
+
+test("インターバルの動く秒数が増えても、note の休憩指定は残る", () => {
+  const quiet = BODYWEIGHT_MENUS.find((m) => m.id === "quiet-interval")!;
+  const history = [workout("2026-12-20", [{ name: "ステップジャック", sets: 2, minutes: 0.5 }], 1)];
+  const adjusted = progressMenu(quiet, history, "2026-12-24");
+  expect(holdSeconds(adjusted.exercises[0]!.minutes!)).toBe(40);
+  expect(adjusted.exercises[0]?.note).toBe("休憩15秒");
+  expect(adjusted.exercises.every((e) => e.note === "休憩15秒")).toBe(true);
+});
