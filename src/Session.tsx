@@ -792,7 +792,9 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                           type="button"
                           aria-pressed={set <= done}
                           aria-label={`${e.name} ${set}セット目`}
-                          className={`num min-h-12 min-w-12 rounded-full border-2 px-2 font-bold transition duration-300 ease-spring active:scale-90 ${set <= done ? "scale-105 border-accent bg-accent text-on-accent" : "border-line"}`}
+                          // 別の種目を計っている間に押すと、その計測が消えてしまう
+                          disabled={hold !== null && hold.index !== i}
+                          className={`num min-h-12 min-w-12 rounded-full border-2 px-2 font-bold transition duration-300 ease-spring active:scale-90 disabled:opacity-40 ${set <= done ? "scale-105 border-accent bg-accent text-on-accent" : "border-line"}`}
                           onClick={() => tick(i, set)}
                         >
                           {e.sets ? set : "できた"}

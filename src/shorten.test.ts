@@ -88,3 +88,10 @@ test("ストレッチは休みを数えず、10分では減らさない", () => 
   expect(shortenMenu(stretch, 10)).toBe(stretch);
   expect(shortenMenu(stretch, 5).exercises.length).toBeGreaterThanOrEqual(5);
 });
+
+test("メニューの分数は、休憩90秒（ストレッチは休憩なし）の見積もりと合う", () => {
+  for (const menu of BODYWEIGHT_MENUS) {
+    const seconds = estimateSeconds(menu.exercises, menu.id === "stretch" ? 0 : 90);
+    expect(Math.abs(seconds / 60 - menu.minutes), menu.title).toBeLessThan(1);
+  }
+});
