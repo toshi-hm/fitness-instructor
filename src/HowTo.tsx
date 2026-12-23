@@ -1,6 +1,7 @@
-import { memo, useState } from "react";
+import { Fragment, memo, useState } from "react";
 
 import { today, useAction } from "./api.ts";
+import { STRETCH_NAMES } from "./cooldown.ts";
 import { planFromHowTo } from "./dose.ts";
 import { ErrorText } from "./ErrorText.tsx";
 import { animate, draw } from "./figure.ts";
@@ -251,6 +252,15 @@ export const HowToList = () => {
   const word = query.normalize("NFKC").trim();
   const matched = word === "" ? HOW_TO.filter((h) => h.group === group) : searchHowTo(word);
   const shown = noGear ? matched.filter((h) => !h.gear) : matched;
+  // 有酸素とストレッチは1つのタブに多く並ぶので、見出しで分ける
+  const stretches = shown.filter((h) => STRETCH_NAMES.has(h.name));
+  const sections =
+    word === "" && stretches.length > 0
+      ? [
+          { title: "有酸素", items: shown.filter((h) => !STRETCH_NAMES.has(h.name)) },
+          { title: "ストレッチ", items: stretches },
+        ]
+      : [{ title: "", items: shown }];
   const hiddenByGear = word !== "" && shown.length === 0 && matched.length > 0;
   return (
     <div className="flex grow flex-col gap-2 md:gap-4">
@@ -280,24 +290,29 @@ export const HowToList = () => {
       <p role="status" className="sr-only">
         {shown.length}種目
       </p>
-      <ul className="grid grid-cols-3 gap-2 md:grid-cols-4 md:gap-4">
-        {shown.map((h) => (
-          <li key={h.name} className="grid">
-            <button
-              type="button"
-              className="glass grid animate-appear content-start rounded-3xl p-2 text-center transition duration-300 ease-spring active:scale-95 md:p-4"
-              onClick={() => {
-                select(h.name);
-                setOpen(true);
-              }}
-            >
-              <Figure howTo={h} animated={false} />
-              <span className="text-xs font-bold md:text-sm">{h.name}</span>
-              <span className="hidden text-xs text-sub md:block">{h.target}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
+      {sections.map(({ title, items }) => (
+        <Fragment key={title}>
+          {title && <h2 className="pt-2 text-sm font-bold">{title}</h2>}
+          <ul className="grid grid-cols-3 gap-2 md:grid-cols-4 md:gap-4">
+            {items.map((h) => (
+              <li key={h.name} className="grid">
+                <button
+                  type="button"
+                  className="glass grid animate-appear content-start rounded-3xl p-2 text-center transition duration-300 ease-spring active:scale-95 md:p-4"
+                  onClick={() => {
+                    select(h.name);
+                    setOpen(true);
+                  }}
+                >
+                  <Figure howTo={h} animated={false} />
+                  <span className="text-xs font-bold md:text-sm">{h.name}</span>
+                  <span className="hidden text-xs text-sub md:block">{h.target}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Fragment>
+      ))}
       {hiddenByGear && (
         <p className="text-sm text-sub">
           器具を使う種目が見つかりました。「器具なしの種目だけ」をオフにすると表示されます。
