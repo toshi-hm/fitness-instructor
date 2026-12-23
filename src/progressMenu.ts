@@ -16,17 +16,19 @@ const nextValue = (prev: number, base: number, step: number, max: number, gapDay
   return prev >= max ? prev : Math.min(max, prev + step);
 };
 
+/** 自重の目安にできる前回の記録。重りを付けた回やインターバルの回は、回数や秒が少ないので使わない */
+export const lastComparable = (history: Workout[], name: string) =>
+  lastTime(
+    history.filter(
+      (w) => !w.exercises.some((e) => e.name === name && (e.weight_kg || parseRestSeconds(e.note))),
+    ),
+    name,
+  );
+
 const adjustExercise = (exercise: Exercise, history: Workout[], date: string): Exercise => {
   // 休憩の長さを決めた種目（インターバル）は、動く長さとの組み合わせに意味があるので変えない
   if (isStretch(exercise.name) || parseRestSeconds(exercise.note)) return { ...exercise };
-  // 重りを付けた回やインターバルの回は回数や秒が少ないので、目安にしない
-  const comparable = history.filter(
-    (w) =>
-      !w.exercises.some(
-        (e) => e.name === exercise.name && (e.weight_kg || parseRestSeconds(e.note)),
-      ),
-  );
-  const last = lastTime(comparable, exercise.name);
+  const last = lastComparable(history, exercise.name);
   if (!last) return { ...exercise };
   const gapDays = Math.round((Date.parse(date) - Date.parse(last.date)) / 86_400_000);
 
