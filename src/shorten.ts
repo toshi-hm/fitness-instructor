@@ -1,7 +1,7 @@
 import type { Exercise } from "../shared/schema.ts";
 import type { Menu } from "./menus.ts";
 
-const pairedSets = (exercise: Exercise) => exercise.note?.includes("左右1回ずつ");
+const pairedSets = (exercise: Exercise) => /左右\d+回ずつ/.test(exercise.note ?? "");
 
 /** 回数は1回3秒。左右をセットで分ける種目は二重に数えない。 */
 export const estimateSeconds = (exercises: Exercise[], restSeconds = 90) => {
