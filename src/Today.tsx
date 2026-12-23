@@ -61,12 +61,17 @@ const CONDITIONS = ["なし", "悪い", "低め", "ふつう", "良い", "最高
 
 const HealthForm = ({ day }: { day: Day }) => {
   const save = useAction("putHealth");
-  const h = day.health;
+  // 入力を始めたときの記録。途中でヘルスケアから届いても、フォームを作り直して入力を消さない
+  const [editing, setEditing] = useState<Day | null>(null);
+  const h = (editing?.date === day.date ? editing : day).health;
   return (
     <form
       key={JSON.stringify([h?.weight_kg, h?.sleep_hours, h?.steps, h?.condition, h?.note])}
       className="grid grid-cols-3 items-end gap-4"
-      onChange={markUnsaved}
+      onChange={(e) => {
+        markUnsaved(e);
+        if (editing?.date !== day.date) setEditing(day);
+      }}
       onSubmit={(e) => {
         e.preventDefault();
         const target = e.currentTarget;
@@ -93,6 +98,7 @@ const HealthForm = ({ day }: { day: Day }) => {
           {
             onSuccess: () => {
               delete target.dataset.unsaved;
+              setEditing(null);
               dialog?.close();
             },
           },

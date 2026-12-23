@@ -1,13 +1,13 @@
 import { useEffect } from "react";
 
-import { setToast, showToast, useToast } from "./toast.ts";
+import { closeToast, showToastLater, useToast } from "./toast.ts";
 
 /** 画面の下に出す。App に 1 つだけ置く */
 export const Toaster = () => {
   const shown = useToast();
   useEffect(() => {
     if (!shown) return;
-    const timer = setTimeout(() => setToast(null), shown.action ? 7000 : 3000);
+    const timer = setTimeout(closeToast, shown.action ? 7000 : 3000);
     return () => clearTimeout(timer);
   }, [shown]);
   const { text, action } = shown ?? {};
@@ -24,10 +24,10 @@ export const Toaster = () => {
               type="button"
               className="min-h-12 shrink-0 rounded-full px-4 text-accent active:scale-95"
               onClick={() => {
-                setToast(null);
+                closeToast();
                 action.run().then(
-                  () => showToast("元に戻しました"),
-                  () => showToast("元に戻せませんでした。通信を確かめてください"),
+                  () => showToastLater("元に戻しました"),
+                  () => showToastLater("元に戻せませんでした。通信を確かめてください"),
                 );
               }}
             >
