@@ -271,7 +271,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
   const tick = (i: number, set: number) => {
     prepareSound();
     const count = progress.done[i] === set ? set - 1 : set;
-    if (hold?.index === i && count >= hold.set) setHold(null);
+    setHold(null);
     applyDone(i, count, count === set);
   };
 
