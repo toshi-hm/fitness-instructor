@@ -2,9 +2,10 @@ import { type ComponentProps, type ReactNode, useState } from "react";
 
 import { BODY_FIELDS } from "../shared/body.ts";
 import type { Day, Exercise } from "../shared/schema.ts";
-import { formatDate, useHistory, useRecentDays } from "./api.ts";
+import { addDays, formatDate, today, useHistory, useRecentDays } from "./api.ts";
 import { Chart } from "./Chart.tsx";
 import { ErrorText } from "./ErrorText.tsx";
+import { muscleBalance } from "./muscleBalance.ts";
 import { CountUp, Icon, Modal, Segmented, Skeleton, Tile } from "./ui.tsx";
 
 const PERIODS = [7, 30, 90] as const;
@@ -73,6 +74,67 @@ const METRICS = [
   { key: "reps", label: "回数", unit: "回" },
   { key: "minutes", label: "時間", unit: "分" },
 ] as const;
+
+const MuscleTile = ({ days, length }: { days: Day[]; length: number }) => {
+  const { data: history, error } = useHistory();
+  const end = today();
+  const rows = muscleBalance(
+    days.flatMap((d) => d.workouts),
+    history ?? [],
+    addDays(end, 1 - length),
+    end,
+  );
+  const lastLabel = (last: string | null) => {
+    if (last === null) return error ? "取得できません" : history ? "記録なし" : "読み込み中";
+    const ago = Math.round((Date.parse(end) - Date.parse(last)) / 86_400_000);
+    return `${ago === 0 ? "今日" : `${ago}日前`}（${formatDate(last)}）`;
+  };
+  return (
+    <Tile
+      lazy
+      title="部位ごとの運動"
+      summary={
+        <span className="grid w-full gap-2 text-xs">
+          {rows.slice(0, 4).map((r) => (
+            <span key={r.group} className="flex flex-wrap justify-between gap-x-2">
+              <span>{r.group}</span>
+              <span className="num">{r.sets}セット</span>
+            </span>
+          ))}
+          <span className="text-sub">直近{length}日</span>
+        </span>
+      }
+    >
+      <p className="text-sm text-sub">
+        直近{length}日の完了した運動。セット数のない種目は1セットです。
+      </p>
+      {[
+        { title: "筋トレ", items: rows.slice(0, 4) },
+        { title: "有酸素・ストレッチ、その他", items: rows.slice(4) },
+      ].map(({ title, items }) => (
+        <section key={title} className="grid gap-2">
+          <h3 className="text-sm font-bold">{title}</h3>
+          <dl className="grid gap-2">
+            {items.map((r) => (
+              <div key={r.group} className="flex flex-wrap items-center justify-between gap-2">
+                <dt className="text-sm">{r.group}</dt>
+                <dd className="text-right text-sm">
+                  <span className="num font-bold">{r.sets}セット</span>
+                  <span className="block text-xs text-sub">最後の実施: {lastLabel(r.last)}</span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ))}
+      <p className="text-xs text-sub">
+        有酸素・ストレッチは筋トレと分けて表示します。部位が分からない種目は「その他」です。
+        最後の実施日は直近300件の履歴と表示期間の記録から探します。
+      </p>
+      <ErrorText error={error} />
+    </Tile>
+  );
+};
 
 /** 種目ごとの伸び。期間の切り替えとは関係なく、記録のある回をすべて並べる */
 const ExerciseProgress = () => {
@@ -311,6 +373,7 @@ export const Records = () => {
               goal={goals.intake_kcal}
             />
             <ExerciseProgress />
+            <MuscleTile days={days} length={length} />
           </div>
           <Modal title="日ごとの表" open={table} onClose={() => setTable(false)}>
             {table && (
