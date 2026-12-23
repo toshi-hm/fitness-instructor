@@ -85,6 +85,13 @@ test("左右を1セットずつ計る種目との行き来で、行う量が変�
   });
 });
 
+test("セットで数えない種目には、セット数を付けない", () => {
+  expect(buildSwappedExercise({ name: "ウォーキング", minutes: 30 }, "ランニング", [])).toEqual({
+    name: "ランニング",
+    minutes: 20,
+  });
+});
+
 test("重りを付けた前回の回数は使わない", () => {
   const history = [workout([{ name: "スクワット", reps: 5, sets: 3, weight_kg: 60 }])];
   expect(
