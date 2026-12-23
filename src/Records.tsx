@@ -178,6 +178,7 @@ export const Records = () => {
               unit="kg"
               kind="line"
               note="点は測定値、線は直近7日の平均"
+              empty="「今日」の体調に体重を入れると出ます"
               points={days.map((d, i) => ({
                 label: formatDate(d.date),
                 value: weights[i] ?? null,
@@ -198,6 +199,7 @@ export const Records = () => {
               kind="bar"
               note={weekly ? "週ごとの合計" : undefined}
               points={buckets.map((b) => ({ label: b.label, value: sum(b.days.map(minutesOf)) }))}
+              headline={{ value: sum(days.map(minutesOf)), label: "合計" }}
               goal={weekly ? goals.weekly_minutes : null}
             />
             <ChartTile
@@ -206,6 +208,8 @@ export const Records = () => {
               kind="bar"
               note={weekly ? "週ごとの1日平均" : undefined}
               points={average((d) => d.health?.steps)}
+              headline={{ value: mean(days.flatMap((d) => d.health?.steps ?? [])), label: "平均" }}
+              empty="ヘルスケアから届くか、「今日」の体調に入れると出ます"
               goal={goals.steps}
             />
             <ChartTile
@@ -214,12 +218,21 @@ export const Records = () => {
               kind="bar"
               note={weekly ? "週ごとの1日平均" : undefined}
               points={average((d) => d.health?.sleep_hours, 1)}
+              headline={{
+                value: mean(
+                  days.flatMap((d) => d.health?.sleep_hours ?? []),
+                  1,
+                ),
+                label: "平均",
+              }}
+              empty="ヘルスケアから届くか、「今日」の体調に入れると出ます"
             />
             <ChartTile
               title="食べた"
               unit="kcal"
               kind="bar"
               note={`${weekly ? "週ごとの1日平均。" : ""}未推定の食事は含みません`}
+              empty="Muse が食事の kcal を推定すると出ます"
               points={average((d) =>
                 d.meals.some((m) => m.portion > 0 && m.kcal !== null) ? d.intake_kcal : null,
               )}
