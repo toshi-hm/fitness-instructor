@@ -32,6 +32,21 @@ test("前回の内容: 読み込み中にログアウトしたら、書き戻さ
   expect(loadDays("2099-01-10")).toBeUndefined();
 });
 
+test("前回の内容: 保存領域を使えなくても、エラーにしない", () => {
+  const { getItem, setItem, removeItem } = localStorage;
+  const deny = () => {
+    throw new Error("denied");
+  };
+  Object.assign(localStorage, { getItem: deny, setItem: deny, removeItem: deny });
+  try {
+    clearDays();
+    saveDays(data, clearedMark());
+    expect(loadDays("2099-01-10")).toBeUndefined();
+  } finally {
+    Object.assign(localStorage, { getItem, setItem, removeItem });
+  }
+});
+
 test("前回の内容: 別の版のアプリが保存したものと、壊れたものは使わない", () => {
   items.set("days", JSON.stringify({ build: "old", data }));
   expect(loadDays("2099-01-10")).toBeUndefined();
