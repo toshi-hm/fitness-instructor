@@ -1,7 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { EVENT_COLORS, type Workout } from "../shared/schema.ts";
+import { EVENT_COLORS } from "../shared/colors.ts";
+import type { Workout } from "../shared/schema.ts";
 import { today, useAction, useHistory } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
 import { ExerciseRows } from "./ExerciseRows.tsx";

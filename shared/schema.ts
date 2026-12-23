@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { EVENT_COLORS } from "./colors.ts";
+
 const date = z.iso.date();
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "HH:MM");
 const minutes = z.number().int().min(1).max(600);
@@ -38,21 +40,6 @@ export const planSchema = z.strictObject({
 });
 
 export const newWorkoutSchema = workoutInputSchema.extend({ date });
-
-/** 並びは Google カレンダーの colorId（1〜11）の順 */
-export const EVENT_COLORS = [
-  "lavender",
-  "sage",
-  "grape",
-  "flamingo",
-  "banana",
-  "tangerine",
-  "peacock",
-  "graphite",
-  "blueberry",
-  "basil",
-  "tomato",
-] as const;
 
 /** 色・通知・場所は Google 側だけに保存する。省略すると今の設定のまま */
 export const scheduleSchema = z.strictObject({

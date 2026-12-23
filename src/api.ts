@@ -1,5 +1,4 @@
 import {
-  keepPreviousData,
   type QueryClient,
   useMutation,
   useQueries,
@@ -21,6 +20,7 @@ import type {
   Workout,
   WorkoutPatch,
 } from "../shared/schema.ts";
+import { clearDays, clearedMark, loadDays, saveDays, type StoredDays } from "./stored.ts";
 
 /** Google の認可画面から戻ったときの結果。再読み込みで古い結果を出さないよう URL からは消す */
 export const GOOGLE_RESULT = new URLSearchParams(location.search).get("google");
@@ -34,14 +34,21 @@ export class ApiError extends Error {
   }
 }
 
-const request = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
+const request = async <T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  signal?: AbortSignal,
+): Promise<T> => {
   const res = await fetch(`/api/${path}`, {
     method,
+    ...(signal && { signal }),
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   const data = (await res.json().catch(() => null)) as
     (T & { error?: string; issues?: { path: string; message: string }[] }) | null;
   if (!res.ok || data === null) {
+    if (res.status === 401) clearDays();
     const issues = data?.issues?.map((i) => `${i.path}: ${i.message}`).join("、");
     throw new ApiError(res.status, issues || data?.error || `通信エラー（${res.status}）`);
   }
@@ -60,21 +67,34 @@ export const weekOf = (date: string): string[] => {
 /** 日本時間の今日 */
 export const today = (): string => new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
 
-export const formatDate = (date: string): string =>
-  new Intl.DateTimeFormat("ja-JP", {
-    month: "numeric",
-    day: "numeric",
-    weekday: "short",
-    timeZone: "UTC",
-  }).format(Date.parse(date));
+// 作るのが重いので使い回す。記録の画面だけで数百回使う
+const dateFormat = new Intl.DateTimeFormat("ja-JP", {
+  month: "numeric",
+  day: "numeric",
+  weekday: "short",
+  timeZone: "UTC",
+});
+export const formatDate = (date: string): string => dateFormat.format(Date.parse(date));
 
-export const useDays = (from: string, to: string): UseQueryResult<DaysResponse> =>
-  useQuery({
+/** 日付を移動しても画面を空にしない。起動した直後は、前回この端末で見た内容を出す */
+const previousOrStored = (previous: StoredDays | undefined) => previous ?? loadDays(today());
+
+/** date の前後 7 日 */
+export const useDays = (date: string): UseQueryResult<StoredDays> => {
+  const from = addDays(date, -7);
+  const to = addDays(date, 7);
+  return useQuery<StoredDays>({
     queryKey: ["days", from, to],
-    queryFn: () => request<DaysResponse>("GET", `days?from=${from}&to=${to}`),
-    // 日付を移動しても、読み込みのたびに画面を空にしない
-    placeholderData: keepPreviousData,
+    queryFn: async ({ signal }) => {
+      const path = `days?from=${from}&to=${to}`;
+      const mark = clearedMark();
+      const data = await request<DaysResponse>("GET", path, undefined, signal);
+      if (date === today() && data.housekeeper !== "error") saveDays(data, mark);
+      return data;
+    },
+    placeholderData: previousOrStored,
   });
+};
 
 /** 実施した運動を新しい順に最大 300 件。記録の変更で一緒に読み直すよう、キーは days で始める */
 export const useHistory = () =>
@@ -113,7 +133,11 @@ export const useCalendar = (date: string) => {
     queryKey: ["calendar", date],
     queryFn: async () => {
       const result = await request<CalendarResponse>("GET", `calendar/${date}`);
-      if (result.changed) void client.invalidateQueries({ queryKey: ["days"] });
+      if (result.changed) {
+        // 初回の読み込み中だと読み直されず、取り込む前の内容が残る
+        await client.cancelQueries({ queryKey: ["days"] });
+        void client.invalidateQueries({ queryKey: ["days"] });
+      }
       return result;
     },
   });
@@ -138,7 +162,10 @@ export const useGuide = () =>
 
 const actions = {
   login: (input: LoginInput) => request<{ mfa: boolean }>("POST", "session", input),
-  logout: () => request("DELETE", "session"),
+  logout: async () => {
+    await request("DELETE", "session");
+    clearDays();
+  },
   importPlan: (plan: unknown) =>
     request<{ workouts: unknown[]; meals: number }>("PUT", "plans", plan),
   addWorkout: (workout: NewWorkout) => request("POST", "workouts", workout),

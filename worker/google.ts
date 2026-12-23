@@ -1,9 +1,5 @@
-import {
-  type CalendarResponse,
-  EVENT_COLORS,
-  type Schedule,
-  type Workout,
-} from "../shared/schema.ts";
+import { EVENT_COLORS } from "../shared/colors.ts";
+import type { CalendarResponse, Schedule, Workout } from "../shared/schema.ts";
 import { readCookie } from "./auth.ts";
 import { type Env, HttpError } from "./env.ts";
 

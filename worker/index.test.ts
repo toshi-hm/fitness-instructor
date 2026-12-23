@@ -164,6 +164,15 @@ test("認証: 未ログイン・誤ったトークン・短い秘密値を拒否
 
 const login = (input: object) => call("none", "POST", "session", input);
 
+test("無いファイル: 画面の HTML も API の答えも返さず、キャッシュもさせない", async () => {
+  const res = await worker.fetch(
+    new Request("https://fit.test/assets/old.js", { headers: { Cookie: cookie } }),
+    env,
+  );
+  expect(res.status).toBe(404);
+  expect(res.headers.get("Cache-Control")).toBe("no-store");
+});
+
 test("ログイン: housekeeper の本人だけが入れる", async () => {
   expect((await login(LOGIN)).res.headers.get("Set-Cookie")).toContain("__Host-session=");
   expect((await login({ ...LOGIN, password: "bad" })).status).toBe(401);

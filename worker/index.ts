@@ -368,6 +368,8 @@ export default {
   fetch: async (req: Request, env: Env): Promise<Response> => {
     const url = new URL(req.url);
     try {
+      // 無いファイルに画面の HTML を返すと、_headers の長期キャッシュで JS として残ってしまう
+      if (!url.pathname.startsWith("/api/")) throw new HttpError(404, "Not found");
       if (req.method === "POST" && url.pathname === "/api/session") {
         const result = await verifyOwner(env, await readBody(req, loginSchema));
         if (result === "mfa") return json({ mfa: true });
