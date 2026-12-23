@@ -2,6 +2,7 @@ import { type ComponentProps, type ReactNode, useState } from "react";
 
 import { BODY_FIELDS } from "../shared/body.ts";
 import type { Day, Exercise } from "../shared/schema.ts";
+import { activity } from "./activity.ts";
 import { addDays, formatDate, today, useHistory, useRecentDays } from "./api.ts";
 import { Chart } from "./Chart.tsx";
 import { ErrorText } from "./ErrorText.tsx";
@@ -34,6 +35,112 @@ const ChartTile = (props: ComponentProps<typeof Chart>) => (
     <Chart {...props} />
   </Tile>
 );
+
+const ActivityGrid = ({
+  calendar,
+  end,
+}: {
+  calendar: ReturnType<typeof activity>["calendar"];
+  end: string;
+}) => (
+  <span aria-hidden="true" className="grid w-full grid-flow-col grid-cols-12 grid-rows-7">
+    {calendar.flat().map((d) => (
+      <span
+        key={d.date}
+        className={`aspect-square rounded-sm border border-panel ${
+          d.minutes === null
+            ? ""
+            : d.minutes === 0
+              ? "bg-line/40"
+              : d.minutes < 30
+                ? "bg-accent/30"
+                : d.minutes < 60
+                  ? "bg-accent/60"
+                  : "bg-accent"
+        } ${d.date === end ? "outline -outline-offset-1 outline-ink" : ""}`}
+      />
+    ))}
+  </span>
+);
+
+const ActivityTile = () => {
+  const { data: history, error } = useHistory();
+  const end = today();
+  const result = activity(history ?? [], end);
+  const status = error ? (
+    <ErrorText error={error} />
+  ) : !history ? (
+    <span className="text-sm text-sub">読み込み中</span>
+  ) : null;
+  return (
+    <Tile
+      lazy
+      title="運動した日"
+      summary={
+        <span className="grid w-full gap-2">
+          {status ?? <span className="num text-sm font-bold">{result.streak}週つづいています</span>}
+          <ActivityGrid calendar={result.calendar} end={end} />
+          <span className="text-xs text-sub">直近12週</span>
+        </span>
+      }
+    >
+      {status ?? (
+        <>
+          <dl className="grid grid-cols-2 gap-4">
+            {[
+              ["今週の運動", `${result.thisWeek}日`],
+              ["履歴内の最長", `${result.longest}週`],
+            ].map(([label, value]) => (
+              <div key={label}>
+                <dt className="text-xs text-sub">{label}</dt>
+                <dd className="num text-xl font-bold">{value}</dd>
+              </div>
+            ))}
+          </dl>
+          <p className="text-sm font-bold">{result.streak}週つづいています</p>
+          <p className="text-xs text-sub">
+            週に1日以上の運動で1週。今週がまだでも、先週までの続きは残ります。
+          </p>
+          <div className="flex items-start gap-2">
+            <div aria-hidden="true" className="grid self-stretch grid-rows-7 text-xs text-sub">
+              {["月", "火", "水", "木", "金", "土", "日"].map((day) => (
+                <span key={day} className="grid items-center">
+                  {day}
+                </span>
+              ))}
+            </div>
+            <ActivityGrid calendar={result.calendar} end={end} />
+          </div>
+          <p className="text-xs text-sub">
+            左から月曜はじまりの12週。枠は今日、濃さは1〜29分・30〜59分・60分以上です。
+            未来の日は空欄です。集計は直近300件の履歴内で、古い記録を含まない場合があります。
+          </p>
+          {!result.hasRecords && (
+            <p className="text-sm text-sub">運動を実施すると、ここに運動した日が並びます。</p>
+          )}
+          <section className="grid gap-2">
+            <h3 className="text-sm font-bold">日ごとの運動時間</h3>
+            <dl className="divide-y divide-line">
+              {result.calendar
+                .flat()
+                .filter((d) => d.minutes !== null)
+                .toReversed()
+                .map((d) => (
+                  <div key={d.date} className="flex justify-between gap-2 py-2 text-sm">
+                    <dt>
+                      <time dateTime={d.date}>{d.date}</time>
+                      {d.date === end ? " 今日" : ""}
+                    </dt>
+                    <dd className="num">{d.minutes}分</dd>
+                  </div>
+                ))}
+            </dl>
+          </section>
+        </>
+      )}
+    </Tile>
+  );
+};
 
 const Summary = ({ days, goalWeight }: { days: Day[]; goalWeight: number | null }) => {
   const done = days.flatMap((d) => d.workouts.filter((w) => w.status === "done"));
@@ -374,6 +481,7 @@ export const Records = () => {
             />
             <ExerciseProgress />
             <MuscleTile days={days} length={length} />
+            <ActivityTile />
           </div>
           <Modal title="日ごとの表" open={table} onClose={() => setTable(false)}>
             {table && (
