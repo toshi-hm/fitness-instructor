@@ -15,12 +15,11 @@ enum HealthSync {
   private static let bmi = HKQuantityType(.bodyMassIndex)
   private static let leanMass = HKQuantityType(.leanBodyMass)
   private static let heartRate = HKQuantityType(.heartRate)
-  private static let basal = HKQuantityType(.basalEnergyBurned)
   private static let sleep = HKCategoryType(.sleepAnalysis)
 
   static func authorize() async throws {
     try await store.requestAuthorization(toShare: [], read: [
-      steps, active, weight, bodyFat, bmi, leanMass, heartRate, basal, sleep,
+      steps, active, weight, bodyFat, bmi, leanMass, heartRate, sleep,
     ])
   }
 
@@ -54,13 +53,14 @@ enum HealthSync {
     ).result(for: store).map { ($0.startDate, $0.quantity.doubleValue(for: unit)) }
   }
 
-  /// 体脂肪率を書き込んだアプリ。心拍数と基礎代謝は Watch も記録するので、体重計の分だけを選ぶのに使う
+  /// 体脂肪率か除脂肪体重を書き込んだアプリ。心拍数は Watch も記録するので、体重計の分だけを選ぶのに使う
   private static func scales(from: Date, to: Date) async throws -> Set<HKSource> {
     let measured = try await HKSampleQueryDescriptor(
-      predicates: [
+      // 片方の読み取りが許可されていなくても見分けられるよう、両方を見る
+      predicates: [bodyFat, leanMass].map {
         .quantitySample(
-          type: bodyFat, predicate: HKQuery.predicateForSamples(withStart: from, end: to))
-      ],
+          type: $0, predicate: HKQuery.predicateForSamples(withStart: from, end: to))
+      },
       sortDescriptors: []
     ).result(for: store)
     return Set(measured.map(\.sourceRevision.source))
@@ -115,11 +115,6 @@ enum HealthSync {
         ? []
         : try await samples(
           heartRate, .count().unitDivided(by: .minute()), from: from, to: now, sources: scales),
-      // 1 日分の値だけを使う。途中までの消費を基礎代謝と取り違えない
-      bmr: scales.isEmpty
-        ? []
-        : try await samples(basal, .kilocalorie(), from: from, to: now, sources: scales)
-          .filter { $0.value >= 300 },
       sleep: sleeps.map { ($0.startDate, $0.endDate) })
 
     var request = URLRequest(url: url, timeoutInterval: 25)
