@@ -652,11 +652,53 @@ const normalize = (name: string) =>
     .replace(/\(.*?\)|[\s・]/g, "")
     .replaceAll("ひざ", "膝");
 
-/** 名前・別の呼び方・部位に、ことばを含む種目。ひらがなとカタカナは区別しない */
+/** 種目名と部位に出てくる漢字の読み。上から順に置き換えるので、長いことばを先に書く */
+const READINGS = Object.entries({
+  長座前屈: "ちょうざぜんくつ",
+  わき腹: "わきばら",
+  お腹: "おなか",
+  腹筋: "ふっきん",
+  懸垂: "けんすい",
+  背中: "せなか",
+  体幹: "たいかん",
+  上体: "じょうたい",
+  心肺: "しんぱい",
+  散歩: "さんぽ",
+  自重: "じじゅう",
+  上側: "うえがわ",
+  下側: "したがわ",
+  上げ: "あげ",
+  立て: "たて",
+  伏せ: "ふせ",
+  力こぶ: "ちからこぶ",
+  二の: "にの",
+  太: "ふと",
+  尻: "しり",
+  胸: "むね",
+  肩: "かた",
+  腕: "うで",
+  腰: "こし",
+  脚: "あし",
+  足: "あし",
+  膝: "ひざ",
+  裏: "うら",
+  横: "よこ",
+  奥: "おく",
+});
+
+/** 読みだけのひらがなにする */
+export const toReading = (text: string) =>
+  READINGS.reduce((t, [kanji, kana]) => t.replaceAll(kanji, kana), normalize(text));
+
+/** 名前・別の呼び方・部位に、ことばを含む種目。かなの種類は区別せず、漢字は読みでも見つかる */
 export const searchHowTo = (word: string) => {
   const key = normalize(word);
+  const reading = toReading(word);
   return HOW_TO.filter((h) =>
-    [h.name, h.target, ...(h.aliases ?? [])].some((text) => normalize(text).includes(key)),
+    // 部位は 1 つずつ比べる。つなげると「お腹・体幹」が「かた」に一致する
+    [h.name, ...h.target.split("・"), ...(h.aliases ?? [])].some(
+      (text) => normalize(text).includes(key) || toReading(text).includes(reading),
+    ),
   );
 };
 
