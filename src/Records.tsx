@@ -78,7 +78,12 @@ const ExerciseProgress = () => {
   const { data: history = [], error } = useHistory();
   const [selected, setSelected] = useState("");
   const all = history.flatMap((w) =>
-    w.exercises.map((e): Exercise & { date: string } => ({ ...e, date: w.date })),
+    w.exercises.map((e): Exercise & { date: string } => ({
+      ...e,
+      // ランニングなど 1 種目だけの運動は、種目に時間が無くても運動の時間がその種目の時間
+      minutes: e.minutes ?? (w.exercises.length === 1 && !e.reps ? w.minutes : null),
+      date: w.date,
+    })),
   );
   const count = (name: string) => all.filter((e) => e.name === name).length;
   const names = [...new Set(all.map((e) => e.name))].sort((a, b) => count(b) - count(a));
