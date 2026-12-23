@@ -967,15 +967,15 @@ export const HOW_TO: HowTo[] = [
     ],
     poses: [
       {
-        hip: [50, 56],
-        torso: -66,
+        hip: [51, 54.3],
+        torso: -70,
         leg: { to: [38, 90], bend: -1 },
         arm: { to: [85, 36], bend: 1 },
         toe: 25,
       },
       {
-        hip: [60, 59],
-        torso: -54,
+        hip: [58, 57.8],
+        torso: -58,
         leg: { to: [38, 90], bend: -1 },
         arm: { to: [85, 36], bend: 1 },
         toe: 35,
@@ -1641,11 +1641,11 @@ export const HOW_TO: HowTo[] = [
     ],
     poses: [
       {
-        hip: [46, 69],
-        torso: -8,
-        leg: { to: [32, 90], bend: -1 },
+        hip: [46, 65],
+        torso: -4,
+        leg: { to: [28, 85], bend: -1 },
         arm: { to: [72, 90], bend: 1 },
-        toe: 170,
+        toe: 75,
       },
     ],
   },
@@ -2241,10 +2241,10 @@ export const HOW_TO: HowTo[] = [
     ],
     tips: ["肩をすくめず、肩甲骨ごと動かす意識で行う。", "痛みがあるときは、円を小さくする。"],
     poses: [
-      { ...STAND, hip: [58, 57], arm: [0, 0] },
-      { ...STAND, hip: [58, 57], arm: [-90, -90] },
-      { ...STAND, hip: [58, 57], arm: [180, 180] },
-      { ...STAND, hip: [58, 57], arm: [90, 90] },
+      { ...STAND, hip: [58, 54], arm: [-65, -115] },
+      { ...STAND, hip: [58, 54], arm: [0, 0] },
+      { ...STAND, hip: [58, 54], arm: [90, 90] },
+      { ...STAND, hip: [58, 54], arm: [180, 180] },
     ],
   },
 ];
