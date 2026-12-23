@@ -295,6 +295,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
   const progressRef = useRef(progress);
   const restSecondsRef = useRef(restSeconds);
   const autoNextRef = useRef(autoNext);
+  const voiceRef = useRef(voice);
   const orderRef = useRef(order);
   const pickedRef = useRef(picked);
   const finishingRef = useRef(finishing);
@@ -309,6 +310,9 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
   useEffect(() => {
     autoNextRef.current = autoNext;
   }, [autoNext]);
+  useEffect(() => {
+    voiceRef.current = voice;
+  }, [voice]);
   useEffect(() => {
     orderRef.current = order;
   }, [order]);
@@ -367,19 +371,30 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
   const canAutoStart = () =>
     autoNextRef.current && !finishingRef.current && !dialog.current?.querySelector("dialog[open]");
 
-  const startHold = useCallback(
-    (next: Hold, keepVoice = false) => {
-      if (holdRef.current) return;
-      holdRef.current = next;
-      prepareSound();
-      if (voice) prepareVoice();
-      if (!keepVoice) stopVoice();
-      setNow(next.end - next.total * 1000);
-      setRest(null);
-      setHold(next);
-    },
-    [voice],
-  );
+  const startHold = useCallback((next: Hold, keepVoice = false) => {
+    if (holdRef.current) return;
+    holdRef.current = next;
+    prepareSound();
+    if (voiceRef.current) prepareVoice();
+    if (!keepVoice) stopVoice();
+    setNow(next.end - next.total * 1000);
+    setRest(null);
+    setHold(next);
+  }, []);
+
+  const sayNext = () => {
+    const { exercises, done } = progressRef.current;
+    const cue = voiceRef.current && nextExerciseCue(exercises, done, pickedRef.current);
+    if (cue) speak(cue);
+  };
+
+  /** 休憩のあと、次のセットを自動で始める。始めなければ false */
+  const startNext = useCallback(() => {
+    const { exercises, done } = progressRef.current;
+    const target = canAutoStart() ? nextAutoStart(exercises, done, pickedRef.current) : null;
+    if (target) startHold(toHold(target), true);
+    return target !== null;
+  }, [startHold]);
 
   const applyDone = (i: number, count: number, startRest: boolean, fromTimer = false) => {
     const p = progressRef.current;
@@ -397,34 +412,18 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
   useEffect(() => {
     if (!rest) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // 自動で始めるときは、画面に戻るまで待つ
+    const waiting = () =>
+      rest.auto && autoNextRef.current && document.visibilityState !== "visible";
     const finishRest = () => {
-      if (document.visibilityState !== "visible") return;
+      if (waiting()) return;
       if (sound) beep();
-      if (voice) {
-        const next = nextExerciseCue(
-          progressRef.current.exercises,
-          progressRef.current.done,
-          pickedRef.current,
-        );
-        if (next) speak(next);
-      }
-      if (rest.auto && canAutoStart()) {
-        const target = nextAutoStart(
-          progressRef.current.exercises,
-          progressRef.current.done,
-          pickedRef.current,
-        );
-        if (target) {
-          startHold(toHold(target), true);
-          return;
-        }
-      }
-      setRest(null);
+      sayNext();
+      if (!rest.auto || !startNext()) setRest(null);
     };
     const schedule = () => {
       clearTimeout(timer);
-      if (document.visibilityState !== "visible") return;
-      timer = setTimeout(finishRest, Math.max(0, rest.end - Date.now()));
+      if (!waiting()) timer = setTimeout(finishRest, Math.max(0, rest.end - Date.now()));
     };
     schedule();
     document.addEventListener("visibilitychange", schedule);
@@ -432,7 +431,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", schedule);
     };
-  }, [rest, sound, voice, startHold]);
+  }, [rest, sound, startNext]);
 
   useEffect(() => {
     lastCueRef.current = null;
@@ -963,26 +962,8 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                       className="btn"
                       onClick={() => {
                         stopVoice();
-                        if (rest.auto && canAutoStart()) {
-                          const target = nextAutoStart(
-                            progressRef.current.exercises,
-                            progressRef.current.done,
-                            pickedRef.current,
-                          );
-                          if (target) {
-                            if (voice) {
-                              const next = nextExerciseCue(
-                                progressRef.current.exercises,
-                                progressRef.current.done,
-                                pickedRef.current,
-                              );
-                              if (next) speak(next);
-                            }
-                            startHold(toHold(target), true);
-                            return;
-                          }
-                        }
-                        setRest(null);
+                        if (rest.auto && startNext()) sayNext();
+                        else setRest(null);
                       }}
                     >
                       とばす
