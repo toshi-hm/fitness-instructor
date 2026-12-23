@@ -41,15 +41,16 @@ final class HealthModel {
 
 struct HealthView: View {
   let health: HealthModel
-  let send: () -> Void
+  let send: () async -> Void
   @State private var input = ""
+  @State private var showsResult = false
 
   var body: some View {
     NavigationStack {
       Form {
         if health.hasToken {
           Section {
-            Button(action: send) {
+            Button(action: sendAndTell) {
               Text(health.sending ? "送信中…" : "今すぐ送る").frame(maxWidth: .infinity)
             }
             .buttonStyle(.glassProminent)
@@ -85,7 +86,7 @@ struct HealthView: View {
           Button(health.hasToken ? "トークンを入れ替える" : "保存して送る") {
             if health.save(token: input) {
               input = ""
-              send()
+              sendAndTell()
             }
           }
           .disabled(input.isEmpty || health.sending)
@@ -101,6 +102,21 @@ struct HealthView: View {
         }
       }
       .navigationTitle("ヘルスケア")
+      .alert(
+        health.failed ? "送信できませんでした" : "送信が完了しました", isPresented: $showsResult
+      ) {
+        Button("OK") {}
+      } message: {
+        Text(health.message)
+      }
+    }
+  }
+
+  /// 自分で押したときだけ結果を知らせる。開くたびの自動送信では出さない
+  private func sendAndTell() {
+    Task {
+      await send()
+      showsResult = true
     }
   }
 
