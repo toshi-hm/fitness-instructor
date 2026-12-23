@@ -1,14 +1,14 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { type PointerEvent, useState } from "react";
+import { type PointerEvent, useRef, useState } from "react";
 
-import { ApiError, GOOGLE_RESULT, useAction, useGoogle } from "./api.ts";
+import { ApiError, GOOGLE_RESULT, today, useAction, useGoogle } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
 import { HowToList } from "./HowTo.tsx";
 import { navigate, setPrefs, usePrefs } from "./prefs.ts";
 import { Records } from "./Records.tsx";
 import { Settings } from "./Settings.tsx";
 import { showUnsaved, useDrag, useSwipe } from "./swipe.ts";
-import { Today } from "./Today.tsx";
+import { DayHeader, Today } from "./Today.tsx";
 import { Icon, Modal, RadioList, Slider, Switch } from "./ui.tsx";
 
 const TABS = [
@@ -148,28 +148,27 @@ export const App = () => {
   // ログイン状態の確認も兼ねる
   const session = useGoogle();
   const index = TABS.findIndex((t) => t.id === tab);
+  // 「今日」に来たときは、いつも今日の日付から始める
+  const [date, setDate] = useState(today);
+  const show = (next: Tab) => {
+    setTab(next);
+    if (next === "today") setDate(today());
+    scrollTo(0, 0);
+  };
   // 「今日」の中のスワイプは日付の移動に使う（Today.tsx）
   const neighbor = (step: number) => {
     const next = tab === "today" ? undefined : TABS[index + step];
-    return (
-      next &&
-      (() => {
-        setTab(next.id);
-        scrollTo(0, 0);
-      })
-    );
+    return next && (() => show(next.id));
   };
-  const swipe = useSwipe(neighbor(-1), neighbor(1));
+  const tabBar = useRef<HTMLElement>(null);
+  const swipe = useSwipe(neighbor(-1), neighbor(1), { indicatorRef: tabBar });
   const select = (next: Tab) => {
     setMenuOpen(false);
-    if (next === tab) return;
-    navigate(
-      () => {
-        setTab(next);
-        scrollTo(0, 0);
-      },
-      TABS.findIndex((t) => t.id === next) < index ? "back" : "forward",
-    );
+    if (next === tab) {
+      show(next);
+      return;
+    }
+    navigate(() => show(next), TABS.findIndex((t) => t.id === next) < index ? "back" : "forward");
   };
   // タブの上で指をすべらせると、選んだ印がついてくる
   const [slide, setSlide] = useState<number | null>(null);
@@ -189,15 +188,6 @@ export const App = () => {
   );
   if (session.error instanceof ApiError && session.error.status === 401) return <Login />;
   const { label, view: View } = TABS[index] ?? TABS[0];
-  const menu = (
-    <button
-      className="btn-icon glass lg:hidden"
-      aria-label="メニューを開く"
-      onClick={() => setMenuOpen(true)}
-    >
-      <Icon path="M4 7h16M4 12h16M4 17h10" />
-    </button>
-  );
   return (
     <>
       <aside className="glass-float fixed inset-y-4 left-4 hidden w-64 overflow-y-auto rounded-4xl p-4 lg:block">
@@ -210,27 +200,34 @@ export const App = () => {
 
       <div className="overflow-x-clip lg:pl-72">
         <div className="mx-auto max-w-6xl flex min-h-dvh flex-col px-4 pt-[max(8px,env(safe-area-inset-top))] pb-[calc(max(16px,env(safe-area-inset-bottom))+72px)] md:px-6 lg:px-8 lg:pt-6 lg:pb-6">
+          <header className="flex min-h-12 items-center gap-2">
+            <button
+              className="btn-icon glass lg:hidden"
+              aria-label="メニューを開く"
+              onClick={() => setMenuOpen(true)}
+            >
+              <Icon path="M4 7h16M4 12h16M4 17h10" />
+            </button>
+            {View ? (
+              <h1 key={tab} className="animate-fade pl-2 text-xl font-bold lg:pl-0">
+                {label}
+              </h1>
+            ) : (
+              <DayHeader date={date} onSelect={setDate} />
+            )}
+          </header>
           <main
-            className="flex grow flex-col gap-2 md:gap-4"
+            className="flex grow flex-col pt-2 md:pt-4"
             style={{ viewTransitionName: "page" }}
             {...swipe}
           >
-            {View ? (
-              <>
-                <header className="flex min-h-12 items-center gap-4">
-                  {menu}
-                  <h1 className="text-xl font-bold">{label}</h1>
-                </header>
-                <View />
-              </>
-            ) : (
-              <Today menu={menu} />
-            )}
+            {View ? <View /> : <Today date={date} onSelect={setDate} />}
           </main>
         </div>
       </div>
 
       <nav
+        ref={tabBar}
         aria-label="タブ"
         className="glass-float fixed inset-x-4 bottom-[max(16px,env(safe-area-inset-bottom))] mx-auto max-w-md rounded-full p-2 lg:hidden"
         style={{ viewTransitionName: "tabs" }}
@@ -238,8 +235,10 @@ export const App = () => {
         <div className="relative grid grid-cols-4" {...tabDrag}>
           <span
             aria-hidden="true"
-            className={`absolute inset-y-0 left-0 w-1/4 rounded-full bg-soft ease-spring ${slide === null ? "transition-transform duration-500" : ""}`}
-            style={{ transform: `translateX(${(slide ?? index) * 100}%)` }}
+            className={`absolute inset-y-0 left-0 w-1/4 rounded-full bg-soft ease-spring in-data-dragging:transition-none ${slide === null ? "transition-transform duration-500" : ""}`}
+            style={{
+              transform: `translateX(calc(clamp(0, ${slide ?? index} + var(--drag, 0), ${TABS.length - 1}) * 100%))`,
+            }}
           />
           {TABS.map((t) => (
             <button

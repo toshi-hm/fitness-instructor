@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 
 import type { Day, DaysResponse, Goals, Meal } from "../shared/schema.ts";
 import {
@@ -14,8 +14,7 @@ import {
 import { ErrorText } from "./ErrorText.tsx";
 import { Progress } from "./Goals.tsx";
 import { MuseExchange } from "./MuseExchange.tsx";
-import { navigate } from "./prefs.ts";
-import { markUnsaved, useSwipe } from "./swipe.ts";
+import { markUnsaved, useEnter, useSwipe } from "./swipe.ts";
 import { Icon, Menu, Modal, Segmented, Skeleton, Tile } from "./ui.tsx";
 import { WeekStrip } from "./WeekStrip.tsx";
 import { AddWorkout, WorkoutRow } from "./Workouts.tsx";
@@ -287,112 +286,157 @@ const remaining = (day: Day, goals: Goals, weekMinutes: number) => {
   return goals.weekly_minutes === null ? "" : "今週の運動は目標達成";
 };
 
-export const Today = ({ menu }: { menu: ReactNode }) => {
-  const [date, setDate] = useState(today);
+const weekMinutesOf = (days: Day[], date: string) => {
+  const week = weekOf(date);
+  return days
+    .filter((d) => week.includes(d.date))
+    .flatMap((d) => d.workouts.filter((w) => w.status === "done"))
+    .reduce((sum, w) => sum + w.minutes, 0);
+};
+
+interface DateProps {
+  date: string;
+  onSelect: (date: string) => void;
+}
+
+/** 「今日」の見出し。日付が変わっても、ボタンの位置は動かさない */
+export const DayHeader = ({ date, onSelect }: DateProps) => {
+  const { data } = useDays(date);
+  const day = data?.days.find((d) => d.date === date);
+  const isToday = date === today();
+  const title = (
+    <span key={date} className="block animate-fade text-lg leading-tight">
+      {formatDate(date)}
+    </span>
+  );
+  return (
+    <>
+      <button className="btn-icon" aria-label="前の日" onClick={() => onSelect(addDays(date, -1))}>
+        <Icon path="M15 6l-6 6 6 6" />
+      </button>
+      <div className="min-w-0 flex-1 text-center">
+        <h1 className="font-bold">
+          {isToday ? (
+            title
+          ) : (
+            <button className="min-h-12 w-full rounded-2xl" onClick={() => onSelect(today())}>
+              {title}
+              <span className="block text-xs font-semibold text-accent">今日へ戻る</span>
+            </button>
+          )}
+        </h1>
+        <p role="status" className="truncate text-xs text-sub">
+          {data?.stored
+            ? "前回の内容・更新中"
+            : data && day && isToday && remaining(day, data.goals, weekMinutesOf(data.days, date))}
+        </p>
+      </div>
+      <button className="btn-icon" aria-label="次の日" onClick={() => onSelect(addDays(date, 1))}>
+        <Icon path="M9 6l6 6-6 6" />
+      </button>
+    </>
+  );
+};
+
+/** 続けて週を送り、まだ読めていない日に来た間も、目標の輪を残すための空の値 */
+const NO_DAY: Day = {
+  date: "",
+  meals: [],
+  workouts: [],
+  health: null,
+  intake_kcal: 0,
+  intake_protein_g: 0,
+  unestimated_meals: 0,
+  burned_kcal: 0,
+};
+
+export const Today = ({ date, onSelect }: DateProps) => {
   const [dialog, setDialog] = useState<"add" | "muse" | null>(null);
   const { data, error } = useDays(date);
   // 記録の読み込みを待たず、同時に読み始める。表示は Calendar で行う
   useCalendar(date);
   const day = data?.days.find((d) => d.date === date);
 
-  const select = (next: string) => {
-    if (next !== date) navigate(() => setDate(next), next < date ? "back" : "forward");
-  };
+  // 日付で動かすのは運動・食事・体調だけ。週のグラフと目標の輪は、その場で値と印が変わる
+  const root = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
+  useEnter(content, date);
   const swipe = useSwipe(
-    () => setDate(addDays(date, -1)),
-    () => setDate(addDays(date, 1)),
+    () => onSelect(addDays(date, -1)),
+    () => onSelect(addDays(date, 1)),
+    { targetRef: content, indicatorRef: root },
   );
-  const week = weekOf(date);
-  const weekMinutes =
-    data?.days
-      .filter((d) => week.includes(d.date))
-      .flatMap((d) => d.workouts.filter((w) => w.status === "done"))
-      .reduce((sum, w) => sum + w.minutes, 0) ?? 0;
 
   return (
-    <div className="flex grow flex-col gap-2 md:gap-4" {...swipe}>
-      <header className="flex min-h-12 items-center gap-2">
-        {menu}
-        <button className="btn-icon" aria-label="前の日" onClick={() => select(addDays(date, -1))}>
-          <Icon path="M15 6l-6 6 6 6" />
-        </button>
-        <div className="min-w-0 flex-1 text-center">
-          <h1 className="text-lg leading-tight font-bold">{formatDate(date)}</h1>
-          <p role="status" className="truncate text-xs text-sub">
-            {data?.stored
-              ? "前回の内容・更新中"
-              : data && day && date === today() && remaining(day, data.goals, weekMinutes)}
-          </p>
-        </div>
-        {date !== today() && (
-          <button className="btn animate-pop" onClick={() => select(today())}>
-            今日
-          </button>
-        )}
-        <button className="btn-icon" aria-label="次の日" onClick={() => select(addDays(date, 1))}>
-          <Icon path="M9 6l6 6-6 6" />
-        </button>
-      </header>
+    <div ref={root} className="flex grow flex-col gap-2 md:gap-4" {...swipe}>
       <ErrorText error={error} />
-      {!day && !error && <Skeleton />}
-      {data && day && (
+      {!data && !error && <Skeleton />}
+      {data && (
         // 古い内容をもとに記録や変更をしないよう、最新が届くまでは見るだけにする
         <div
           className="flex grow flex-col gap-2 md:gap-4 lg:grid lg:grid-cols-[2fr_3fr]"
           inert={data.stored}
         >
           <div className="grid content-start gap-2 md:gap-4">
-            <WeekStrip days={data.days} date={date} onSelect={select} onSwipe={setDate} />
-            <Progress day={day} goals={data.goals} weekMinutes={weekMinutes} />
+            <WeekStrip days={data.days} date={date} onSelect={onSelect} />
+            <Progress
+              day={day ?? NO_DAY}
+              goals={data.goals}
+              weekMinutes={weekMinutesOf(data.days, date)}
+            />
           </div>
 
-          <div className="flex min-w-0 grow flex-col gap-2 md:gap-4">
-            <section className="panel relative z-10 flex grow flex-col py-2">
-              <header className="flex items-center gap-2">
-                <h2 className="shrink-0 font-bold">
-                  運動{day.workouts.length > 1 && ` ${day.workouts.length}件`}
-                </h2>
-                <div className="min-w-0 flex-1">
-                  <Calendar key={date} date={date} />
+          {day ? (
+            <div ref={content} className="flex min-w-0 grow flex-col gap-2 md:gap-4">
+              <section className="panel relative z-10 flex grow flex-col py-2">
+                <header className="flex items-center gap-2">
+                  <h2 className="shrink-0 font-bold">
+                    運動{day.workouts.length > 1 && ` ${day.workouts.length}件`}
+                  </h2>
+                  <div className="min-w-0 flex-1">
+                    <Calendar key={date} date={date} />
+                  </div>
+                  <Menu
+                    label="運動の追加と相談"
+                    icon="M12 5v14M5 12h14"
+                    items={[
+                      { label: "運動を追加する", onSelect: () => setDialog("add") },
+                      { label: "Muse に相談する", onSelect: () => setDialog("muse") },
+                    ]}
+                  />
+                </header>
+                {/* 残りの高さに収め、入りきらない運動だけをこの中でスクロールする */}
+                <div className="-mx-4 h-0 min-h-28 grow touch-pan-y px-4 short:min-h-20 divide-y divide-line overflow-y-auto">
+                  {day.workouts.length === 0 && (
+                    <p className="py-2 text-sm text-sub">
+                      まだありません。＋から追加するか、Muse に提案してもらってください。
+                    </p>
+                  )}
+                  {day.workouts.map((w) => (
+                    <WorkoutRow key={w.id} workout={w} only={day.workouts.length === 1} />
+                  ))}
                 </div>
-                <Menu
-                  label="運動の追加と相談"
-                  icon="M12 5v14M5 12h14"
-                  items={[
-                    { label: "運動を追加する", onSelect: () => setDialog("add") },
-                    { label: "Muse に相談する", onSelect: () => setDialog("muse") },
-                  ]}
-                />
-              </header>
-              {/* 残りの高さに収め、入りきらない運動だけをこの中でスクロールする */}
-              <div className="-mx-4 h-0 min-h-28 grow touch-pan-y px-4 short:min-h-20 divide-y divide-line overflow-y-auto">
-                {day.workouts.length === 0 && (
-                  <p className="py-2 text-sm text-sub">
-                    まだありません。＋から追加するか、Muse に提案してもらってください。
-                  </p>
-                )}
-                {day.workouts.map((w) => (
-                  <WorkoutRow key={w.id} workout={w} only={day.workouts.length === 1} />
-                ))}
+              </section>
+              <div className="grid grid-cols-2 gap-2 md:gap-4">
+                <Meals key={`meals-${date}`} day={day} status={data.housekeeper} />
+                <HealthTile key={`health-${date}`} day={day} />
               </div>
-            </section>
-            <div className="grid grid-cols-2 gap-2 md:gap-4">
-              <Meals key={`meals-${date}`} day={day} status={data.housekeeper} />
-              <HealthTile key={`health-${date}`} day={day} />
+              <AddWorkout
+                key={date}
+                date={date}
+                open={dialog === "add"}
+                onClose={() => setDialog(null)}
+              />
+              <MuseExchange
+                data={data}
+                date={date}
+                open={dialog === "muse"}
+                onClose={() => setDialog(null)}
+              />
             </div>
-            <AddWorkout
-              key={date}
-              date={date}
-              open={dialog === "add"}
-              onClose={() => setDialog(null)}
-            />
-            <MuseExchange
-              data={data}
-              date={date}
-              open={dialog === "muse"}
-              onClose={() => setDialog(null)}
-            />
-          </div>
+          ) : (
+            !error && <Skeleton />
+          )}
         </div>
       )}
     </div>
