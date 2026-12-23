@@ -690,16 +690,23 @@ const READINGS = Object.entries({
 export const toReading = (text: string) =>
   READINGS.reduce((t, [kanji, kana]) => t.replaceAll(kanji, kana), normalize(text));
 
-/** 名前・別の呼び方・部位に、ことばを含む種目。かなの種類は区別せず、漢字は読みでも見つかる */
-export const searchHowTo = (word: string) => {
-  const key = normalize(word);
-  const reading = toReading(word);
-  return HOW_TO.filter((h) =>
+/** 名前・別の呼び方・部位に、すべてのことばを含む種目。かなの種類は区別せず、漢字は読みでも見つかる */
+export const searchHowTo = (query: string) => {
+  const words = query
+    .normalize("NFKC")
+    .split(/[\s・()]+/)
+    .filter(Boolean);
+  if (words.length === 0) return [];
+  return HOW_TO.filter((h) => {
     // 部位は 1 つずつ比べる。つなげると「お腹・体幹」が「かた」に一致する
-    [h.name, ...h.target.split("・"), ...(h.aliases ?? [])].some(
-      (text) => normalize(text).includes(key) || toReading(text).includes(reading),
-    ),
-  );
+    const texts = [h.name, ...h.target.split("・"), ...(h.aliases ?? [])];
+    return words.every((word) =>
+      texts.some(
+        (text) =>
+          normalize(text).includes(normalize(word)) || toReading(text).includes(toReading(word)),
+      ),
+    );
+  });
 };
 
 /** 種目名に合うやり方。同じ名前が無ければ、名前に含まれるいちばん長い種目を近いものとして返す */

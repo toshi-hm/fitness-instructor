@@ -23,6 +23,10 @@ test("やり方の検索: ひらがなとカタカナを区別しない", () => 
   expect(names("フクラハギ")).toEqual(["カーフレイズ"]);
   expect(names("ヒザつき")).toEqual(["膝つき腕立て伏せ"]);
   expect(names("すいえい")).toEqual([]);
+  expect(names("（スクワット）")).toEqual(names("スクワット"));
+  expect(names("・")).toEqual([]);
+  expect(names("お腹・体幹")).toEqual(["プランク", "デッドバグ"]);
+  expect(names("だんべる せなか")).toEqual(["ダンベルローイング"]);
 });
 
 test("やり方の検索: 漢字の読みでも見つかる", () => {
