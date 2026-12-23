@@ -44,7 +44,7 @@ final class Web: NSObject {
   }
 
   func select(_ tab: String) {
-    let returning = selected == Self.health && tab == pageTab
+    let returning = ready && selected == Self.health && tab == pageTab
     selected = tab
     // ヘルスケアから戻っただけなら、見ていた日付のままにする
     if tab != Self.health && !returning { send("shell-select", tab) }
@@ -55,6 +55,8 @@ final class Web: NSObject {
 
   private func send(_ event: String, _ detail: String) {
     guard ready else {
+      // 同じ種類の操作は、最後のものだけ残す
+      pending.removeAll { $0.event == event }
       pending.append((event, detail))
       return
     }
