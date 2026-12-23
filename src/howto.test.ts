@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { animate } from "./figure.ts";
+import { animate, draw } from "./figure.ts";
 import { findHowTo, HOW_TO, searchHowTo, toReading } from "./howto.ts";
 
 test("やり方: 別の呼び方と、名前に含まれる近い種目で見つかる", () => {
@@ -25,7 +25,11 @@ test("やり方の検索: ひらがなとカタカナを区別しない", () => 
   ]);
   expect(names("ぷらんく")).toEqual(["プランクショルダータップ", "プランク", "サイドプランク"]);
   expect(names("ﾌﾟﾗﾝｸ")).toEqual(names("プランク"));
-  expect(names("フクラハギ")).toEqual(["カーフレイズ", "ジャンプスクワット"]);
+  expect(names("フクラハギ")).toEqual([
+    "カーフレイズ",
+    "ジャンプスクワット",
+    "ふくらはぎのストレッチ",
+  ]);
   expect(names("ヒザつき")).toEqual(["膝つき腕立て伏せ"]);
   expect(names("すいえい")).toEqual([]);
   expect(names("（スクワット）")).toEqual(names("スクワット"));
@@ -102,6 +106,22 @@ test("やり方の図: 左右を入れ替える種目は、両側の手足が同
     expect(range("near", part)).toBeGreaterThan(5);
     expect(range("near", part)).toBeCloseTo(range("back", part));
   }
+});
+
+test("やり方の図: 背中の曲がりは正で背中側、負で逆側へふくらむ", () => {
+  const base = {
+    hip: [50, 71] as [number, number],
+    torso: 0,
+    leg: [90, 180] as [number, number],
+    arm: [90, 90] as [number, number],
+  };
+  const flat = draw(base).body[2]![1];
+  const rounded = draw({ ...base, curve: 6 }).body[2]![1];
+  const arched = draw({ ...base, curve: -6 }).body[2]![1];
+  expect(rounded).toBeLessThan(flat);
+  expect(arched).toBeGreaterThan(flat);
+  expect(flat - rounded).toBeCloseTo(6);
+  expect(arched - flat).toBeCloseTo(6);
 });
 
 test("やり方: 器具の要る種目と自重の種目が分かれている", () => {
