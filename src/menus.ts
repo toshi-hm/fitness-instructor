@@ -1,0 +1,133 @@
+import type { Exercise, Workout } from "../shared/schema.ts";
+import { muscleBalance } from "./muscleBalance.ts";
+
+export type StrengthGroup = "下半身" | "胸・肩・腕" | "背中" | "お腹";
+
+export interface Menu {
+  id: string;
+  title: string;
+  minutes: number;
+  /** おすすめの判定に使う筋トレの部位 */
+  group?: StrengthGroup;
+  exercises: Exercise[];
+}
+
+export const BODYWEIGHT_MENUS: Menu[] = [
+  {
+    id: "full-body",
+    title: "全身",
+    minutes: 10,
+    exercises: [
+      { name: "スクワット", sets: 2, reps: 12 },
+      { name: "腕立て伏せ", sets: 2, reps: 10 },
+      { name: "スーパーマン", sets: 2, reps: 12 },
+      { name: "プランク", sets: 2, minutes: 0.5 },
+    ],
+  },
+  {
+    id: "lower",
+    title: "下半身",
+    minutes: 15,
+    group: "下半身",
+    exercises: [
+      { name: "スクワット", sets: 3, reps: 12 },
+      { name: "バックランジ", sets: 2, reps: 10, note: "左右" },
+      { name: "ヒップリフト", sets: 3, reps: 12 },
+      { name: "カーフレイズ", sets: 2, reps: 15 },
+    ],
+  },
+  {
+    id: "upper-push",
+    title: "胸・肩・腕",
+    minutes: 15,
+    group: "胸・肩・腕",
+    exercises: [
+      { name: "腕立て伏せ", sets: 3, reps: 10 },
+      { name: "パイクプッシュアップ", sets: 2, reps: 8 },
+      { name: "ダイヤモンドプッシュアップ", sets: 2, reps: 8 },
+      { name: "プランクショルダータップ", sets: 2, reps: 10, note: "左右" },
+    ],
+  },
+  {
+    id: "back-core",
+    title: "背中とお腹",
+    minutes: 15,
+    group: "背中",
+    exercises: [
+      { name: "バックエクステンション", sets: 3, reps: 12 },
+      { name: "リバーススノーエンジェル", sets: 2, reps: 12 },
+      { name: "バードドッグ", sets: 2, reps: 10, note: "左右" },
+      { name: "プランク", sets: 2, minutes: 0.5 },
+    ],
+  },
+  {
+    id: "core",
+    title: "お腹",
+    minutes: 10,
+    group: "お腹",
+    exercises: [
+      { name: "クランチ", sets: 2, reps: 15 },
+      { name: "デッドバグ", sets: 2, reps: 10, note: "左右" },
+      { name: "レッグレイズ", sets: 2, reps: 10 },
+      { name: "プランク", sets: 2, minutes: 0.5 },
+    ],
+  },
+  {
+    id: "gentle",
+    title: "やさしい全身",
+    minutes: 10,
+    exercises: [
+      { name: "スクワット", sets: 2, reps: 10 },
+      { name: "膝つき腕立て伏せ", sets: 2, reps: 10 },
+      { name: "ヒップリフト", sets: 2, reps: 10 },
+      { name: "バードドッグ", sets: 2, reps: 8, note: "左右" },
+    ],
+  },
+  {
+    id: "cardio",
+    title: "心肺を上げる",
+    minutes: 10,
+    exercises: [
+      { name: "ジャンピングジャック", sets: 2, minutes: 0.5 },
+      { name: "もも上げ", sets: 2, minutes: 0.5 },
+      { name: "マウンテンクライマー", sets: 2, minutes: 0.5 },
+      { name: "バーピー", sets: 2, reps: 8 },
+    ],
+  },
+];
+
+const GENTLE_MENU = BODYWEIGHT_MENUS.find((m) => m.id === "gentle")!;
+const GROUP_MENUS = BODYWEIGHT_MENUS.filter(
+  (m): m is Menu & { group: StrengthGroup } => m.group !== undefined,
+);
+
+type Entry = Pick<Workout, "date" | "status" | "exercises">;
+
+/** 最後に行ってからいちばん長く空いている筋トレの部位のメニューを選ぶ */
+export const recommendMenu = (history: Entry[], date: string): { menu: Menu; reason: string } => {
+  const balance = muscleBalance([], history, date, date);
+  const lastByGroup = new Map(balance.map((b) => [b.group, b.last]));
+  const candidates = GROUP_MENUS.map((menu) => ({
+    menu,
+    last: lastByGroup.get(menu.group) ?? null,
+  }));
+
+  if (candidates.every((c) => c.last === null)) {
+    return { menu: GENTLE_MENU, reason: "記録が無いので、まずはここから" };
+  }
+
+  const neverDone = candidates.find((c) => c.last === null);
+  if (neverDone) {
+    return { menu: neverDone.menu, reason: `${neverDone.menu.group}はまだ記録がありません` };
+  }
+
+  const oldest = candidates.reduce((best, cur) => (cur.last! < best.last! ? cur : best));
+  const days = Math.round((Date.parse(date) - Date.parse(oldest.last!)) / 86_400_000);
+  if (days <= 0) {
+    return { menu: GENTLE_MENU, reason: "今日はもう全身を鍛えました。軽めに" };
+  }
+  return {
+    menu: oldest.menu,
+    reason: `${oldest.menu.group}は ${days} 日空いています`,
+  };
+};
