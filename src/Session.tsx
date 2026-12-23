@@ -518,8 +518,8 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
             <button type="button" className="btn" onClick={() => setFinishing(false)}>
               運動に戻る
             </button>
-            <CooldownGuide items={cooldown} />
             <ErrorText error={patch.error} />
+            <CooldownGuide items={cooldown} />
           </form>
         ) : (
           <>
