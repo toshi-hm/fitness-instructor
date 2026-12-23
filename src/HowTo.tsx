@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { draw, type Pose } from "./figure.ts";
 import { findHowTo, GROUPS, HOW_TO, type HowTo } from "./howto.ts";
-import { motionOn } from "./prefs.ts";
+import { useMotionOn } from "./prefs.ts";
 import { Icon, Modal } from "./ui.tsx";
 
 const isPose = (pose: Pose | undefined): pose is Pose => pose !== undefined;
@@ -95,6 +95,7 @@ const Figure = ({ howTo, animated }: { howTo: HowTo; animated: boolean }) => {
 };
 
 const Detail = ({ name, active }: { name: string; active: boolean }) => {
+  const motion = useMotionOn();
   const found = findHowTo(name);
   const video = (
     <a
@@ -123,7 +124,7 @@ const Detail = ({ name, active }: { name: string; active: boolean }) => {
         </p>
       )}
       <div className="mx-auto w-full max-w-xs">
-        <Figure howTo={howTo} animated={active && motionOn()} />
+        <Figure howTo={howTo} animated={active && motion} />
       </div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
         <dt className="text-sub">効く場所</dt>

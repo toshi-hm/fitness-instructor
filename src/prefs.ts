@@ -34,7 +34,10 @@ const apply = () => {
   root.dataset.motion = motionOn() ? "on" : "off";
 };
 apply();
-reduced.addEventListener("change", apply);
+reduced.addEventListener("change", () => {
+  apply();
+  for (const listener of listeners) listener();
+});
 
 export const setPrefs = (change: Partial<Prefs>) => {
   prefs = { ...prefs, ...change };
@@ -47,14 +50,13 @@ export const setPrefs = (change: Partial<Prefs>) => {
   }
 };
 
-export const usePrefs = () =>
-  useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => prefs,
-  );
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+export const usePrefs = () => useSyncExternalStore(subscribe, () => prefs);
+/** 表示中に設定が変わったら、すぐ従う必要がある動きに使う */
+export const useMotionOn = () => useSyncExternalStore(subscribe, motionOn);
 
 /** 画面の切り替えを、進む向きのある動きでつなぐ。対応していない端末ではすぐ切り替わる */
 export const navigate = (update: () => void, direction: "forward" | "back" = "forward") => {
