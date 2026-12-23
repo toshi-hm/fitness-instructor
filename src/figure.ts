@@ -24,6 +24,8 @@ export interface Motion {
   alternate?: boolean;
   /** 正面から見た図 */
   front?: boolean;
+  /** 床の線を描かない（真上から見た図など） */
+  floor?: false;
 }
 
 const TORSO = 27;

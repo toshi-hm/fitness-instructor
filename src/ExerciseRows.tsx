@@ -90,9 +90,11 @@ export const ExerciseRows = ({ initial = [] }: { initial?: Exercise[] }) => {
           )}
           {GROUPS.map((group) => (
             <optgroup key={group} label={group}>
-              {HOW_TO.filter((h) => h.group === group && !used.includes(h.name)).map((h) => (
-                <option key={h.name}>{h.name}</option>
-              ))}
+              {HOW_TO.filter((h) => h.group === group && !used.includes(h.name))
+                .toSorted((a, b) => Number(Boolean(a.gear)) - Number(Boolean(b.gear)))
+                .map((h) => (
+                  <option key={h.name}>{h.name}</option>
+                ))}
             </optgroup>
           ))}
         </select>
