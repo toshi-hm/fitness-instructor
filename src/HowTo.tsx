@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 
 import { animate, draw } from "./figure.ts";
 import { findHowTo, GROUPS, HOW_TO, type HowTo, searchHowTo } from "./howto.ts";
@@ -30,7 +30,7 @@ const join = (points: [number, number][]) =>
   points.map((p) => p.map((v) => v.toFixed(1)).join(",")).join(" ");
 
 /** animated なら動かす。止まっているときは、動いた先に、はじめの姿勢を薄く重ねる */
-const Figure = ({ howTo, animated }: { howTo: HowTo; animated: boolean }) => {
+const Figure = memo(({ howTo, animated }: { howTo: HowTo; animated: boolean }) => {
   const [first, second] = howTo.poses.map((pose) => linesOf(draw(pose, howTo.front), howTo));
   if (!first) return null;
   const moving = animated && second !== undefined;
@@ -69,7 +69,12 @@ const Figure = ({ howTo, animated }: { howTo: HowTo; animated: boolean }) => {
       {lines(moving ? first : (second ?? first))}
     </svg>
   );
-};
+});
+
+/** 運動モードで見せる図 */
+export const MovingFigure = ({ howTo }: { howTo: HowTo }) => (
+  <Figure howTo={howTo} animated={useMotionOn()} />
+);
 
 const Detail = ({ name, active }: { name: string; active: boolean }) => {
   const motion = useMotionOn();
