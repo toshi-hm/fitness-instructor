@@ -75,6 +75,23 @@ test("左右の付け外しと、前の note・weight_kg を残さない", () =>
   expect(back?.note).toBeUndefined();
 });
 
+test("左右を1セットずつ計る種目との行き来で、行う量が変わらない", () => {
+  const plank: Exercise = { name: "サイドプランク", minutes: 0.5, sets: 4, note: "左右2回ずつ" };
+  const lift = buildSwappedExercise(plank, "サイドプランクヒップアップ", []);
+  expect(lift).toEqual({ name: "サイドプランクヒップアップ", sets: 2, reps: 10, note: "左右" });
+  expect(buildSwappedExercise(lift!, "サイドプランク", [])).toMatchObject({
+    sets: 4,
+    note: "左右2回ずつ",
+  });
+});
+
+test("重りを付けた前回の回数は使わない", () => {
+  const history = [workout([{ name: "スクワット", reps: 5, sets: 3, weight_kg: 60 }])];
+  expect(
+    buildSwappedExercise({ name: "ジャンプスクワット", reps: 8, sets: 2 }, "スクワット", history),
+  ).toEqual({ name: "スクワット", sets: 2, reps: 10 });
+});
+
 test("器具が要る種目には替えない", () => {
   const current: Exercise = { name: "腕立て伏せ", reps: 10, sets: 3 };
   expect(buildSwappedExercise(current, "ベンチプレス", [])).toBeNull();

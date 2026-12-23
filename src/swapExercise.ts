@@ -3,6 +3,7 @@ import { parseDose } from "./dose.ts";
 import { lastTime } from "./exercises.ts";
 import { findHowTo } from "./howto.ts";
 import { exerciseLevel } from "./levels.ts";
+import { pairedSets } from "./shorten.ts";
 
 const swappableHowTo = (name: string) => {
   const found = findHowTo(name);
@@ -30,23 +31,19 @@ export const buildSwappedExercise = (
   if (!howTo) return null;
   const parsed = parseDose(howTo.dose);
   const last = lastTime(history, targetName)?.exercise;
-  const sets = current.sets ?? parsed.sets;
-  const timed = parsed.minutes !== undefined;
-  const minutes = timed
-    ? last?.minutes && last.minutes > 0
-      ? last.minutes
-      : parsed.minutes
-    : undefined;
-  const reps = !timed ? (last?.reps && last.reps > 0 ? last.reps : parsed.reps) : undefined;
+  // 重りを付けた回は回数が少ないので、自重の目安にしない
+  const previous = last?.weight_kg ? undefined : last;
+  const minutes = parsed.minutes && (previous?.minutes || parsed.minutes);
+  const reps = parsed.minutes ? undefined : previous?.reps || parsed.reps;
+  // 秒で計る左右の種目は、片側ずつを1セットと数える
+  const rounds = pairedSets(current) ? Math.ceil((current.sets ?? 1) / 2) : (current.sets ?? 1);
   const bothSides = howTo.dose.includes("左右");
-  const note = bothSides
-    ? timed && typeof sets === "number" && sets % 2 === 0
-      ? `左右${sets / 2}回ずつ`
-      : "左右"
-    : undefined;
+  const paired = bothSides && minutes !== undefined;
+  const sets = paired ? Math.min(rounds, 25) * 2 : rounds;
+  const note = paired ? `左右${sets / 2}回ずつ` : bothSides ? "左右" : undefined;
   return {
     name: howTo.name,
-    ...(sets !== undefined && { sets }),
+    sets,
     ...(minutes !== undefined && { minutes }),
     ...(reps !== undefined && { reps }),
     ...(note !== undefined && { note }),
