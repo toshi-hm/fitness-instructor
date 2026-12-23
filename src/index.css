@@ -14,6 +14,9 @@
   color-scheme: dark;
 }
 
+/* 小さい iPhone や、Safari のバーが出ている間 */
+@custom-variant short (@media (height < 44rem));
+
 @theme {
   --color-page: light-dark(#eef2ec, #0f1411);
   --color-panel: light-dark(#fff, #1d2621);
@@ -260,6 +263,20 @@ form[data-unsaved]::after {
   grid-column: 1 / -1;
   color: var(--color-alert);
   font-size: 14px;
+}
+
+/* シートを閉じても、開くためのカードに印を残す。高さは変えない */
+button:has(+ dialog [data-unsaved]) {
+  position: relative;
+  &::after {
+    content: "未保存";
+    position: absolute;
+    top: 16px;
+    right: 40px;
+    color: var(--color-alert);
+    font-size: 12px;
+    font-weight: 600;
+  }
 }
 
 /* 画面と日付の切り替え。data-nav は進む向き */

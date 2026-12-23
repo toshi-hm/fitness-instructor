@@ -66,6 +66,9 @@ export const weekOf = (date: string): string[] => {
 
 /** 日本時間の今日 */
 export const today = (): string => new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
+/** 日本時間の今の時刻（HH:MM） */
+export const timeNow = (): string =>
+  new Date(Date.now() + 9 * 3_600_000).toISOString().slice(11, 16);
 
 // 作るのが重いので使い回す。記録の画面だけで数百回使う
 const dateFormat = new Intl.DateTimeFormat("ja-JP", {

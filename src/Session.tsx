@@ -155,6 +155,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
   const [now, setNow] = useState(() => Date.now());
   const [rest, setRest] = useState<{ end: number; total: number } | null>(null);
   const { restSeconds, sound } = usePrefs();
+  const [picked, setPicked] = useState<number | null>(null);
   const [finishing, setFinishing] = useState(false);
 
   useEffect(() => {
@@ -213,6 +214,9 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
     const count = progress.done[i] === set ? set - 1 : set;
     const next = progress.done.map((n, j) => (j === i ? count : n));
     setProgress({ ...progress, done: next });
+    // 終わったら、次の種目を自動で開く
+    if (count >= (progress.exercises[i]?.sets ?? 1)) setPicked(null);
+    else setPicked(i);
     const remaining = progress.exercises.some((e, j) => (next[j] ?? 0) < (e.sets ?? 1));
     const resting = count === set && remaining;
     setRest(resting ? restFor(restSeconds) : null);
@@ -222,6 +226,9 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
   const dropped = progress.exercises.filter(
     (e, i) => progress.done[i] === 0 && !actual.includes(e),
   );
+  // 開いておくのは 1 種目だけ。選んでいなければ、まだ終わっていない最初の種目
+  const current =
+    picked ?? progress.exercises.findIndex((e, i) => (progress.done[i] ?? 0) < (e.sets ?? 1));
   const left = rest ? rest.end - now : 0;
   const totalSets = progress.exercises.reduce((n, e) => n + (e.sets ?? 1), 0);
   const doneSets = progress.done.reduce((a, b) => a + b, 0);
@@ -324,17 +331,29 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
           </form>
         ) : (
           <>
-            <ol className="grid content-start gap-4">
+            <ol className="grid content-start gap-2">
               {progress.exercises.map((e, i) => {
                 const last = lastTime(history, e.name);
                 const done = progress.done[i] ?? 0;
                 const sets = e.sets ?? 1;
+                if (i !== current) {
+                  return (
+                    <li key={i}>
+                      <button
+                        type="button"
+                        className={`panel flex min-h-12 w-full items-center gap-4 py-2 text-left text-sm ${done >= sets ? "text-sub" : ""}`}
+                        onClick={() => setPicked(i)}
+                      >
+                        <span className="min-w-0 flex-1 truncate font-semibold">{e.name}</span>
+                        <span className="num">
+                          {done >= sets ? "完了" : `${done} / ${sets}セット`}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                }
                 return (
-                  <li
-                    key={i}
-                    className="panel grid animate-appear gap-4"
-                    style={{ animationDelay: `${i * 70}ms` }}
-                  >
+                  <li key={i} className="panel grid animate-appear gap-4">
                     <div>
                       <h3 className="text-lg font-bold">
                         <ExerciseName name={e.name} />

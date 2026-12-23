@@ -3,7 +3,7 @@ import { useState } from "react";
 import { draw, type Pose } from "./figure.ts";
 import { findHowTo, GROUPS, HOW_TO, type HowTo } from "./howto.ts";
 import { useMotionOn } from "./prefs.ts";
-import { Icon, Modal } from "./ui.tsx";
+import { Icon, Modal, Segmented } from "./ui.tsx";
 
 const isPose = (pose: Pose | undefined): pose is Pose => pose !== undefined;
 const join = (points: [number, number][]) =>
@@ -123,7 +123,7 @@ const Detail = ({ name, active }: { name: string; active: boolean }) => {
           同じ名前の種目がないため、近い「{howTo.name}」のやり方を表示しています。
         </p>
       )}
-      <div className="mx-auto w-full max-w-xs">
+      <div className="mx-auto w-full max-w-48">
         <Figure howTo={howTo} animated={active && motion} />
       </div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
@@ -183,66 +183,58 @@ export const ExerciseName = ({ name }: { name: string }) => {
 
 export const HowToList = () => {
   const [query, setQuery] = useState("");
-  const [group, setGroup] = useState("");
+  const [group, setGroup] = useState<string>(GROUPS[0]);
   const [selected, setSelected] = useState("");
   const [open, setOpen] = useState(false);
   const word = query.normalize("NFKC").trim();
   const shown = HOW_TO.filter(
     (h) =>
-      (group === "" || h.group === group) &&
+      (word !== "" || h.group === group) &&
       [h.name, h.target, ...(h.aliases ?? [])].some((text) => text.includes(word)),
   );
   return (
-    <div className="grid gap-4">
-      <div className="grid gap-2 md:grid-cols-2">
+    <div className="flex grow flex-col gap-2 md:gap-4">
+      <div className="grid gap-2 md:grid-cols-2 md:gap-4">
         <input
           className="field"
           type="search"
-          aria-label="種目をさがす"
+          aria-label="すべての部位から種目をさがす"
           placeholder="種目や部位でさがす"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <select
-          className="field"
-          aria-label="部位でしぼる"
-          value={group}
-          onChange={(e) => setGroup(e.target.value)}
-        >
-          <option value="">すべての部位</option>
-          {GROUPS.map((g) => (
-            <option key={g}>{g}</option>
-          ))}
-        </select>
+        {word === "" && (
+          <Segmented
+            legend="部位"
+            hideLegend
+            name="group"
+            options={GROUPS.map((g) => ({ value: g, label: g }))}
+            defaultValue={group}
+            onChange={setGroup}
+          />
+        )}
       </div>
-      <p role="status" className="text-sm text-sub">
+      <p role="status" className="sr-only">
         {shown.length}種目
       </p>
-      {GROUPS.filter((g) => shown.some((h) => h.group === g)).map((g) => (
-        <section key={g} className="grid gap-4">
-          <h2 className="font-bold">{g}</h2>
-          <ul className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4">
-            {shown
-              .filter((h) => h.group === g)
-              .map((h) => (
-                <li key={h.name} className="grid">
-                  <button
-                    type="button"
-                    className="panel grid animate-appear content-start gap-2 text-left transition duration-300 ease-spring active:scale-95"
-                    onClick={() => {
-                      setSelected(h.name);
-                      setOpen(true);
-                    }}
-                  >
-                    <Figure howTo={h} animated={false} />
-                    <span className="text-sm font-bold">{h.name}</span>
-                    <span className="text-xs text-sub">{h.target}</span>
-                  </button>
-                </li>
-              ))}
-          </ul>
-        </section>
-      ))}
+      <ul className="grid grid-cols-3 gap-2 md:grid-cols-4 md:gap-4">
+        {shown.map((h) => (
+          <li key={h.name} className="grid">
+            <button
+              type="button"
+              className="glass grid animate-appear content-start rounded-3xl p-2 text-center transition duration-300 ease-spring active:scale-95 md:p-4"
+              onClick={() => {
+                setSelected(h.name);
+                setOpen(true);
+              }}
+            >
+              <Figure howTo={h} animated={false} />
+              <span className="text-xs font-bold md:text-sm">{h.name}</span>
+              <span className="hidden text-xs text-sub md:block">{h.target}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
       {shown.length === 0 && (
         <a
           className="btn flex items-center justify-center gap-2"
