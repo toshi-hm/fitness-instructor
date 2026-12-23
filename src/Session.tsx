@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import type { Exercise, Workout } from "../shared/schema.ts";
 import { formatDate, useAction, useHistory } from "./api.ts";
-import { type CooldownStretch, isStretch, selectCooldown } from "./cooldown.ts";
+import { type GuideItem, isStretch, selectCooldown } from "./cooldown.ts";
 import { ErrorText } from "./ErrorText.tsx";
 import {
   describe,
@@ -32,6 +32,7 @@ import {
   speak,
   stopVoice,
 } from "./voice.ts";
+import { selectWarmup } from "./warmup.ts";
 
 interface Progress {
   startedAt: number;
@@ -111,8 +112,8 @@ const clock = (ms: number) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
 
-/** 運動後に使った部位のストレッチを案内する。閉じている間は図を動かさない */
-const CooldownGuide = ({ items }: { items: CooldownStretch[] }) => {
+/** 準備運動や運動後のストレッチを案内する。閉じている間は図を動かさない */
+const ExerciseGuide = ({ title, items }: { title: string; items: GuideItem[] }) => {
   const [open, setOpen] = useState(false);
   const id = useId();
   if (items.length === 0) return null;
@@ -125,7 +126,7 @@ const CooldownGuide = ({ items }: { items: CooldownStretch[] }) => {
         aria-controls={id}
         onClick={() => setOpen(!open)}
       >
-        <span>このあとのストレッチ（{items.length}種目）</span>
+        <span>{title}</span>
         <span className={`transition duration-300 ease-spring ${open ? "rotate-180" : ""}`}>
           <Icon path="M6 9l6 6 6-6" />
         </span>
@@ -464,6 +465,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
   const totalSets = progress.exercises.reduce((n, e) => n + (e.sets ?? 1), 0);
   const doneSets = progress.done.reduce((a, b) => a + b, 0);
   const bests = finishing ? newBests(history, actual) : [];
+  const warmup = !finishing && doneSets === 0 && !hold ? selectWarmup(progress.exercises) : [];
   const cooldown = finishing ? selectCooldown(actual) : [];
   const volume = actual.reduce((n, e) => n + (e.weight_kg ?? 0) * (e.reps ?? 0) * (e.sets ?? 1), 0);
 
@@ -577,183 +579,104 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
               運動に戻る
             </button>
             <ErrorText error={patch.error} />
-            <CooldownGuide items={cooldown} />
+            <ExerciseGuide
+              title={`このあとのストレッチ（${cooldown.length}種目）`}
+              items={cooldown}
+            />
           </form>
         ) : (
           <>
-            <ol className="grid content-start gap-2">
-              {progress.exercises.map((e, i) => {
-                const last = lastTime(history, e.name);
-                const done = progress.done[i] ?? 0;
-                const sets = e.sets ?? 1;
-                if (i !== current) {
+            <div className="grid content-start gap-4">
+              <ExerciseGuide title={`始める前の準備運動（${warmup.length}種目）`} items={warmup} />
+              <ol className="grid content-start gap-2">
+                {progress.exercises.map((e, i) => {
+                  const last = lastTime(history, e.name);
+                  const done = progress.done[i] ?? 0;
+                  const sets = e.sets ?? 1;
+                  if (i !== current) {
+                    return (
+                      <li key={i}>
+                        <button
+                          type="button"
+                          className={`panel flex min-h-12 w-full items-center gap-4 py-2 text-left text-sm ${done >= sets ? "text-sub" : ""}`}
+                          onClick={() => setPicked(i)}
+                        >
+                          <span className="min-w-0 flex-1 truncate font-semibold">{e.name}</span>
+                          <span className="num">
+                            {hold?.index === i
+                              ? hold.phase === "prep"
+                                ? `準備 ${Math.max(0, Math.ceil(holdLeft / 1000))}秒`
+                                : repState
+                                  ? repState.switching
+                                    ? `反対側 ${Math.max(0, Math.ceil(repState.phaseLeftMs / 1000))}秒`
+                                    : `計測中 ${repState.count} / ${hold.reps!.target}回`
+                                  : `計測中 ${clock(holdLeft)}`
+                              : done >= sets
+                                ? "完了"
+                                : `${done} / ${sets}セット`}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  }
+                  const found = findHowTo(e.name);
+                  const howTo = found?.exact ? found.howTo : null;
+                  const next = last?.effort === 1 ? exerciseLevel(e.name).next : undefined;
+                  // 自重の種目は回数だけでよい。重りを付けた記録があれば重量も出す
+                  const weighted =
+                    !howTo ||
+                    howTo.gear ||
+                    e.weight_kg ||
+                    workout.exercises[i]?.weight_kg ||
+                    last?.exercise.weight_kg;
                   return (
-                    <li key={i}>
-                      <button
-                        type="button"
-                        className={`panel flex min-h-12 w-full items-center gap-4 py-2 text-left text-sm ${done >= sets ? "text-sub" : ""}`}
-                        onClick={() => setPicked(i)}
-                      >
-                        <span className="min-w-0 flex-1 truncate font-semibold">{e.name}</span>
-                        <span className="num">
-                          {hold?.index === i
-                            ? hold.phase === "prep"
-                              ? `準備 ${Math.max(0, Math.ceil(holdLeft / 1000))}秒`
-                              : repState
-                                ? repState.switching
-                                  ? `反対側 ${Math.max(0, Math.ceil(repState.phaseLeftMs / 1000))}秒`
-                                  : `計測中 ${repState.count} / ${hold.reps!.target}回`
-                                : `計測中 ${clock(holdLeft)}`
-                            : done >= sets
-                              ? "完了"
-                              : `${done} / ${sets}セット`}
-                        </span>
-                      </button>
-                    </li>
-                  );
-                }
-                const found = findHowTo(e.name);
-                const howTo = found?.exact ? found.howTo : null;
-                const next = last?.effort === 1 ? exerciseLevel(e.name).next : undefined;
-                // 自重の種目は回数だけでよい。重りを付けた記録があれば重量も出す
-                const weighted =
-                  !howTo ||
-                  howTo.gear ||
-                  e.weight_kg ||
-                  workout.exercises[i]?.weight_kg ||
-                  last?.exercise.weight_kg;
-                return (
-                  <li key={i} className="panel grid animate-appear gap-4">
-                    <div className="flex items-center gap-4">
-                      <div className="min-w-0 flex-1">
-                        <h3 className="text-lg font-bold">
-                          <ExerciseName name={e.name} />
-                          {done >= sets && (
-                            <span className="inline-block animate-pop pl-2 text-sm text-accent">
-                              完了
-                            </span>
-                          )}
-                        </h3>
-                        <p className="text-sm text-sub">
-                          {[
-                            e.minutes && formatDuration(e.minutes),
-                            e.note,
-                            last &&
-                              `前回 ${formatDate(last.date)} ${describe({ ...last.exercise, note: null })}`,
-                          ]
-                            .filter(Boolean)
-                            .join("、")}
-                        </p>
-                      </div>
-                      {howTo && (
-                        <div className="w-32 shrink-0">
-                          <MovingFigure howTo={howTo} />
-                        </div>
-                      )}
-                    </div>
-                    {next && (
-                      <p className="text-sm text-sub">前回は楽でした。次は{next}も試せます</p>
-                    )}
-                    {e.minutes ? (
-                      hold?.index === i ? (
-                        <div className="flex animate-pop items-center gap-4">
-                          <div className="w-28">
-                            <Ring ratio={holdLeft / (hold.total * 1000)}>
-                              <span className="text-xs text-sub">
-                                {hold.phase === "prep"
-                                  ? "準備"
-                                  : e.sets
-                                    ? `${hold.set}セット目`
-                                    : "残り"}
+                    <li key={i} className="panel grid animate-appear gap-4">
+                      <div className="flex items-center gap-4">
+                        <div className="min-w-0 flex-1">
+                          <h3 className="text-lg font-bold">
+                            <ExerciseName name={e.name} />
+                            {done >= sets && (
+                              <span className="inline-block animate-pop pl-2 text-sm text-accent">
+                                完了
                               </span>
-                              <p role="timer" className="num text-2xl leading-tight font-bold">
-                                {hold.phase === "prep"
-                                  ? `${Math.max(0, Math.ceil(holdLeft / 1000))}秒`
-                                  : clock(holdLeft)}
-                              </p>
-                            </Ring>
+                            )}
+                          </h3>
+                          <p className="text-sm text-sub">
+                            {[
+                              e.minutes && formatDuration(e.minutes),
+                              e.note,
+                              last &&
+                                `前回 ${formatDate(last.date)} ${describe({ ...last.exercise, note: null })}`,
+                            ]
+                              .filter(Boolean)
+                              .join("、")}
+                          </p>
+                        </div>
+                        {howTo && (
+                          <div className="w-32 shrink-0">
+                            <MovingFigure howTo={howTo} />
                           </div>
-                          <button
-                            type="button"
-                            className="btn flex-1"
-                            onClick={() => {
-                              stopVoice();
-                              setHold(null);
-                            }}
-                          >
-                            やめる
-                          </button>
-                        </div>
-                      ) : (
-                        done < sets && (
-                          <button
-                            type="button"
-                            className="btn-primary"
-                            disabled={hold !== null}
-                            onClick={() => startHold(holdFor(i, done + 1, e.minutes!))}
-                          >
-                            {e.sets
-                              ? `${done + 1}セット目を計る（${formatDuration(e.minutes)}）`
-                              : `計る（${formatDuration(e.minutes)}）`}
-                          </button>
-                        )
-                      )
-                    ) : (
-                      <>
-                        <div className="grid grid-cols-2 gap-4">
-                          {weighted && (
-                            <Stepper
-                              label="重量 kg"
-                              value={e.weight_kg ?? null}
-                              step={2.5}
-                              min={0.1}
-                              max={500}
-                              onChange={(weight_kg) => update(i, { weight_kg })}
-                            />
-                          )}
-                          <Stepper
-                            label="回数"
-                            value={e.reps ?? null}
-                            step={1}
-                            min={1}
-                            max={1000}
-                            disabled={hold?.index === i}
-                            onChange={(reps) => update(i, { reps: reps && Math.round(reps) })}
-                          />
-                        </div>
-                        {hold?.index === i ? (
+                        )}
+                      </div>
+                      {next && (
+                        <p className="text-sm text-sub">前回は楽でした。次は{next}も試せます</p>
+                      )}
+                      {e.minutes ? (
+                        hold?.index === i ? (
                           <div className="flex animate-pop items-center gap-4">
                             <div className="w-28">
-                              <Ring
-                                ratio={
-                                  hold.phase === "prep"
-                                    ? holdLeft / (hold.total * 1000)
-                                    : repState
-                                      ? repState.phaseLeftMs / repState.phaseTotalMs
-                                      : 0
-                                }
-                              >
+                              <Ring ratio={holdLeft / (hold.total * 1000)}>
                                 <span className="text-xs text-sub">
                                   {hold.phase === "prep"
                                     ? "準備"
-                                    : repState?.switching
-                                      ? "反対側"
-                                      : hold.reps?.sides === 2
-                                        ? repState?.side === 1
-                                          ? "片側"
-                                          : "反対側"
-                                        : (hold.reps?.repSeconds ?? 0) > REP_SECONDS
-                                          ? "左右で1回"
-                                          : e.sets
-                                            ? `${hold.set}セット目`
-                                            : "回数"}
+                                    : e.sets
+                                      ? `${hold.set}セット目`
+                                      : "残り"}
                                 </span>
                                 <p role="timer" className="num text-2xl leading-tight font-bold">
                                   {hold.phase === "prep"
                                     ? `${Math.max(0, Math.ceil(holdLeft / 1000))}秒`
-                                    : repState?.switching
-                                      ? `${Math.max(0, Math.ceil(repState.phaseLeftMs / 1000))}秒`
-                                      : `${repState?.count ?? 0} / ${hold.reps?.target ?? e.reps}`}
+                                    : clock(holdLeft)}
                                 </p>
                               </Ring>
                             </div>
@@ -769,42 +692,127 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                             </button>
                           </div>
                         ) : (
-                          e.reps &&
                           done < sets && (
                             <button
                               type="button"
                               className="btn-primary"
                               disabled={hold !== null}
-                              onClick={() =>
-                                startHold(repsFor(i, done + 1, e.reps!, e.note, howTo?.name))
-                              }
+                              onClick={() => startHold(holdFor(i, done + 1, e.minutes!))}
                             >
-                              {e.sets ? `${done + 1}セット目を数える` : "数える"}
+                              {e.sets
+                                ? `${done + 1}セット目を計る（${formatDuration(e.minutes)}）`
+                                : `計る（${formatDuration(e.minutes)}）`}
                             </button>
                           )
-                        )}
-                      </>
-                    )}
-                    <div className="flex flex-wrap gap-2">
-                      {Array.from({ length: sets }, (_, k) => k + 1).map((set) => (
-                        <button
-                          key={set}
-                          type="button"
-                          aria-pressed={set <= done}
-                          aria-label={`${e.name} ${set}セット目`}
-                          // 別の種目を計っている間に押すと、その計測が消えてしまう
-                          disabled={hold !== null && hold.index !== i}
-                          className={`num min-h-12 min-w-12 rounded-full border-2 px-2 font-bold transition duration-300 ease-spring active:scale-90 disabled:opacity-40 ${set <= done ? "scale-105 border-accent bg-accent text-on-accent" : "border-line"}`}
-                          onClick={() => tick(i, set)}
-                        >
-                          {e.sets ? set : "できた"}
-                        </button>
-                      ))}
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
+                        )
+                      ) : (
+                        <>
+                          <div className="grid grid-cols-2 gap-4">
+                            {weighted && (
+                              <Stepper
+                                label="重量 kg"
+                                value={e.weight_kg ?? null}
+                                step={2.5}
+                                min={0.1}
+                                max={500}
+                                onChange={(weight_kg) => update(i, { weight_kg })}
+                              />
+                            )}
+                            <Stepper
+                              label="回数"
+                              value={e.reps ?? null}
+                              step={1}
+                              min={1}
+                              max={1000}
+                              disabled={hold?.index === i}
+                              onChange={(reps) => update(i, { reps: reps && Math.round(reps) })}
+                            />
+                          </div>
+                          {hold?.index === i ? (
+                            <div className="flex animate-pop items-center gap-4">
+                              <div className="w-28">
+                                <Ring
+                                  ratio={
+                                    hold.phase === "prep"
+                                      ? holdLeft / (hold.total * 1000)
+                                      : repState
+                                        ? repState.phaseLeftMs / repState.phaseTotalMs
+                                        : 0
+                                  }
+                                >
+                                  <span className="text-xs text-sub">
+                                    {hold.phase === "prep"
+                                      ? "準備"
+                                      : repState?.switching
+                                        ? "反対側"
+                                        : hold.reps?.sides === 2
+                                          ? repState?.side === 1
+                                            ? "片側"
+                                            : "反対側"
+                                          : (hold.reps?.repSeconds ?? 0) > REP_SECONDS
+                                            ? "左右で1回"
+                                            : e.sets
+                                              ? `${hold.set}セット目`
+                                              : "回数"}
+                                  </span>
+                                  <p role="timer" className="num text-2xl leading-tight font-bold">
+                                    {hold.phase === "prep"
+                                      ? `${Math.max(0, Math.ceil(holdLeft / 1000))}秒`
+                                      : repState?.switching
+                                        ? `${Math.max(0, Math.ceil(repState.phaseLeftMs / 1000))}秒`
+                                        : `${repState?.count ?? 0} / ${hold.reps?.target ?? e.reps}`}
+                                  </p>
+                                </Ring>
+                              </div>
+                              <button
+                                type="button"
+                                className="btn flex-1"
+                                onClick={() => {
+                                  stopVoice();
+                                  setHold(null);
+                                }}
+                              >
+                                やめる
+                              </button>
+                            </div>
+                          ) : (
+                            e.reps &&
+                            done < sets && (
+                              <button
+                                type="button"
+                                className="btn-primary"
+                                disabled={hold !== null}
+                                onClick={() =>
+                                  startHold(repsFor(i, done + 1, e.reps!, e.note, howTo?.name))
+                                }
+                              >
+                                {e.sets ? `${done + 1}セット目を数える` : "数える"}
+                              </button>
+                            )
+                          )}
+                        </>
+                      )}
+                      <div className="flex flex-wrap gap-2">
+                        {Array.from({ length: sets }, (_, k) => k + 1).map((set) => (
+                          <button
+                            key={set}
+                            type="button"
+                            aria-pressed={set <= done}
+                            aria-label={`${e.name} ${set}セット目`}
+                            // 別の種目を計っている間に押すと、その計測が消えてしまう
+                            disabled={hold !== null && hold.index !== i}
+                            className={`num min-h-12 min-w-12 rounded-full border-2 px-2 font-bold transition duration-300 ease-spring active:scale-90 disabled:opacity-40 ${set <= done ? "scale-105 border-accent bg-accent text-on-accent" : "border-line"}`}
+                            onClick={() => tick(i, set)}
+                          >
+                            {e.sets ? set : "できた"}
+                          </button>
+                        ))}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+            </div>
             <footer className="glass-float sticky bottom-[max(16px,env(safe-area-inset-bottom))] rounded-4xl p-4">
               {rest ? (
                 <div className="flex animate-pop items-center gap-4">
