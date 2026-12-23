@@ -59,6 +59,9 @@ export const useDrag = (
 /** 保存していない入力があれば、そのフォームを見せて true を返す */
 export const showUnsaved = () => {
   const form = document.querySelector("[data-unsaved]");
+  // 閉じたシートの中なら、直前にある Tile のボタンで開く
+  const tile = form?.closest("dialog:not([open])")?.previousElementSibling;
+  if (tile instanceof HTMLElement) tile.click();
   form?.scrollIntoView({ block: "center" });
   return form !== null;
 };

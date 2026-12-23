@@ -9,7 +9,7 @@ import { ExerciseRows } from "./ExerciseRows.tsx";
 import { describe, EFFORTS, readExercises, sessionKey } from "./exercises.ts";
 import { ExerciseName } from "./HowTo.tsx";
 import { EffortChoice, Session } from "./Session.tsx";
-import { Accordion, Menu, Modal } from "./ui.tsx";
+import { Accordion, Modal } from "./ui.tsx";
 
 const STATUS = {
   proposed: "Muse の提案",
@@ -40,13 +40,14 @@ const REMINDERS = [
   ["1440", "1日前"],
 ] as const;
 
-export const WorkoutCard = ({ workout: w, index }: { workout: Workout; index: number }) => {
+/** 一覧の 1 行。押すと種目や操作が開く。only はその日の運動が 1 つだけのとき */
+export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boolean }) => {
   const client = useQueryClient();
   const schedule = useAction("schedule");
   const patch = useAction("patchWorkout");
   const remove = useAction("deleteWorkout");
   const add = useAction("addWorkout");
-  const [dialog, setDialog] = useState<"schedule" | "result" | "delete" | null>(null);
+  const [dialog, setDialog] = useState<"detail" | "schedule" | "result" | "delete" | null>(null);
   const close = () => setDialog(null);
   const [running, setRunning] = useState(false);
   const [saved, setSaved] = useState(() => localStorage.getItem(sessionKey(w.id)) !== null);
@@ -55,6 +56,7 @@ export const WorkoutCard = ({ workout: w, index }: { workout: Workout; index: nu
   const startable = open && w.exercises.length > 0 && (saved || w.date <= today());
 
   const start = () => {
+    close();
     // 提案のままだと、運動中の Muse の再提案で消えることがある
     if (w.status === "planned") setRunning(true);
     else patch.mutate({ id: w.id, status: "planned" }, { onSuccess: () => setRunning(true) });
@@ -76,107 +78,136 @@ export const WorkoutCard = ({ workout: w, index }: { workout: Workout; index: nu
     </p>
   );
 
+  const error = schedule.error ?? patch.error ?? remove.error ?? add.error;
+  const meta = [
+    w.start_time,
+    `${w.minutes}分`,
+    w.kcal !== null && `約${w.kcal}kcal`,
+    w.on_calendar && "カレンダー登録済み",
+  ]
+    .filter(Boolean)
+    .join("・");
+  const main = startable
+    ? { label: saved ? "再開する" : "はじめる", run: start }
+    : w.status === "proposed" || (open && w.date > today())
+      ? { label: scheduled ? "日時を変える" : "日時を決める", run: () => setDialog("schedule") }
+      : open && { label: "実施した", run: () => setDialog("result") };
+
   return (
-    <article
-      className={`panel relative grid animate-appear gap-4 focus-within:z-10 ${w.status === "skipped" ? "text-sub" : ""}`}
-      style={{ animationDelay: `${index * 80}ms` }}
-    >
-      <header className="flex items-start gap-2">
-        <div className="min-w-0 flex-1">
-          <p className="flex flex-wrap gap-2 pb-2 text-xs font-semibold">
+    <article aria-label={w.title} className={`py-2 ${w.status === "skipped" ? "text-sub" : ""}`}>
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          className="grid min-h-12 min-w-0 flex-1 text-left"
+          onClick={() => setDialog("detail")}
+        >
+          <span className="flex min-w-0 items-center gap-2">
             <span
-              className={`rounded-full px-2 ${w.status === "done" ? "bg-accent text-on-accent" : "bg-soft"}`}
+              className={`shrink-0 rounded-full px-2 text-xs font-semibold ${w.status === "done" ? "bg-accent text-on-accent" : "bg-soft"}`}
             >
               {STATUS[w.status]}
             </span>
-            {w.on_calendar && <span className="text-sub">カレンダー登録済み</span>}
-          </p>
-          <h3 className="text-lg font-bold">{w.title}</h3>
-          <p className="text-sm text-sub tabular-nums">
-            {[w.start_time, `${w.minutes}分`, w.kcal !== null && `約${w.kcal}kcal`]
-              .filter(Boolean)
-              .join("・")}
-          </p>
-        </div>
-        <Menu
-          label={`${w.title}の操作`}
-          items={[
-            ...(open
-              ? [{ label: "見送る", onSelect: () => patch.mutate({ id: w.id, status: "skipped" }) }]
-              : [
-                  {
-                    label: "予定に戻す",
-                    onSelect: () => patch.mutate({ id: w.id, status: "planned" }),
-                  },
-                ]),
-            ...(w.status === "done"
-              ? [
-                  { label: "回数や結果を直す", onSelect: () => setDialog("result") },
-                  { label: "今日もう一度", onSelect: again },
-                ]
-              : []),
-            ...(open && saved
-              ? [
-                  {
-                    label: "途中の記録を消す",
-                    onSelect: () => {
-                      localStorage.removeItem(sessionKey(w.id));
-                      setSaved(false);
-                    },
-                  },
-                ]
-              : []),
-            { label: "削除", danger: true, onSelect: () => setDialog("delete") },
-          ]}
-        />
-      </header>
-      {w.exercises.length > 0 && (
-        <ul className="grid gap-2 text-sm">
-          {w.exercises.map((e, i) => (
-            <li key={i}>
-              <ExerciseName name={e.name} /> <span className="text-sub">{describe(e)}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {w.reason && (
-        <Accordion title="Muse がすすめる理由">
-          <p className="text-sm text-sub">{w.reason}</p>
-        </Accordion>
-      )}
-      {!open && (w.effort || w.note) && (
-        <p className="text-sm">
-          {[w.effort && EFFORTS[w.effort - 1], w.note].filter(Boolean).join("・")}
-        </p>
-      )}
+            <span className="truncate font-bold">{w.title}</span>
+          </span>
+          <span className="truncate text-xs text-sub tabular-nums">{meta}</span>
+          <span
+            className={`text-xs lg:line-clamp-none ${only ? "line-clamp-3 short:line-clamp-1" : "line-clamp-1"}`}
+          >
+            {w.exercises.map((e) => `${e.name} ${describe(e)}`).join("、")}
+          </span>
+        </button>
+        {main && (
+          <button
+            className={`shrink-0 ${startable ? "btn-primary" : "btn"}`}
+            disabled={busy}
+            onClick={main.run}
+          >
+            {main.label}
+          </button>
+        )}
+      </div>
+      {dialog === null && calendarError}
+      {dialog === null && <ErrorText error={error} />}
 
-      {open && (
+      <Modal title={w.title} open={dialog === "detail"} onClose={close}>
+        <p className="text-sm text-sub tabular-nums">
+          {STATUS[w.status]}・{meta}
+        </p>
+        {w.exercises.length > 0 && (
+          <ul className="grid gap-x-4 text-sm md:grid-cols-2">
+            {w.exercises.map((e, i) => (
+              <li key={i}>
+                <ExerciseName name={e.name} /> <span className="text-sub">{describe(e)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {w.reason && (
+          <Accordion title="Muse がすすめる理由">
+            <p className="text-sm text-sub">{w.reason}</p>
+          </Accordion>
+        )}
+        {!open && (w.effort || w.note) && (
+          <p className="text-sm">
+            {[w.effort && EFFORTS[w.effort - 1], w.note].filter(Boolean).join("・")}
+          </p>
+        )}
         <div className="grid grid-cols-2 gap-2">
           {startable && (
             <button className="btn-primary col-span-2" disabled={busy} onClick={start}>
               {saved ? "運動を再開する" : "運動をはじめる"}
             </button>
           )}
-          <button
-            className={w.status === "proposed" && !startable ? "btn-primary" : "btn"}
-            disabled={busy}
-            onClick={() => setDialog("schedule")}
-          >
-            {scheduled ? "日時を変える" : "日時を決める"}
-          </button>
+          {open && (
+            <button className="btn" disabled={busy} onClick={() => setDialog("schedule")}>
+              {scheduled ? "日時を変える" : "日時を決める"}
+            </button>
+          )}
           {/* 途中の記録があるときに予定どおりの内容で上書きしない */}
-          {!(startable && saved) && (
+          {open && !(startable && saved) && (
             <button className="btn" disabled={busy} onClick={() => setDialog("result")}>
               実施した
             </button>
           )}
+          {open && saved && (
+            <button
+              className="btn"
+              onClick={() => {
+                localStorage.removeItem(sessionKey(w.id));
+                setSaved(false);
+              }}
+            >
+              途中の記録を消す
+            </button>
+          )}
+          {w.status === "done" && (
+            <>
+              <button className="btn" disabled={busy} onClick={() => setDialog("result")}>
+                回数や結果を直す
+              </button>
+              <button className="btn" disabled={add.isPending} onClick={again}>
+                今日もう一度
+              </button>
+            </>
+          )}
+          <button
+            className="btn"
+            disabled={busy}
+            onClick={() =>
+              patch.mutate({ id: w.id, status: open ? "skipped" : "planned" }, { onSuccess: close })
+            }
+          >
+            {open ? "見送る" : "予定に戻す"}
+          </button>
+          <button className="btn text-alert" disabled={busy} onClick={() => setDialog("delete")}>
+            削除
+          </button>
         </div>
-      )}
-      {dialog === null && calendarError}
-      <p role="status" className="text-sm text-sub empty:hidden">
-        {add.isSuccess && "今日の予定に追加しました"}
-      </p>
-      <ErrorText error={schedule.error ?? patch.error ?? remove.error ?? add.error} />
+        <p role="status" className="text-sm text-sub empty:hidden">
+          {add.isSuccess && "今日の予定に追加しました"}
+        </p>
+        <ErrorText error={error} />
+      </Modal>
 
       {running && (
         <Session
@@ -341,113 +372,115 @@ export const WorkoutCard = ({ workout: w, index }: { workout: Workout; index: nu
   );
 };
 
-export const AddWorkout = ({ date }: { date: string }) => {
+export const AddWorkout = ({
+  date,
+  open,
+  onClose,
+}: {
+  date: string;
+  open: boolean;
+  onClose: () => void;
+}) => {
   const add = useAction("addWorkout");
   const { data: history = [] } = useHistory();
   // 追加のたびに変えて、種目の入力欄を空に戻す
   const [added, setAdded] = useState(0);
-  const [open, setOpen] = useState(false);
   const recent = [...new Map(history.toReversed().map((w) => [w.title, w])).values()]
     .toReversed()
     .slice(0, 5);
   return (
-    <>
-      <button className="btn" onClick={() => setOpen(true)}>
-        ＋ 運動を追加する
-      </button>
-      <Modal title="運動を追加" open={open} onClose={() => setOpen(false)}>
-        {recent.length > 0 && (
-          <div className="grid gap-2">
-            <h3 className="text-xs text-sub">前にした運動から（押すとこの日の予定に入ります）</h3>
-            <div className="flex flex-wrap gap-2">
-              {recent.map((w) => (
-                <button
-                  key={w.id}
-                  className="btn"
-                  disabled={add.isPending}
-                  onClick={() =>
-                    add.mutate(
-                      {
-                        date,
-                        title: w.title,
-                        minutes: w.minutes,
-                        kcal: w.kcal,
-                        exercises: w.exercises,
-                      },
-                      { onSuccess: () => setOpen(false) },
-                    )
-                  }
-                >
-                  {w.title}
-                </button>
-              ))}
-            </div>
+    <Modal title="運動を追加" open={open} onClose={onClose}>
+      {recent.length > 0 && (
+        <div className="grid gap-2">
+          <h3 className="text-xs text-sub">前にした運動から（押すとこの日の予定に入ります）</h3>
+          <div className="flex flex-wrap gap-2">
+            {recent.map((w) => (
+              <button
+                key={w.id}
+                className="btn"
+                disabled={add.isPending}
+                onClick={() =>
+                  add.mutate(
+                    {
+                      date,
+                      title: w.title,
+                      minutes: w.minutes,
+                      kcal: w.kcal,
+                      exercises: w.exercises,
+                    },
+                    { onSuccess: onClose },
+                  )
+                }
+              >
+                {w.title}
+              </button>
+            ))}
           </div>
-        )}
-        <form
-          className="grid grid-cols-2 gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const target = e.currentTarget;
-            const form = new FormData(target);
-            add.mutate(
-              {
-                date,
-                title: String(form.get("title")),
-                minutes: Number(form.get("minutes")),
-                kcal: form.get("kcal") ? Number(form.get("kcal")) : null,
-                exercises: readExercises(form),
+        </div>
+      )}
+      <form
+        className="grid grid-cols-2 gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const target = e.currentTarget;
+          const form = new FormData(target);
+          add.mutate(
+            {
+              date,
+              title: String(form.get("title")),
+              minutes: Number(form.get("minutes")),
+              kcal: form.get("kcal") ? Number(form.get("kcal")) : null,
+              exercises: readExercises(form),
+            },
+            {
+              onSuccess: () => {
+                target.reset();
+                setAdded(added + 1);
+                onClose();
               },
-              {
-                onSuccess: () => {
-                  target.reset();
-                  setAdded(added + 1);
-                  setOpen(false);
-                },
-              },
-            );
-          }}
-        >
-          <label className="col-span-2 grid gap-2 text-xs text-sub">
-            内容
-            <input className="field text-ink" name="title" required maxLength={100} />
-          </label>
-          <label className="grid gap-2 text-xs text-sub">
-            分
-            <input
-              className="field text-ink"
-              name="minutes"
-              type="number"
-              inputMode="numeric"
-              min="1"
-              max="600"
-              required
-              defaultValue="30"
-            />
-          </label>
-          <label className="grid gap-2 text-xs text-sub">
-            消費 kcal（任意）
-            <input
-              className="field text-ink"
-              name="kcal"
-              type="number"
-              inputMode="numeric"
-              min="0"
-              max="5000"
-            />
-          </label>
-          <div className="col-span-2">
-            <p className="text-xs text-sub">種目（筋トレは、種目ごとに回数とセットを入れる）</p>
-            <ExerciseRows key={added} />
-          </div>
-          <button className="btn-primary col-span-2" disabled={add.isPending}>
-            追加
-          </button>
-          <div className="col-span-2">
-            <ErrorText error={add.error} />
-          </div>
-        </form>
-      </Modal>
-    </>
+            },
+          );
+        }}
+      >
+        <label className="col-span-2 grid gap-2 text-xs text-sub">
+          内容
+          <input className="field text-ink" name="title" required maxLength={100} />
+        </label>
+        <label className="grid gap-2 text-xs text-sub">
+          分
+          <input
+            className="field text-ink"
+            name="minutes"
+            type="number"
+            inputMode="numeric"
+            min="1"
+            max="600"
+            required
+            defaultValue="30"
+          />
+        </label>
+        <label className="grid gap-2 text-xs text-sub">
+          消費 kcal（任意）
+          <input
+            className="field text-ink"
+            name="kcal"
+            type="number"
+            inputMode="numeric"
+            min="0"
+            max="5000"
+          />
+        </label>
+        <div className="col-span-2">
+          <p className="text-xs text-sub">種目（筋トレは、種目ごとに回数とセットを入れる）</p>
+          <ExerciseRows key={added} />
+        </div>
+        <button className="btn-primary col-span-2" disabled={add.isPending}>
+          追加
+        </button>
+        <div className="col-span-2">
+          <ErrorText error={add.error} />
+        </div>
+      </form>
+    </Modal>
   );
 };

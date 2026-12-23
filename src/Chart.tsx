@@ -8,12 +8,11 @@ export interface Point {
   value: number | null;
 }
 
-const W = 340;
-const H = 120;
 const PAD = 6;
 
 /**
  * 1 系列のグラフ。なぞると、その時点の値が見出しに出る。
+ * mini は、一覧に並べるための小さな絵と最新の値だけ。
  * trend を渡すと、折れ線は trend になり、value は点だけになる。
  */
 export const Chart = ({
@@ -24,6 +23,7 @@ export const Chart = ({
   trend,
   goal = null,
   note,
+  mini = false,
 }: {
   title: string;
   unit: string;
@@ -31,17 +31,16 @@ export const Chart = ({
   kind: "line" | "bar";
   trend?: (number | null)[];
   goal?: number | null;
-  note?: string;
+  note?: string | undefined;
+  mini?: boolean;
 }) => {
+  const [W, H] = mini ? [240, 96] : [340, 120];
   const [picked, setPicked] = useState<number | null>(null);
   const [plot, seen] = useSeen<HTMLDivElement>();
   const known = points.flatMap((p) => p.value ?? []);
   if (known.length === 0) {
     return (
-      <section className="panel">
-        <h2 className="text-sm font-semibold">{title}</h2>
-        <p className="pt-2 text-sm text-sub">この期間の記録はまだありません。</p>
-      </section>
+      <p className="text-sm text-sub">{mini ? "記録なし" : "この期間の記録はまだありません。"}</p>
     );
   }
 
@@ -71,13 +70,93 @@ export const Chart = ({
   const text = (v: number | null | undefined) =>
     v === null || v === undefined ? "記録なし" : `${v.toLocaleString()}${unit}`;
 
-  return (
-    <section className="panel grid content-start gap-2">
-      <header className="flex items-end justify-between gap-4">
-        <div>
-          <h2 className="text-sm font-semibold">{title}</h2>
-          {note && <p className="text-xs text-sub">{note}</p>}
+  const svg = (
+    <svg
+      viewBox={`0 0 ${W} ${H}`}
+      className={`block w-full ${seen ? "" : "invisible"}`}
+      aria-hidden="true"
+    >
+      <line x1="0" x2={W} y1={H - 0.5} y2={H - 0.5} className="stroke-line" />
+      {!mini && (
+        <line x1={x(index)} x2={x(index)} y1="0" y2={H} className="stroke-sub" opacity="0.5" />
+      )}
+      {kind === "bar" &&
+        points.map(
+          (p, i) =>
+            p.value !== null &&
+            p.value > 0 && (
+              <rect
+                key={i}
+                x={x(i) - bar / 2}
+                y={y(p.value)}
+                width={bar}
+                // 下の角丸は枠の外に出して、土台に付いて見せる
+                height={H - y(p.value) + 4}
+                rx={Math.min(4, bar / 2)}
+                className={`origin-bottom fill-accent transform-fill ${seen ? "animate-grow" : ""}`}
+                style={{ animationDelay: `${(i / points.length) * 400}ms` }}
+                opacity={i === index ? 1 : 0.65}
+              />
+            ),
+        )}
+      {kind === "line" && (
+        <>
+          <polyline
+            points={line}
+            pathLength="1"
+            strokeDasharray="1"
+            className={`fill-none stroke-accent ${seen ? "animate-draw" : ""}`}
+            strokeWidth="2"
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+          {points.map(
+            (p, i) =>
+              p.value !== null && (
+                <circle
+                  key={i}
+                  cx={x(i)}
+                  cy={y(p.value)}
+                  r={i === index ? 5 : points.length > 31 ? 1.5 : 2.5}
+                  className={`stroke-panel ${i === index ? "fill-accent" : "fill-sub"}`}
+                  strokeWidth={i === index ? 2 : 0}
+                />
+              ),
+          )}
+        </>
+      )}
+      {showGoal && (
+        <line
+          x1="0"
+          x2={W}
+          y1={y(goal)}
+          y2={y(goal)}
+          className="stroke-ink"
+          strokeDasharray="4 4"
+        />
+      )}
+    </svg>
+  );
+  if (mini) {
+    return (
+      <>
+        <span className="num w-full truncate text-xl leading-6 font-bold">
+          {current?.value?.toLocaleString() ?? "—"}
+          <span className="pl-2 text-xs font-normal text-sub">
+            {unit}・{current?.label}
+          </span>
+        </span>
+        <div ref={plot} className="mt-auto w-full md:max-lg:*:max-h-28 short:h-8 short:*:h-full">
+          {svg}
         </div>
+      </>
+    );
+  }
+
+  return (
+    <section className="grid content-start gap-2">
+      <header className="flex items-end justify-between gap-4">
+        <p className="text-xs text-sub">{note}</p>
         <p className="text-right">
           <span className="num block text-2xl leading-tight font-bold">{text(current?.value)}</span>
           <span className="text-xs text-sub">{current?.label}</span>
@@ -90,69 +169,7 @@ export const Chart = ({
         onPointerDown={pick}
         onPointerMove={pick}
       >
-        <svg
-          viewBox={`0 0 ${W} ${H}`}
-          className={`block w-full ${seen ? "" : "invisible"}`}
-          aria-hidden="true"
-        >
-          <line x1="0" x2={W} y1={H - 0.5} y2={H - 0.5} className="stroke-line" />
-          <line x1={x(index)} x2={x(index)} y1="0" y2={H} className="stroke-sub" opacity="0.5" />
-          {kind === "bar" &&
-            points.map(
-              (p, i) =>
-                p.value !== null &&
-                p.value > 0 && (
-                  <rect
-                    key={i}
-                    x={x(i) - bar / 2}
-                    y={y(p.value)}
-                    width={bar}
-                    // 下の角丸は枠の外に出して、土台に付いて見せる
-                    height={H - y(p.value) + 4}
-                    rx={Math.min(4, bar / 2)}
-                    className={`origin-bottom fill-accent transform-fill ${seen ? "animate-grow" : ""}`}
-                    style={{ animationDelay: `${(i / points.length) * 400}ms` }}
-                    opacity={i === index ? 1 : 0.65}
-                  />
-                ),
-            )}
-          {kind === "line" && (
-            <>
-              <polyline
-                points={line}
-                pathLength="1"
-                strokeDasharray="1"
-                className={`fill-none stroke-accent ${seen ? "animate-draw" : ""}`}
-                strokeWidth="2"
-                strokeLinejoin="round"
-                strokeLinecap="round"
-              />
-              {points.map(
-                (p, i) =>
-                  p.value !== null && (
-                    <circle
-                      key={i}
-                      cx={x(i)}
-                      cy={y(p.value)}
-                      r={i === index ? 5 : points.length > 31 ? 1.5 : 2.5}
-                      className={`stroke-panel ${i === index ? "fill-accent" : "fill-sub"}`}
-                      strokeWidth={i === index ? 2 : 0}
-                    />
-                  ),
-              )}
-            </>
-          )}
-          {showGoal && (
-            <line
-              x1="0"
-              x2={W}
-              y1={y(goal)}
-              y2={y(goal)}
-              className="stroke-ink"
-              strokeDasharray="4 4"
-            />
-          )}
-        </svg>
+        {svg}
         {/* キーボードと読み上げでも、同じ値をたどれるようにする */}
         <input
           type="range"

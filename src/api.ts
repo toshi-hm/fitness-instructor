@@ -66,6 +66,9 @@ export const weekOf = (date: string): string[] => {
 
 /** 日本時間の今日 */
 export const today = (): string => new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10);
+/** 日本時間の今の時刻（HH:MM） */
+export const timeNow = (): string =>
+  new Date(Date.now() + 9 * 3_600_000).toISOString().slice(11, 16);
 
 // 作るのが重いので使い回す。記録の画面だけで数百回使う
 const dateFormat = new Intl.DateTimeFormat("ja-JP", {
@@ -175,6 +178,13 @@ const actions = {
     request<{ calendar: "ok" | "error" | "disconnected" }>("PUT", `workouts/${id}/schedule`, at),
   deleteWorkout: (id: string) => request("DELETE", `workouts/${id}`),
   patchMeal: ({ id, ...patch }: MealPatch & { id: string }) => request("PUT", `meals/${id}`, patch),
+  /** まとめて 1 人前にする。一部が失敗しても残りは保存し、失敗した数を返す */
+  eatMeals: async (ids: string[]) => {
+    const results = await Promise.allSettled(
+      ids.map((id) => request("PUT", `meals/${id}`, { portion: 1 })),
+    );
+    return { failed: results.filter((r) => r.status === "rejected").length };
+  },
   putHealth: ({ date, ...patch }: HealthPatch & { date: string }) =>
     request("PUT", `health/${date}`, patch),
   putProfile: (profile: string) => request("PUT", "profile", { profile }),

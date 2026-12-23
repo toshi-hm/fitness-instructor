@@ -64,7 +64,8 @@ export const Modal = ({
       ref={ref}
       aria-labelledby={titleId}
       className={`glass-float overflow-y-auto overscroll-contain text-ink ${shape}`}
-      onClose={(e) => e.target === e.currentTarget && onClose()}
+      // 別のシートへ切り替えて閉じたときは、もう open ではないので知らせない
+      onClose={(e) => e.target === e.currentTarget && open && onClose()}
       onClick={(e) => e.target === e.currentTarget && onClose()}
       {...(drawer && drag)}
     >
@@ -83,6 +84,42 @@ export const Modal = ({
         {children}
       </div>
     </dialog>
+  );
+};
+
+/** 要点だけを見せるカード。押すと詳しい内容がシートで開く */
+export const Tile = ({
+  title,
+  summary,
+  lazy = false,
+  children,
+}: {
+  title: string;
+  summary: ReactNode;
+  /** 開くまで中身を作らない。入力欄があるときは、閉じても入力が残るよう使わない */
+  lazy?: boolean;
+  children: ReactNode;
+}) => {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        className="panel flex min-w-0 flex-col gap-2 text-left short:py-2 transition duration-300 ease-spring active:scale-95"
+        onClick={() => setOpen(true)}
+      >
+        <span className="flex w-full items-center justify-between text-sm font-bold">
+          {title}
+          <span className="text-sub *:size-4">
+            <Icon path="M9 6l6 6-6 6" />
+          </span>
+        </span>
+        {summary}
+      </button>
+      <Modal title={title} open={open} onClose={() => setOpen(false)}>
+        {(!lazy || open) && children}
+      </Modal>
+    </>
   );
 };
 
@@ -124,12 +161,14 @@ export const Accordion = ({
   );
 };
 
-/** 「…」から開く操作の一覧 */
+/** ボタンから開く操作の一覧 */
 export const Menu = ({
   label,
+  icon,
   items,
 }: {
   label: string;
+  icon: string;
   items: { label: string; danger?: boolean; onSelect: () => void }[];
 }) => {
   const [open, setOpen] = useState(false);
@@ -165,7 +204,7 @@ export const Menu = ({
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        <Icon path="M5 12h.01M12 12h.01M19 12h.01" />
+        <Icon path={icon} />
       </button>
       {open && (
         <ul className="absolute top-14 right-0 z-10 w-48 origin-top-right animate-pop rounded-3xl border border-line bg-panel p-2 shadow-xl">
@@ -289,7 +328,7 @@ export const Segmented = ({
         {options.map((o) => (
           <label
             key={o.value}
-            className="relative grid min-h-12 cursor-pointer place-items-center rounded-full text-center text-sm transition-colors has-checked:font-bold has-checked:text-accent has-focus-visible:outline-2 has-focus-visible:outline-accent"
+            className={`${options.length > 4 ? "text-xs break-keep md:text-sm" : "text-sm"} relative grid min-h-12 cursor-pointer place-items-center rounded-full text-center transition-colors has-checked:font-bold has-checked:text-accent has-focus-visible:outline-2 has-focus-visible:outline-accent`}
           >
             <input
               className="sr-only"

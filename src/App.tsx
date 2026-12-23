@@ -12,7 +12,7 @@ import { Today } from "./Today.tsx";
 import { Icon, Modal, RadioList, Slider, Switch } from "./ui.tsx";
 
 const TABS = [
-  { id: "today", label: "今日", view: Today, icon: "M5 5h14v15H5zM5 10h14M9 3v4M15 3v4" },
+  { id: "today", label: "今日", view: null, icon: "M5 5h14v15H5zM5 10h14M9 3v4M15 3v4" },
   { id: "records", label: "記録", view: Records, icon: "M4 20h16M7 20v-6M12 20V5M17 20v-9" },
   {
     id: "howto",
@@ -189,6 +189,15 @@ export const App = () => {
   );
   if (session.error instanceof ApiError && session.error.status === 401) return <Login />;
   const { label, view: View } = TABS[index] ?? TABS[0];
+  const menu = (
+    <button
+      className="btn-icon glass lg:hidden"
+      aria-label="メニューを開く"
+      onClick={() => setMenuOpen(true)}
+    >
+      <Icon path="M4 7h16M4 12h16M4 17h10" />
+    </button>
+  );
   return (
     <>
       <aside className="glass-float fixed inset-y-4 left-4 hidden w-64 overflow-y-auto rounded-4xl p-4 lg:block">
@@ -200,19 +209,23 @@ export const App = () => {
       </Modal>
 
       <div className="overflow-x-clip lg:pl-72">
-        <div className="mx-auto max-w-6xl px-4 pt-[max(8px,env(safe-area-inset-top))] pb-32 md:px-6 lg:px-8 lg:pt-6 lg:pb-8">
-          <header className="flex min-h-12 items-center gap-4">
-            <button
-              className="btn-icon glass lg:hidden"
-              aria-label="メニューを開く"
-              onClick={() => setMenuOpen(true)}
-            >
-              <Icon path="M4 7h16M4 12h16M4 17h10" />
-            </button>
-            <h1 className="text-xl font-bold">{label}</h1>
-          </header>
-          <main className="pt-4" style={{ viewTransitionName: "page" }} {...swipe}>
-            <View />
+        <div className="mx-auto max-w-6xl flex min-h-dvh flex-col px-4 pt-[max(8px,env(safe-area-inset-top))] pb-[calc(max(16px,env(safe-area-inset-bottom))+72px)] md:px-6 lg:px-8 lg:pt-6 lg:pb-6">
+          <main
+            className="flex grow flex-col gap-2 md:gap-4"
+            style={{ viewTransitionName: "page" }}
+            {...swipe}
+          >
+            {View ? (
+              <>
+                <header className="flex min-h-12 items-center gap-4">
+                  {menu}
+                  <h1 className="text-xl font-bold">{label}</h1>
+                </header>
+                <View />
+              </>
+            ) : (
+              <Today menu={menu} />
+            )}
           </main>
         </div>
       </div>

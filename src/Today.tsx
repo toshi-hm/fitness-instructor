@@ -1,15 +1,24 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
-import type { Day, Meal } from "../shared/schema.ts";
-import { addDays, formatDate, today, useAction, useCalendar, useDays, weekOf } from "./api.ts";
+import type { Day, DaysResponse, Goals, Meal } from "../shared/schema.ts";
+import {
+  addDays,
+  formatDate,
+  timeNow,
+  today,
+  useAction,
+  useCalendar,
+  useDays,
+  weekOf,
+} from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
 import { Progress } from "./Goals.tsx";
 import { MuseExchange } from "./MuseExchange.tsx";
 import { navigate } from "./prefs.ts";
 import { markUnsaved, useSwipe } from "./swipe.ts";
-import { Icon, Segmented, Skeleton } from "./ui.tsx";
+import { Icon, Menu, Modal, Segmented, Skeleton, Tile } from "./ui.tsx";
 import { WeekStrip } from "./WeekStrip.tsx";
-import { AddWorkout, WorkoutCard } from "./Workouts.tsx";
+import { AddWorkout, WorkoutRow } from "./Workouts.tsx";
 
 const SLOT = { breakfast: "朝", lunch: "昼", dinner: "夜" } as const;
 const PORTIONS = [0, 0.5, 1, 1.5, 2, 3];
@@ -62,6 +71,8 @@ const HealthForm = ({ day }: { day: Day }) => {
       onSubmit={(e) => {
         e.preventDefault();
         const target = e.currentTarget;
+        // 保存後の読み直しでフォームが作り直されても閉じられるよう、先に控える
+        const dialog = target.closest("dialog");
         const form = new FormData(target);
         const num = (name: string) => {
           const value = form.get(name);
@@ -78,7 +89,12 @@ const HealthForm = ({ day }: { day: Day }) => {
             condition: num("condition"),
             note: String(form.get("note")).trim() || null,
           },
-          { onSuccess: () => delete target.dataset.unsaved },
+          {
+            onSuccess: () => {
+              delete target.dataset.unsaved;
+              dialog?.close();
+            },
+          },
         );
       }}
     >
@@ -125,14 +141,9 @@ const HealthForm = ({ day }: { day: Day }) => {
           defaultValue={h?.note ?? ""}
         />
       </label>
-      <div className="col-span-2 flex items-center gap-4">
-        <button className="btn" disabled={save.isPending}>
-          体調を保存
-        </button>
-        <span role="status" className="text-sm text-sub">
-          {save.isSuccess && "保存しました"}
-        </span>
-      </div>
+      <button className="btn-primary col-span-2" disabled={save.isPending}>
+        体調を保存
+      </button>
       <div className="col-span-2">
         <ErrorText error={save.error} />
       </div>
@@ -140,33 +151,145 @@ const HealthForm = ({ day }: { day: Day }) => {
   );
 };
 
-const Calendar = ({ date }: { date: string }) => {
-  const { data, error } = useCalendar(date);
-  if (error || data?.status === "error") {
-    return (
-      <p role="alert" className="text-sm text-alert">
-        Google カレンダーを読めませんでした。続く場合は設定から接続し直してください。
-      </p>
-    );
-  }
-  if (data?.status !== "ok") return null;
+const Line = ({ label, children }: { label: string; children: ReactNode }) => (
+  <span className="flex w-full gap-2 text-xs">
+    <span className="shrink-0 text-sub">{label}</span>
+    <span className="min-w-0 truncate tabular-nums">{children}</span>
+  </span>
+);
+
+const Meals = ({ day, status }: { day: Day; status: DaysResponse["housekeeper"] }) => {
+  const eat = useAction("eatMeals");
+  const rest = day.meals.filter((m) => m.portion === 0);
+  const problem =
+    status === "error"
+      ? "housekeeper から献立を取得できませんでした。"
+      : status === "unconfigured"
+        ? "housekeeper が未接続です（README の手順 2）。"
+        : day.meals.length === 0 && "この日の献立は housekeeper にありません。";
   return (
-    <div className="text-sm text-sub">
-      <h3 className="font-semibold">この日の他の予定</h3>
-      {data.events.length === 0 && <p>なし</p>}
-      <ul>
-        {data.events.map((e, i) => (
-          <li key={i} className="tabular-nums">
-            {e.start ? `${e.start}〜${e.end}` : "終日"} {e.title}
-          </li>
+    <Tile
+      title="食事"
+      summary={
+        problem ? (
+          <span
+            role={status === "error" ? "alert" : undefined}
+            className={`text-xs ${status === "error" ? "text-alert" : "text-sub"}`}
+          >
+            {problem}
+          </span>
+        ) : (
+          (["breakfast", "lunch", "dinner"] as const).map((slot) => (
+            <Line key={slot} label={SLOT[slot]}>
+              {day.meals
+                .filter((m) => m.slot === slot)
+                .map((m) => `${m.portion > 0 ? "✓" : ""}${m.name}`)
+                .join("、") || "—"}
+            </Line>
+          ))
+        )
+      }
+    >
+      {problem && <p className="text-sm text-sub">{problem}</p>}
+      {rest.length > 1 && (
+        <button
+          className="btn"
+          disabled={eat.isPending}
+          onClick={() => {
+            eat.mutate(rest.map((m) => m.recipe_id));
+          }}
+        >
+          残り{rest.length}品を、すべて1人前食べた
+        </button>
+      )}
+      {eat.data !== undefined && eat.data.failed > 0 && (
+        <p role="alert" className="text-sm text-alert">
+          {eat.data.failed}品を記録できませんでした。もう一度お試しください。
+        </p>
+      )}
+      <ul className="divide-y divide-line">
+        {day.meals.map((m) => (
+          <MealRow key={m.recipe_id} meal={m} />
         ))}
       </ul>
-    </div>
+    </Tile>
   );
 };
 
-export const Today = () => {
+const HealthTile = ({ day }: { day: Day }) => {
+  const h = day.health;
+  return (
+    <Tile
+      title="体調"
+      summary={
+        <>
+          <Line label="体重">{h?.weight_kg ? `${h.weight_kg}kg` : "—"}</Line>
+          <Line label="睡眠">{h?.sleep_hours ? `${h.sleep_hours}時間` : "—"}</Line>
+          <Line label="体調">
+            {[h?.condition ? CONDITIONS[h.condition] : "—", h?.note].filter(Boolean).join("・")}
+          </Line>
+        </>
+      }
+    >
+      <HealthForm day={day} />
+    </Tile>
+  );
+};
+
+/** いちばん近い予定だけを見せ、押すとその日の予定をすべて出す */
+const Calendar = ({ date }: { date: string }) => {
+  const { data, error } = useCalendar(date);
+  const [open, setOpen] = useState(false);
+  const failed = error !== null || data?.status === "error";
+  if (!failed && data?.status !== "ok") return null;
+  const events = failed ? [] : (data?.events ?? []);
+  const next =
+    date === today() ? (events.find((e) => (e.end ?? "") > timeNow()) ?? events[0]) : events[0];
+  const text = (e: (typeof events)[number]) =>
+    `${e.start ? `${e.start}〜${e.end}` : "終日"} ${e.title}`;
+  return (
+    <>
+      <button
+        type="button"
+        className={`min-h-12 w-full truncate text-right text-xs tabular-nums ${failed ? "text-alert" : "text-sub"}`}
+        onClick={() => setOpen(true)}
+      >
+        {failed
+          ? "カレンダーを読めません"
+          : next
+            ? `${events.length > 1 ? `予定${events.length}件 ` : ""}${text(next)}`
+            : "他の予定なし"}
+      </button>
+      <Modal title="この日の他の予定" open={open} onClose={() => setOpen(false)}>
+        {failed ? (
+          <p role="alert" className="text-sm text-alert">
+            Google カレンダーを読めませんでした。続く場合は設定から接続し直してください。
+          </p>
+        ) : (
+          <ul className="grid gap-2 text-sm tabular-nums">
+            {events.length === 0 && <li>なし</li>}
+            {events.map((e, i) => (
+              <li key={i}>{text(e)}</li>
+            ))}
+          </ul>
+        )}
+      </Modal>
+    </>
+  );
+};
+
+/** 目標まであとどれだけか。いちばん先に足りないものを 1 つだけ */
+const remaining = (day: Day, goals: Goals, weekMinutes: number) => {
+  const minutes = (goals.weekly_minutes ?? 0) - weekMinutes;
+  const protein = Math.ceil((goals.protein_g ?? 0) - day.intake_protein_g);
+  if (minutes > 0) return `今週の運動 あと${minutes}分`;
+  if (protein > 0) return `たんぱく質 あと${protein}g`;
+  return goals.weekly_minutes === null ? "" : "今週の運動は目標達成";
+};
+
+export const Today = ({ menu }: { menu: ReactNode }) => {
   const [date, setDate] = useState(today);
+  const [dialog, setDialog] = useState<"add" | "muse" | null>(null);
   const { data, error } = useDays(date);
   // 記録の読み込みを待たず、同時に読み始める。表示は Calendar で行う
   useCalendar(date);
@@ -187,15 +310,18 @@ export const Today = () => {
       .reduce((sum, w) => sum + w.minutes, 0) ?? 0;
 
   return (
-    <div className="grid gap-4" {...swipe}>
-      <header className="flex items-center gap-2">
+    <div className="flex grow flex-col gap-2 md:gap-4" {...swipe}>
+      <header className="flex min-h-12 items-center gap-2">
+        {menu}
         <button className="btn-icon" aria-label="前の日" onClick={() => select(addDays(date, -1))}>
           <Icon path="M15 6l-6 6 6 6" />
         </button>
-        <div className="flex-1 text-center">
-          <h2 className="text-xl font-bold">{formatDate(date)}</h2>
-          <p role="status" className="text-xs text-sub">
-            {data?.stored && "前回の内容・更新中"}
+        <div className="min-w-0 flex-1 text-center">
+          <h1 className="text-lg leading-tight font-bold">{formatDate(date)}</h1>
+          <p role="status" className="truncate text-xs text-sub">
+            {data?.stored
+              ? "前回の内容・更新中"
+              : data && day && date === today() && remaining(day, data.goals, weekMinutes)}
           </p>
         </div>
         {date !== today() && (
@@ -211,59 +337,61 @@ export const Today = () => {
       {!day && !error && <Skeleton />}
       {data && day && (
         // 古い内容をもとに記録や変更をしないよう、最新が届くまでは見るだけにする
-        <div className="grid gap-4 lg:grid-cols-[2fr_3fr] lg:gap-6" inert={data.stored}>
-          <div className="grid content-start gap-4">
-            <WeekStrip
-              days={data.days}
-              goal={data.goals.weekly_minutes}
-              date={date}
-              onSelect={select}
-              onSwipe={setDate}
-            />
+        <div
+          className="flex grow flex-col gap-2 md:gap-4 lg:grid lg:grid-cols-[2fr_3fr]"
+          inert={data.stored}
+        >
+          <div className="grid content-start gap-2 md:gap-4">
+            <WeekStrip days={data.days} date={date} onSelect={select} onSwipe={setDate} />
             <Progress day={day} goals={data.goals} weekMinutes={weekMinutes} />
           </div>
 
-          <div className="grid min-w-0 content-start gap-4">
-            <section className="grid gap-4">
-              <h2 className="pt-2 font-bold">運動</h2>
-              {day.workouts.length === 0 && (
-                <p className="text-sm text-sub">
-                  まだありません。Muse に提案してもらうか、自分で追加してください。
-                </p>
-              )}
-              {day.workouts.map((w, i) => (
-                <WorkoutCard key={w.id} workout={w} index={i} />
-              ))}
-              <AddWorkout key={date} date={date} />
-              <Calendar date={date} />
-            </section>
-
-            <section className="panel">
-              <h2 className="font-bold">食事</h2>
-              {data.housekeeper === "error" && (
-                <p role="alert" className="text-sm text-alert">
-                  housekeeper から献立を取得できませんでした。
-                </p>
-              )}
-              {data.housekeeper === "unconfigured" && (
-                <p className="text-sm text-sub">housekeeper が未接続です（README の手順 2）。</p>
-              )}
-              {data.housekeeper === "ok" && day.meals.length === 0 && (
-                <p className="text-sm text-sub">この日の献立は housekeeper にありません。</p>
-              )}
-              <ul className="divide-y divide-line">
-                {day.meals.map((m) => (
-                  <MealRow key={m.recipe_id} meal={m} />
+          <div className="flex min-w-0 grow flex-col gap-2 md:gap-4">
+            <section className="panel relative z-10 flex grow flex-col py-2">
+              <header className="flex items-center gap-2">
+                <h2 className="shrink-0 font-bold">
+                  運動{day.workouts.length > 1 && ` ${day.workouts.length}件`}
+                </h2>
+                <div className="min-w-0 flex-1">
+                  <Calendar key={date} date={date} />
+                </div>
+                <Menu
+                  label="運動の追加と相談"
+                  icon="M12 5v14M5 12h14"
+                  items={[
+                    { label: "運動を追加する", onSelect: () => setDialog("add") },
+                    { label: "Muse に相談する", onSelect: () => setDialog("muse") },
+                  ]}
+                />
+              </header>
+              {/* 残りの高さに収め、入りきらない運動だけをこの中でスクロールする */}
+              <div className="-mx-4 h-0 min-h-28 grow touch-pan-y px-4 short:min-h-20 divide-y divide-line overflow-y-auto">
+                {day.workouts.length === 0 && (
+                  <p className="py-2 text-sm text-sub">
+                    まだありません。＋から追加するか、Muse に提案してもらってください。
+                  </p>
+                )}
+                {day.workouts.map((w) => (
+                  <WorkoutRow key={w.id} workout={w} only={day.workouts.length === 1} />
                 ))}
-              </ul>
+              </div>
             </section>
-
-            <section className="panel grid gap-4">
-              <h2 className="font-bold">体調</h2>
-              <HealthForm key={date} day={day} />
-            </section>
-
-            <MuseExchange data={data} date={date} />
+            <div className="grid grid-cols-2 gap-2 md:gap-4">
+              <Meals key={`meals-${date}`} day={day} status={data.housekeeper} />
+              <HealthTile key={`health-${date}`} day={day} />
+            </div>
+            <AddWorkout
+              key={date}
+              date={date}
+              open={dialog === "add"}
+              onClose={() => setDialog(null)}
+            />
+            <MuseExchange
+              data={data}
+              date={date}
+              open={dialog === "muse"}
+              onClose={() => setDialog(null)}
+            />
           </div>
         </div>
       )}
