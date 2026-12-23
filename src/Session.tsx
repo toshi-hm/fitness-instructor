@@ -392,8 +392,11 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
   const startNext = useCallback(() => {
     const { exercises, done } = progressRef.current;
     const target = canAutoStart() ? nextAutoStart(exercises, done, pickedRef.current) : null;
-    if (target) startHold(toHold(target), true);
-    return target !== null;
+    if (!target) return false;
+    // 休憩中に終わった種目を見ていても、始める種目を開く
+    setPicked(target.index);
+    startHold(toHold(target), true);
+    return true;
   }, [startHold]);
 
   const applyDone = (i: number, count: number, startRest: boolean, fromTimer = false) => {
