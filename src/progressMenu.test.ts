@@ -205,3 +205,9 @@ test("回数を合わせてから短くしても、時間の上限を守る", ()
     expect(short.exercises[0]?.reps).toBe(30);
   }
 });
+
+test("やさしい全身は、前回が楽でも増やさない", () => {
+  const gentle = BODYWEIGHT_MENUS.find((m) => m.id === "gentle")!;
+  const history = [workout("2026-12-20", [{ name: "スクワット", sets: 3, reps: 20 }], 1)];
+  expect(progressMenu(gentle, history, "2026-12-22")).toBe(gentle);
+});

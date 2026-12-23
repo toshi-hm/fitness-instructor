@@ -47,6 +47,8 @@ const adjustExercise = (exercise: Exercise, history: Workout[], date: string): E
 
 /** 履歴の直近の結果に合わせて、メニューの種目ごとの回数・秒を少しずつ増やす */
 export const progressMenu = (menu: Menu, history: Workout[], date: string): Menu => {
+  // 軽く動きたい日に選ぶので、増やさない
+  if (menu.id === "gentle") return menu;
   const eligible = history.filter((w) => w.status === "done" && w.date <= date);
   return {
     ...menu,
