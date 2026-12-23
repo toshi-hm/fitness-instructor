@@ -8,6 +8,8 @@ export interface Pose {
   hip: Point;
   /** 腰から首への角度。-90 で直立 */
   torso: number;
+  /** 背中のふくらみ。正なら背中側（四つんばいでは上）、負なら逆 */
+  curve?: number;
   leg: Limb;
   leg2?: Limb;
   arm: Limb;
@@ -69,6 +71,7 @@ const complete = (pose: Pose, front = false): Required<Pose> => {
   const toe = pose.toe ?? (front ? 60 : 10);
   return {
     ...pose,
+    curve: pose.curve ?? 0,
     leg2: pose.leg2 ?? other(pose.leg),
     arm2: pose.arm2 ?? other(pose.arm),
     toe,
@@ -82,6 +85,7 @@ const swap = (p: Required<Pose>, front = false): Required<Pose> => {
   return {
     hip: front ? [CENTER * 2 - p.hip[0], p.hip[1]] : p.hip,
     torso: flip(p.torso),
+    curve: p.curve,
     leg: other(p.leg2),
     leg2: other(p.leg),
     arm: other(p.arm2),
@@ -107,6 +111,9 @@ export const draw = (pose: Pose, front = false) => {
   const arm = (part: Limb, width: number) => limb(wide(shoulder(p), width), part, ARM);
   const near = [leg(p.leg, 4, p.toe), arm(p.arm, 7)];
   const back = [far(leg(p.leg2, -4, p.toe2)), far(arm(p.arm2, -7))];
+  const spine = [0, 0.25, 0.5, 0.75, 1].map((t) =>
+    move(mixPoint(p.hip, neck, t), p.torso - 90, t * (1 - t) * 4 * p.curve),
+  );
   return {
     head: move(neck, p.torso, 7),
     body: front
@@ -119,7 +126,7 @@ export const draw = (pose: Pose, front = false) => {
           wide(shoulder(p), -7),
           wide(shoulder(p), 7),
         ]
-      : [p.hip, neck],
+      : spine,
     near,
     back,
   };
@@ -150,6 +157,7 @@ const blend = (a: Required<Pose>, b: Required<Pose>, t: number): Required<Pose> 
   return {
     hip: mixPoint(a.hip, b.hip, t),
     torso: turn(a.torso, b.torso, t),
+    curve: mix(a.curve, b.curve, t),
     leg: part("leg"),
     leg2: part("leg2"),
     arm: part("arm"),

@@ -94,9 +94,26 @@ export const BODYWEIGHT_MENUS: Menu[] = [
       { name: "バーピー", sets: 2, reps: 8 },
     ],
   },
+  {
+    id: "stretch",
+    title: "ストレッチ",
+    minutes: 7,
+    exercises: [
+      { name: "太もも裏のストレッチ", sets: 1, minutes: 0.5 },
+      { name: "太もも前のストレッチ", sets: 2, minutes: 0.5, note: "左右1回ずつ" },
+      { name: "ふくらはぎのストレッチ", sets: 2, minutes: 0.5, note: "左右1回ずつ" },
+      { name: "股関節のストレッチ", sets: 2, minutes: 0.5, note: "左右1回ずつ" },
+      { name: "お尻のストレッチ", sets: 2, minutes: 0.5, note: "左右1回ずつ" },
+      { name: "猫と牛のポーズ", sets: 1, minutes: 0.5 },
+      { name: "コブラのポーズ", sets: 1, minutes: 0.5 },
+      { name: "チャイルドポーズ", sets: 1, minutes: 0.5 },
+      { name: "肩と胸のストレッチ", sets: 1, minutes: 0.5 },
+    ],
+  },
 ];
 
 const GENTLE_MENU = BODYWEIGHT_MENUS.find((m) => m.id === "gentle")!;
+const STRETCH_MENU = BODYWEIGHT_MENUS.find((m) => m.id === "stretch")!;
 const GROUP_MENUS = BODYWEIGHT_MENUS.filter(
   (m): m is Menu & { group: StrengthGroup } => m.group !== undefined,
 );
@@ -124,7 +141,7 @@ export const recommendMenu = (history: Entry[], date: string): { menu: Menu; rea
   const oldest = candidates.reduce((best, cur) => (cur.last! < best.last! ? cur : best));
   const days = Math.round((Date.parse(date) - Date.parse(oldest.last!)) / 86_400_000);
   if (days <= 0) {
-    return { menu: GENTLE_MENU, reason: "今日はもう全身を鍛えました。軽めに" };
+    return { menu: STRETCH_MENU, reason: "今日はもう全身を鍛えました。ストレッチで整えましょう" };
   }
   return {
     menu: oldest.menu,

@@ -77,7 +77,7 @@ test("おすすめ: すべて同じ日なら並び順の最初を選ぶ", () => 
   expect(result.reason).toBe("下半身は 4 日空いています");
 });
 
-test("おすすめ: 筋トレの4部位をすべて今日行っているときはやさしい全身を選ぶ", () => {
+test("おすすめ: 筋トレの4部位をすべて今日行っているときはストレッチを選ぶ", () => {
   const history = [
     workout("2026-12-24", [
       { name: "スクワット", sets: 3 },
@@ -87,6 +87,6 @@ test("おすすめ: 筋トレの4部位をすべて今日行っているとき�
     ]),
   ];
   const result = recommendMenu(history, "2026-12-24");
-  expect(result.menu.id).toBe("gentle");
-  expect(result.reason).toBe("今日はもう全身を鍛えました。軽めに");
+  expect(result.menu.id).toBe("stretch");
+  expect(result.reason).toBe("今日はもう全身を鍛えました。ストレッチで整えましょう");
 });

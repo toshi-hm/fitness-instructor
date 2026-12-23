@@ -10,12 +10,15 @@ import {
   useAction,
   useCalendar,
   useDays,
+  useHistory,
   weekOf,
 } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
 import { Progress } from "./Goals.tsx";
+import { type Menu as WorkoutMenu, recommendMenu } from "./menus.ts";
 import { MuseExchange } from "./MuseExchange.tsx";
 import { markUnsaved, useEnter, useSwipe } from "./swipe.ts";
+import { showToast } from "./toast.ts";
 import { Accordion, Icon, Menu, Modal, Segmented, Skeleton, Tile } from "./ui.tsx";
 import { WeekStrip } from "./WeekStrip.tsx";
 import { AddWorkout, WorkoutRow } from "./Workouts.tsx";
@@ -402,9 +405,60 @@ const NO_DAY: Day = {
   burned_kcal: 0,
 };
 
+/** 運動の無い今日に、器具なしのメニューを 1 つすすめる */
+const Suggestion = ({
+  disabled,
+  onPick,
+}: {
+  disabled: boolean;
+  onPick: (menu: WorkoutMenu) => void;
+}) => {
+  const { data: history } = useHistory();
+  if (!history) return null;
+  const { menu, reason } = recommendMenu(history, today());
+  return (
+    <button
+      className="btn mb-2 grid h-auto w-full justify-items-start py-2 text-left"
+      disabled={disabled}
+      onClick={() => onPick(menu)}
+    >
+      <span className="flex w-full items-center gap-2">
+        <span className="shrink-0 rounded-full bg-accent px-2 text-xs text-on-accent">
+          おすすめ
+        </span>
+        <span className="truncate font-bold">{menu.title}</span>
+        <span className="num ml-auto shrink-0 text-xs text-sub">{menu.minutes}分</span>
+      </span>
+      <span className="flex w-full gap-2 text-xs">
+        <span className="truncate text-sub">{reason}</span>
+        <span className="ml-auto shrink-0 text-accent">予定に入れる</span>
+      </span>
+    </button>
+  );
+};
+
 export const Today = ({ date, onSelect }: DateProps) => {
   const [dialog, setDialog] = useState<"plan" | "record" | "muse" | null>(null);
   const { data, error } = useDays(date);
+  const add = useAction("addWorkout");
+  const remove = useAction("deleteWorkout");
+  const plan = ({ title, minutes, exercises }: WorkoutMenu) => {
+    // 開いたまま日をまたいだら、昨日に入れずに今日を見せる
+    if (date !== today()) {
+      onSelect(today());
+      return;
+    }
+    add.mutate(
+      { title, minutes, exercises, date, status: "planned" },
+      {
+        onSuccess: ({ id }) =>
+          showToast("今日の予定に入れました", {
+            label: "取り消す",
+            run: () => remove.mutateAsync(id),
+          }),
+      },
+    );
+  };
   // 記録の読み込みを待たず、同時に読み始める。表示は Calendar で行う
   useCalendar(date);
   const day = data?.days.find((d) => d.date === date);
@@ -454,23 +508,30 @@ export const Today = ({ date, onSelect }: DateProps) => {
                 {/* 残りの高さに収め、入りきらない運動だけをこの中でスクロールする */}
                 <div className="-mx-4 h-0 min-h-28 grow touch-pan-y px-4 short:min-h-20 divide-y divide-line overflow-y-auto">
                   {day.workouts.length === 0 && (
-                    <div className="grid grid-cols-2 gap-2 py-2">
-                      {actions.map((a, i) => (
-                        <button
-                          key={a.label}
-                          // 小さい iPhone では 1 段に収める。Muse への相談は＋からも開ける
-                          className={
-                            i === 0
-                              ? "btn-primary col-span-full short:col-span-1"
-                              : "btn last:even:col-span-full short:last:even:col-span-1 short:nth-3:hidden"
-                          }
-                          onClick={a.onSelect}
-                        >
-                          {a.label}
-                        </button>
-                      ))}
+                    <div>
+                      <div className="grid grid-cols-2 gap-2 py-2">
+                        {actions.map((a, i) => (
+                          <button
+                            key={a.label}
+                            // 小さい iPhone では 1 段に収める。Muse への相談は＋からも開ける
+                            className={
+                              i === 0
+                                ? "btn-primary col-span-full short:col-span-1"
+                                : "btn last:even:col-span-full short:last:even:col-span-1 short:nth-3:hidden"
+                            }
+                            onClick={a.onSelect}
+                          >
+                            {a.label}
+                          </button>
+                        ))}
+                      </div>
+                      {date === today() && (
+                        // 読み直しに失敗した一覧は古いことがあり、二重に登録してしまう
+                        <Suggestion disabled={add.isPending || error !== null} onPick={plan} />
+                      )}
                     </div>
                   )}
+                  <ErrorText error={add.error} />
                   {day.workouts.map((w) => (
                     <WorkoutRow key={w.id} workout={w} only={day.workouts.length === 1} />
                   ))}
