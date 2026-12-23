@@ -34,9 +34,15 @@ export class ApiError extends Error {
   }
 }
 
-const request = async <T>(method: string, path: string, body?: unknown): Promise<T> => {
+const request = async <T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  signal?: AbortSignal,
+): Promise<T> => {
   const res = await fetch(`/api/${path}`, {
     method,
+    ...(signal && { signal }),
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   const data = (await res.json().catch(() => null)) as
@@ -77,10 +83,13 @@ const previousOrStored = (previous: StoredDays | undefined) => previous ?? loadD
 export const useDays = (date: string): UseQueryResult<StoredDays> => {
   const from = addDays(date, -7);
   const to = addDays(date, 7);
-  return useQuery({
+  return useQuery<StoredDays>({
     queryKey: ["days", from, to],
-    queryFn: async (): Promise<StoredDays> => {
-      const data = await request<DaysResponse>("GET", `days?from=${from}&to=${to}`);
+    queryFn: async ({ signal }) => {
+      const path = `days?from=${from}&to=${to}`;
+      const data = await request<DaysResponse>("GET", path, undefined, signal);
+      // ログアウトで中止した読み込みが、消した内容を書き戻さないようにする
+      signal.throwIfAborted();
       if (date === today() && data.housekeeper !== "error") saveDays(data);
       return data;
     },
