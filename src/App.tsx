@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { type PointerEvent, useRef, useState } from "react";
+import { type PointerEvent, useEffect, useRef, useState } from "react";
 
 import { ApiError, GOOGLE_RESULT, today, useAction, useGoogle } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
@@ -156,6 +156,20 @@ export const App = () => {
     if (next === "today") setDate(today());
     scrollTo(0, 0);
   };
+  // 閉じずに日をまたいだら、開き直したときに新しい今日へ移る。過去の日を見ていたときと、入力中は動かさない
+  const lastToday = useRef(date);
+  useEffect(() => {
+    const onVisible = () => {
+      const now = today();
+      if (document.visibilityState !== "visible" || now === lastToday.current) return;
+      if (document.querySelector("dialog[open], [data-unsaved]")) return;
+      const before = lastToday.current;
+      lastToday.current = now;
+      setDate((shown) => (shown === before ? now : shown));
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
   // 「今日」の中のスワイプは日付の移動に使う（Today.tsx）
   const neighbor = (step: number) => {
     const next = tab === "today" ? undefined : TABS[index + step];
