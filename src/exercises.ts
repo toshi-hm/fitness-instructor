@@ -33,21 +33,27 @@ export const lastTime = (history: Workout[], name: string) => {
   return workout && exercise ? { date: workout.date, exercise } : null;
 };
 
-/** これまでの最高を超えた種目。はじめて行った種目は比べられないので含めない */
-export const newBests = (history: Workout[], actual: Exercise[]) =>
-  actual.flatMap((e) => {
-    const key = (["weight_kg", "reps", "minutes"] as const).find((k) => e[k]);
-    const past = history.flatMap((w) => w.exercises.filter((x) => x.name === e.name));
-    const best = key ? Math.max(0, ...past.map((x) => x[key] ?? 0)) : 0;
-    if (!key || best === 0 || (e[key] ?? 0) <= best) return [];
-    return [
-      {
-        name: e.name,
-        now: describe({ name: "", [key]: e[key] }),
-        best: describe({ name: "", [key]: best }),
-      },
-    ];
+/** 記録の最高を超えた種目。はじめて行った種目は比べられないので含めない */
+export const newBests = (history: Workout[], actual: Exercise[]) => {
+  const past = history.flatMap((w) => w.exercises);
+  return [...new Set(actual.map((e) => e.name))].flatMap((name) => {
+    const now = actual.filter((e) => e.name === name);
+    const key = (["weight_kg", "reps", "minutes"] as const).find((k) => now.some((e) => e[k]));
+    if (!key) return [];
+    const top = (exercises: Exercise[]) =>
+      Math.max(
+        0,
+        ...exercises
+          // 回数や時間は、重りを付けた記録とは比べない
+          .filter((e) => e.name === name && (key === "weight_kg" || !e.weight_kg))
+          .map((e) => e[key] ?? 0),
+      );
+    const [best, value] = [top(past), top(now)];
+    if (best === 0 || value <= best) return [];
+    const text = (v: number) => describe({ name, [key]: v });
+    return [{ name, now: text(value), best: text(best) }];
   });
+};
 
 /** チェックしたセット数を実績にする。1 つもチェックしていなければ、予定どおり行ったとみなす */
 export const toActual = (exercises: Exercise[], done: number[]): Exercise[] =>

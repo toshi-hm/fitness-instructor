@@ -368,7 +368,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
             )}
             {bests.length > 0 && (
               <section className="grid gap-2 rounded-3xl bg-soft p-4 text-sm">
-                <h4 className="font-bold">これまでの最高を更新しました</h4>
+                <h4 className="font-bold">最高を更新しました</h4>
                 <ul>
                   {bests.map((b, i) => (
                     <li key={i}>
@@ -377,6 +377,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                     </li>
                   ))}
                 </ul>
+                <p className="text-xs text-sub">直近300件の運動の記録と比べています。</p>
               </section>
             )}
             <ul className="panel grid gap-2 text-sm">
@@ -443,6 +444,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                 const weighted =
                   !howTo ||
                   howTo.gear ||
+                  e.weight_kg ||
                   workout.exercises[i]?.weight_kg ||
                   last?.exercise.weight_kg;
                 return (

@@ -52,7 +52,7 @@ test("時間の表示: 1分未満や割り切れない分は秒まで丸めて�
   expect(describe({ name: "プランク", minutes: 1.5 })).toBe("1分30秒");
 });
 
-test("最高の更新: 重量・回数・時間の順に比べ、はじめての種目と同じ記録は含めない", () => {
+test("最高の更新: 重量・回数・時間の順に比べ、同じ種目はまとめ、はじめての種目・同じ記録・重りの有無が違う記録は含めない", () => {
   const past = (exercises: Workout["exercises"]) => ({ exercises }) as Workout;
   const history = [
     past([{ name: "腕立て伏せ", reps: 10, sets: 5 }]),
@@ -60,17 +60,19 @@ test("最高の更新: 重量・回数・時間の順に比べ、はじめての
       { name: "腕立て伏せ", reps: 12 },
       { name: "プランク", minutes: 0.5 },
       { name: "スクワット", reps: 15 },
+      { name: "ランジ", reps: 5, weight_kg: 10 },
     ]),
   ];
   expect(
     newBests(history, [
       { name: "腕立て伏せ", reps: 13, sets: 2 },
+      { name: "腕立て伏せ", reps: 15 },
       { name: "プランク", minutes: 0.75 },
       { name: "スクワット", reps: 15 },
       { name: "ランジ", reps: 20 },
     ]),
   ).toEqual([
-    { name: "腕立て伏せ", now: "13回", best: "12回" },
+    { name: "腕立て伏せ", now: "15回", best: "12回" },
     { name: "プランク", now: "45秒", best: "30秒" },
   ]);
 });
