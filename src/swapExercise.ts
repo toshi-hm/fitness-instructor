@@ -43,7 +43,8 @@ export const buildSwappedExercise = (
   const note = paired ? `左右${sets / 2}回ずつ` : bothSides ? "左右" : undefined;
   return {
     name: howTo.name,
-    sets,
+    // ウォーキングのように、もともとセットで数えない種目には付けない
+    ...((current.sets || paired) && { sets }),
     ...(minutes !== undefined && { minutes }),
     ...(reps !== undefined && { reps }),
     ...(note !== undefined && { note }),
