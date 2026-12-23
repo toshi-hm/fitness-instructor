@@ -108,6 +108,28 @@ export const BODYWEIGHT_MENUS: Menu[] = [
     ],
   },
   {
+    id: "quiet-cardio",
+    title: "静かな有酸素",
+    minutes: 16,
+    exercises: [
+      { name: "その場足踏み", sets: 2, minutes: 0.5 },
+      { name: "ステップジャック", sets: 2, minutes: 0.5 },
+      { name: "シャドーボクシング", sets: 2, minutes: 0.5 },
+      { name: "立ったままニートゥエルボー", sets: 2, reps: 10, note: "左右" },
+    ],
+  },
+  {
+    id: "single-leg",
+    title: "片足で支える下半身",
+    minutes: 19,
+    exercises: [
+      { name: "スプリットスクワット", sets: 2, reps: 10, note: "左右" },
+      { name: "片足デッドリフト", sets: 2, reps: 8, note: "左右" },
+      { name: "片足ヒップリフト", sets: 2, reps: 10, note: "左右" },
+      { name: "片足カーフレイズ", sets: 2, reps: 12, note: "左右" },
+    ],
+  },
+  {
     id: "stretch",
     title: "ストレッチ",
     minutes: 7,

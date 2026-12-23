@@ -37,6 +37,7 @@ export const ALTERNATING = new Set([
   "バイシクルクランチ",
   "ロシアンツイスト",
   "ヒールタッチ",
+  "立ったままニートゥエルボー",
 ]);
 
 export const repPlan = (
