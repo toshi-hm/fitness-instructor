@@ -299,7 +299,7 @@ const route = async (req: Request, env: Env, url: URL, role: Role): Promise<Resp
       const newId = crypto.randomUUID();
       await env.DB.prepare(
         `INSERT INTO workouts (id, date, title, start_time, minutes, kcal, exercises, reason, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'planned')`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
         .bind(
           newId,
@@ -310,6 +310,7 @@ const route = async (req: Request, env: Env, url: URL, role: Role): Promise<Resp
           w.kcal ?? null,
           JSON.stringify(w.exercises),
           w.reason ?? null,
+          w.status,
         )
         .run();
       return json({ id: newId }, 201);

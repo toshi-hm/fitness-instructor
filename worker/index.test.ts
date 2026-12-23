@@ -352,6 +352,17 @@ test("ヘルスケア: 専用トークンは記録を送れるだけで、読み
   expect((await call("health", "POST", "healthkit", { steps: 1 })).status).toBe(401);
 });
 
+test("運動: 同じ日に 2 回した記録は、別々に残って合計される", async () => {
+  const run = { date: DATE, title: "ラン", minutes: 30, kcal: 250 };
+  await call("app", "POST", "workouts", { ...run, status: "done" });
+  await call("app", "POST", "workouts", { ...run, status: "done" });
+  await call("app", "POST", "workouts", run);
+  const day = await getDay();
+  expect(day.workouts.map((w) => w.status)).toEqual(["done", "done", "planned"]);
+  expect(day.burned_kcal).toBe(500);
+  expect((await call("app", "POST", "workouts", { ...run, status: "skipped" })).status).toBe(400);
+});
+
 test("ヘルスケア: 空と 0 は手入力の値を消さず、届いた値だけを上書きする", async () => {
   await call("app", "PUT", `health/${DATE}`, { weight_kg: 60.5, sleep_hours: 7, note: "快調" });
   const send = (body: object) => call("health", "POST", "healthkit", { date: DATE, ...body });

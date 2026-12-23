@@ -6,6 +6,7 @@ import { ErrorText } from "./ErrorText.tsx";
 import { describe, EFFORTS, lastTime, sessionKey, toActual } from "./exercises.ts";
 import { ExerciseName } from "./HowTo.tsx";
 import { setPrefs, usePrefs } from "./prefs.ts";
+import { showToast } from "./toast.ts";
 import { Accordion, CountUp, Ring, Segmented, Slider, Switch } from "./ui.tsx";
 
 interface Progress {
@@ -283,6 +284,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                   onSuccess: () => {
                     localStorage.removeItem(sessionKey(workout.id));
                     onClose();
+                    showToast("実施を記録しました");
                   },
                 },
               );

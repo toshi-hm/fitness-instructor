@@ -61,12 +61,17 @@ const CONDITIONS = ["なし", "悪い", "低め", "ふつう", "良い", "最高
 
 const HealthForm = ({ day }: { day: Day }) => {
   const save = useAction("putHealth");
-  const h = day.health;
+  // 入力を始めたときの記録。途中でヘルスケアから届いても、フォームを作り直して入力を消さない
+  const [editing, setEditing] = useState<Day | null>(null);
+  const h = (editing?.date === day.date ? editing : day).health;
   return (
     <form
       key={JSON.stringify([h?.weight_kg, h?.sleep_hours, h?.steps, h?.condition, h?.note])}
       className="grid grid-cols-3 items-end gap-4"
-      onChange={markUnsaved}
+      onChange={(e) => {
+        markUnsaved(e);
+        if (editing?.date !== day.date) setEditing(day);
+      }}
       onSubmit={(e) => {
         e.preventDefault();
         const target = e.currentTarget;
@@ -93,6 +98,7 @@ const HealthForm = ({ day }: { day: Day }) => {
           {
             onSuccess: () => {
               delete target.dataset.unsaved;
+              setEditing(null);
               dialog?.close();
             },
           },
@@ -365,11 +371,16 @@ const NO_DAY: Day = {
 };
 
 export const Today = ({ date, onSelect }: DateProps) => {
-  const [dialog, setDialog] = useState<"add" | "muse" | null>(null);
+  const [dialog, setDialog] = useState<"plan" | "record" | "muse" | null>(null);
   const { data, error } = useDays(date);
   // 記録の読み込みを待たず、同時に読み始める。表示は Calendar で行う
   useCalendar(date);
   const day = data?.days.find((d) => d.date === date);
+  const actions = [
+    ...(date <= today() ? [{ label: "した運動を記録", onSelect: () => setDialog("record") }] : []),
+    { label: "予定を追加", onSelect: () => setDialog("plan") },
+    { label: "Muse に相談", onSelect: () => setDialog("muse") },
+  ];
 
   // 日付で動かすのは運動・食事・体調だけ。週のグラフと目標の輪は、その場で値と印が変わる
   const root = useRef<HTMLDivElement>(null);
@@ -393,11 +404,7 @@ export const Today = ({ date, onSelect }: DateProps) => {
         >
           <div className="grid content-start gap-2 md:gap-4">
             <WeekStrip days={data.days} date={date} onSelect={onSelect} />
-            <Progress
-              day={day ?? NO_DAY}
-              goals={data.goals}
-              weekMinutes={weekMinutesOf(data.days, date)}
-            />
+            <Progress date={date} days={data.days} day={day ?? NO_DAY} goals={data.goals} />
           </div>
 
           {day ? (
@@ -410,21 +417,27 @@ export const Today = ({ date, onSelect }: DateProps) => {
                   <div className="min-w-0 flex-1">
                     <Calendar key={date} date={date} />
                   </div>
-                  <Menu
-                    label="運動の追加と相談"
-                    icon="M12 5v14M5 12h14"
-                    items={[
-                      { label: "運動を追加する", onSelect: () => setDialog("add") },
-                      { label: "Muse に相談する", onSelect: () => setDialog("muse") },
-                    ]}
-                  />
+                  <Menu label="運動の追加と相談" icon="M12 5v14M5 12h14" items={actions} />
                 </header>
                 {/* 残りの高さに収め、入りきらない運動だけをこの中でスクロールする */}
                 <div className="-mx-4 h-0 min-h-28 grow touch-pan-y px-4 short:min-h-20 divide-y divide-line overflow-y-auto">
                   {day.workouts.length === 0 && (
-                    <p className="py-2 text-sm text-sub">
-                      まだありません。＋から追加するか、Muse に提案してもらってください。
-                    </p>
+                    <div className="grid grid-cols-2 gap-2 py-2">
+                      {actions.map((a, i) => (
+                        <button
+                          key={a.label}
+                          // 小さい iPhone では 1 段に収める。Muse への相談は＋からも開ける
+                          className={
+                            i === 0
+                              ? "btn-primary col-span-full short:col-span-1"
+                              : "btn last:even:col-span-full short:last:even:col-span-1 short:nth-3:hidden"
+                          }
+                          onClick={a.onSelect}
+                        >
+                          {a.label}
+                        </button>
+                      ))}
+                    </div>
                   )}
                   {day.workouts.map((w) => (
                     <WorkoutRow key={w.id} workout={w} only={day.workouts.length === 1} />
@@ -438,7 +451,8 @@ export const Today = ({ date, onSelect }: DateProps) => {
               <AddWorkout
                 key={date}
                 date={date}
-                open={dialog === "add"}
+                done={dialog === "record"}
+                open={dialog === "plan" || dialog === "record"}
                 onClose={() => setDialog(null)}
               />
               <MuseExchange

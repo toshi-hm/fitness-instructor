@@ -39,7 +39,11 @@ export const planSchema = z.strictObject({
     .default([]),
 });
 
-export const newWorkoutSchema = workoutInputSchema.extend({ date });
+export const newWorkoutSchema = workoutInputSchema.extend({
+  date,
+  /** done は、もう終えた運動をそのまま記録する */
+  status: z.enum(["planned", "done"]).default("planned"),
+});
 
 /** 色・通知・場所は Google 側だけに保存する。省略すると今の設定のまま */
 export const scheduleSchema = z.strictObject({

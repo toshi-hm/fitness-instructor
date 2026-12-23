@@ -171,7 +171,7 @@ const actions = {
   },
   importPlan: (plan: unknown) =>
     request<{ workouts: unknown[]; meals: number }>("PUT", "plans", plan),
-  addWorkout: (workout: NewWorkout) => request("POST", "workouts", workout),
+  addWorkout: (workout: NewWorkout) => request<{ id: string }>("POST", "workouts", workout),
   patchWorkout: ({ id, ...patch }: WorkoutPatch & { id: string }) =>
     request("PATCH", `workouts/${id}`, patch),
   schedule: ({ id, ...at }: Schedule & { id: string }) =>
