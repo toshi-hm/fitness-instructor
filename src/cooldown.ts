@@ -16,6 +16,12 @@ export const STRETCH_NAMES = new Set([
   "肩と胸のストレッチ",
 ]);
 
+/** ストレッチ種目かどうか。別名は正式な名前にして比べ、近い種目の一致は使わない */
+export const isStretch = (name: string): boolean => {
+  const found = findHowTo(name);
+  return Boolean(found?.exact && STRETCH_NAMES.has(found.howTo.name));
+};
+
 /** 部位ごとのストレッチ候補（上から優先） */
 export const COOLDOWN_BY_GROUP: Record<Group, readonly string[]> = {
   下半身: ["太もも裏のストレッチ", "太もも前のストレッチ", "お尻のストレッチ"],

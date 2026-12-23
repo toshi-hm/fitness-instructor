@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import type { Exercise, Workout } from "../shared/schema.ts";
 import { formatDate, useAction, useHistory } from "./api.ts";
-import { type CooldownStretch, selectCooldown } from "./cooldown.ts";
+import { type CooldownStretch, isStretch, selectCooldown } from "./cooldown.ts";
 import { ErrorText } from "./ErrorText.tsx";
 import {
   describe,
@@ -289,14 +289,14 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
   const applyDone = (i: number, count: number, startRest: boolean) => {
     const p = progressRef.current;
     const next = p.done.map((n, j) => (j === i ? count : n));
+    const nextPicked = count >= (p.exercises[i]?.sets ?? 1) ? null : i;
     setProgress({ ...p, done: next });
     // 終わったら、次の種目を自動で開く
-    if (count >= (p.exercises[i]?.sets ?? 1)) setPicked(null);
-    else setPicked(i);
+    setPicked(nextPicked);
     const remaining = p.exercises.some((e, j) => (next[j] ?? 0) < (e.sets ?? 1));
-    const willRest = startRest && remaining;
+    const willRest = startRest && remaining && !isStretch(p.exercises[i]?.name ?? "");
     setRest(willRest ? restFor(restSecondsRef.current) : null);
-    return willRest;
+    return { willRest, nextCue: nextExerciseCue(p.exercises, next, nextPicked) };
   };
 
   useEffect(() => {
@@ -355,8 +355,11 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
       if (sound) beep();
       setHold(null);
       const done = progressRef.current.done[hold.index] ?? 0;
-      const startedRest = applyDone(hold.index, Math.max(done, hold.set), true);
-      if (voice) speak(startedRest ? "おわり。休憩" : "おわり");
+      const { willRest, nextCue } = applyDone(hold.index, Math.max(done, hold.set), true);
+      if (voice) {
+        if (willRest) speak("おわり。休憩");
+        else speak(nextCue ? `おわり。${nextCue}` : "おわり");
+      }
     };
     const timer = setTimeout(finish, Math.max(0, hold.end - Date.now()));
     return () => clearTimeout(timer);
@@ -379,8 +382,12 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
     stopVoice();
     const count = progress.done[i] === set ? set - 1 : set;
     setHold(null);
-    const startedRest = applyDone(i, count, count === set);
-    if (voice && startedRest) speak("休憩");
+    const completed = count === set;
+    const { willRest, nextCue } = applyDone(i, count, completed);
+    if (voice && completed) {
+      if (willRest) speak("休憩");
+      else if (nextCue) speak(nextCue);
+    }
   };
 
   const startHold = (i: number, set: number, minutes: number) => {
