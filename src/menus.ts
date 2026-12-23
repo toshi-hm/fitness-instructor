@@ -119,6 +119,28 @@ export const BODYWEIGHT_MENUS: Menu[] = [
     ],
   },
   {
+    id: "interval",
+    title: "インターバル",
+    minutes: 6,
+    exercises: [
+      { name: "ジャンピングジャック", sets: 3, minutes: 20 / 60, note: "休憩20秒" },
+      { name: "マウンテンクライマー", sets: 2, minutes: 20 / 60, note: "休憩20秒" },
+      { name: "もも上げ", sets: 3, minutes: 20 / 60, note: "休憩20秒" },
+      { name: "プランクジャック", sets: 2, minutes: 20 / 60, note: "休憩20秒" },
+    ],
+  },
+  {
+    id: "quiet-interval",
+    title: "静かなインターバル",
+    minutes: 6,
+    exercises: [
+      { name: "ステップジャック", sets: 2, minutes: 0.5, note: "休憩15秒" },
+      { name: "シャドーボクシング", sets: 2, minutes: 0.5, note: "休憩15秒" },
+      { name: "その場足踏み", sets: 2, minutes: 0.5, note: "休憩15秒" },
+      { name: "プランク", sets: 2, minutes: 0.5, note: "休憩15秒" },
+    ],
+  },
+  {
     id: "single-leg",
     title: "片足で支える下半身",
     minutes: 19,
@@ -214,7 +236,17 @@ export const MENU_SECTIONS: { title: string; ids: string[] }[] = [
   },
   {
     title: "目的で選ぶ",
-    ids: ["full-body", "gentle", "cardio", "quiet-cardio", "morning", "posture", "chair-break"],
+    ids: [
+      "full-body",
+      "gentle",
+      "cardio",
+      "quiet-cardio",
+      "interval",
+      "quiet-interval",
+      "morning",
+      "posture",
+      "chair-break",
+    ],
   },
   { title: "ストレッチ", ids: ["stretch", "bedtime-stretch"] },
 ];

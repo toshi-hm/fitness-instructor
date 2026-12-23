@@ -3,7 +3,7 @@ import { parseDose } from "./dose.ts";
 import { lastTime } from "./exercises.ts";
 import { findHowTo } from "./howto.ts";
 import { exerciseLevel } from "./levels.ts";
-import { pairedSets } from "./shorten.ts";
+import { pairedSets, parseRestSeconds } from "./shorten.ts";
 
 const swappableHowTo = (name: string) => {
   const found = findHowTo(name);
@@ -40,7 +40,10 @@ export const buildSwappedExercise = (
   const bothSides = howTo.dose.includes("左右");
   const paired = bothSides && minutes !== undefined;
   const sets = paired ? Math.min(rounds, 25) * 2 : rounds;
-  const note = paired ? `左右${sets / 2}回ずつ` : bothSides ? "左右" : undefined;
+  const sideNote = paired ? `左右${sets / 2}回ずつ` : bothSides ? "左右" : undefined;
+  const rest = parseRestSeconds(current.note);
+  const restNote = rest !== null ? `休憩${rest}秒` : undefined;
+  const note = [sideNote, restNote].filter(Boolean).join("、") || undefined;
   return {
     name: howTo.name,
     // ウォーキングのように、もともとセットで数えない種目には付けない

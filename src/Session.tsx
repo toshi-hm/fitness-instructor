@@ -24,6 +24,7 @@ import {
   nextAutoStart,
   nextExerciseAfterSet,
 } from "./sessionOrder.ts";
+import { exerciseRestSeconds } from "./shorten.ts";
 import { buildSwappedExercise, swapCandidates } from "./swapExercise.ts";
 import { showToast } from "./toast.ts";
 import { Accordion, CountUp, Icon, Ring, Segmented, Slider, Switch } from "./ui.tsx";
@@ -408,7 +409,11 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
     setPicked(nextPicked);
     const remaining = p.exercises.some((e, j) => (next[j] ?? 0) < (e.sets ?? 1));
     const willRest = startRest && remaining && !isStretch(p.exercises[i]?.name ?? "");
-    setRest(willRest ? restFor(restSecondsRef.current, fromTimer) : null);
+    setRest(
+      willRest
+        ? restFor(exerciseRestSeconds(p.exercises[i]?.note, restSecondsRef.current), fromTimer)
+        : null,
+    );
     return { next, nextPicked, willRest, nextCue: nextExerciseCue(p.exercises, next, nextPicked) };
   };
 

@@ -237,3 +237,14 @@ test("重りを付けた回は使わず、その前の自重の回に合わせ�
   expect(reps([weighted, plain])).toBe(15);
   expect(reps([weighted])).toBe(12);
 });
+
+test("インターバルは動く長さを変えず、その記録をほかのメニューの目安にもしない", () => {
+  const quiet = BODYWEIGHT_MENUS.find((m) => m.id === "quiet-interval")!;
+  const done = [workout("2026-12-20", [{ name: "ステップジャック", sets: 2, minutes: 0.5 }], 1)];
+  expect(progressMenu(quiet, done, "2026-12-24")).toEqual(quiet);
+
+  const cardio = BODYWEIGHT_MENUS.find((m) => m.id === "cardio")!;
+  const interval = BODYWEIGHT_MENUS.find((m) => m.id === "interval")!;
+  const history = [workout("2026-12-20", interval.exercises, 1)];
+  expect(progressMenu(cardio, history, "2026-12-24")).toEqual(cardio);
+});

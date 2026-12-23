@@ -2,6 +2,22 @@ import type { Exercise } from "../shared/schema.ts";
 import { isStretch } from "./cooldown.ts";
 import type { Menu } from "./menus.ts";
 
+const MIN_REST_SECONDS = 5;
+const MAX_REST_SECONDS = 300;
+
+/** 種目の note から休憩秒数を読む。5〜300秒の外や読めない書き方は null */
+export const parseRestSeconds = (note: string | null | undefined): number | null => {
+  if (!note) return null;
+  const match = note.match(/休憩\s*(\d+)\s*秒/);
+  if (!match) return null;
+  const seconds = Number(match[1]);
+  return seconds >= MIN_REST_SECONDS && seconds <= MAX_REST_SECONDS ? seconds : null;
+};
+
+/** その種目のセットのあとの休憩秒数。note に有効な指定があればそれを使い、なければ設定値 */
+export const exerciseRestSeconds = (note: string | null | undefined, fallback: number): number =>
+  parseRestSeconds(note) ?? fallback;
+
 /** 左右を1セットずつに分けて数える種目 */
 export const pairedSets = (exercise: Exercise) => /左右\d+回ずつ/.test(exercise.note ?? "");
 
@@ -13,14 +29,12 @@ export const estimateSeconds = (exercises: Exercise[], restSeconds = 90) => {
     return total + seconds * sides * (exercise.sets ?? 1);
   }, 0);
   // 運動モードと同じく、ストレッチのあとと最後のセットのあとは休まない
-  const rests = exercises.reduce(
-    (total, exercise, i) =>
-      isStretch(exercise.name)
-        ? total
-        : total + (exercise.sets ?? 1) - (i === exercises.length - 1 ? 1 : 0),
-    0,
-  );
-  return active + rests * restSeconds;
+  const rest = exercises.reduce((total, exercise, i) => {
+    if (isStretch(exercise.name)) return total;
+    const count = (exercise.sets ?? 1) - (i === exercises.length - 1 ? 1 : 0);
+    return total + count * exerciseRestSeconds(exercise.note, restSeconds);
+  }, 0);
+  return active + rest;
 };
 
 export const shortenMenu = (menu: Menu, minutes: 5 | 10, restSeconds = 90): Menu => {

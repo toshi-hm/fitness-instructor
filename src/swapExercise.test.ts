@@ -75,6 +75,23 @@ test("左右の付け外しと、前の note・weight_kg を残さない", () =>
   expect(back?.note).toBeUndefined();
 });
 
+test("種目を替えても休憩の指定を引き継ぎ、ほかの note は付け直す", () => {
+  const withRest: Exercise = {
+    name: "ヒップリフト",
+    reps: 12,
+    sets: 3,
+    note: "ゆっくり、休憩15秒",
+  };
+  const toBoth = buildSwappedExercise(withRest, "片足ヒップリフト", []);
+  expect(toBoth).toEqual({ name: "片足ヒップリフト", sets: 3, reps: 8, note: "左右、休憩15秒" });
+
+  const toSingle = buildSwappedExercise(toBoth!, "ヒップリフト", []);
+  expect(toSingle).toEqual({ name: "ヒップリフト", sets: 3, reps: 10, note: "休憩15秒" });
+
+  const invalidRest: Exercise = { name: "ヒップリフト", reps: 12, sets: 3, note: "休憩999秒" };
+  expect(buildSwappedExercise(invalidRest, "片足ヒップリフト", [])?.note).toBe("左右");
+});
+
 test("左右を1セットずつ計る種目との行き来で、行う量が変わらない", () => {
   const plank: Exercise = { name: "サイドプランク", minutes: 0.5, sets: 4, note: "左右2回ずつ" };
   const lift = buildSwappedExercise(plank, "サイドプランクヒップアップ", []);
