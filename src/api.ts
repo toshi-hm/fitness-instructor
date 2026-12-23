@@ -20,7 +20,7 @@ import type {
   Workout,
   WorkoutPatch,
 } from "../shared/schema.ts";
-import { clearDays, loadDays, saveDays, type StoredDays } from "./stored.ts";
+import { clearDays, clearedMark, loadDays, saveDays, type StoredDays } from "./stored.ts";
 
 /** Google の認可画面から戻ったときの結果。再読み込みで古い結果を出さないよう URL からは消す */
 export const GOOGLE_RESULT = new URLSearchParams(location.search).get("google");
@@ -87,10 +87,9 @@ export const useDays = (date: string): UseQueryResult<StoredDays> => {
     queryKey: ["days", from, to],
     queryFn: async ({ signal }) => {
       const path = `days?from=${from}&to=${to}`;
+      const mark = clearedMark();
       const data = await request<DaysResponse>("GET", path, undefined, signal);
-      // ログアウトで中止した読み込みが、消した内容を書き戻さないようにする
-      signal.throwIfAborted();
-      if (date === today() && data.housekeeper !== "error") saveDays(data);
+      if (date === today() && data.housekeeper !== "error") saveDays(data, mark);
       return data;
     },
     placeholderData: previousOrStored,

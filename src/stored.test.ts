@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { beforeEach, expect, test } from "bun:test";
 
 import type { DaysResponse } from "../shared/schema.ts";
-import { clearDays, loadDays, saveDays } from "./stored.ts";
+import { clearDays, clearedMark, loadDays, saveDays } from "./stored.ts";
 
 const items = new Map<string, string>();
 Object.assign(globalThis, {
@@ -18,10 +18,17 @@ beforeEach(() => items.clear());
 
 test("前回の内容: 今日を含むときだけ、最新ではない印を付けて返す", () => {
   expect(loadDays("2099-01-10")).toBeUndefined();
-  saveDays(data);
+  saveDays(data, clearedMark());
   expect(loadDays("2099-01-10")).toEqual({ ...data, stored: true });
   expect(loadDays("2099-01-11")).toBeUndefined();
   clearDays();
+  expect(loadDays("2099-01-10")).toBeUndefined();
+});
+
+test("前回の内容: 読み込み中にログアウトしたら、書き戻さない", () => {
+  const mark = clearedMark();
+  clearDays();
+  saveDays(data, mark);
   expect(loadDays("2099-01-10")).toBeUndefined();
 });
 
