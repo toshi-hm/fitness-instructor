@@ -64,7 +64,7 @@ export const Modal = ({
       ref={ref}
       aria-labelledby={titleId}
       className={`glass-float overflow-y-auto overscroll-contain text-ink ${shape}`}
-      onClose={onClose}
+      onClose={(e) => e.target === e.currentTarget && onClose()}
       onClick={(e) => e.target === e.currentTarget && onClose()}
       {...(drawer && drag)}
     >

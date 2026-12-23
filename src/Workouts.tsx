@@ -1,10 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useId, useState } from "react";
+import { useState } from "react";
 
 import { EVENT_COLORS, type Workout } from "../shared/schema.ts";
 import { today, useAction, useHistory } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
-import { describe, EFFORTS, sessionKey } from "./exercises.ts";
+import { ExerciseRows } from "./ExerciseRows.tsx";
+import { describe, EFFORTS, readExercises, sessionKey } from "./exercises.ts";
+import { ExerciseName } from "./HowTo.tsx";
 import { EffortChoice, Session } from "./Session.tsx";
 import { Accordion, Menu, Modal } from "./ui.tsx";
 
@@ -106,7 +108,12 @@ export const WorkoutCard = ({ workout: w, index }: { workout: Workout; index: nu
                     onSelect: () => patch.mutate({ id: w.id, status: "planned" }),
                   },
                 ]),
-            ...(w.status === "done" ? [{ label: "今日もう一度", onSelect: again }] : []),
+            ...(w.status === "done"
+              ? [
+                  { label: "回数や結果を直す", onSelect: () => setDialog("result") },
+                  { label: "今日もう一度", onSelect: again },
+                ]
+              : []),
             ...(open && saved
               ? [
                   {
@@ -126,8 +133,7 @@ export const WorkoutCard = ({ workout: w, index }: { workout: Workout; index: nu
         <ul className="grid gap-2 text-sm">
           {w.exercises.map((e, i) => (
             <li key={i}>
-              <span className="font-semibold">{e.name}</span>{" "}
-              <span className="text-sub">{describe(e)}</span>
+              <ExerciseName name={e.name} /> <span className="text-sub">{describe(e)}</span>
             </li>
           ))}
         </ul>
@@ -277,6 +283,7 @@ export const WorkoutCard = ({ workout: w, index }: { workout: Workout; index: nu
       </Modal>
       <Modal title={`${w.title}の結果`} open={dialog === "result"} onClose={close}>
         <form
+          key={JSON.stringify([w.exercises, w.effort, w.note])}
           className="grid gap-4"
           onSubmit={(e) => {
             e.preventDefault();
@@ -287,12 +294,14 @@ export const WorkoutCard = ({ workout: w, index }: { workout: Workout; index: nu
                 status: "done",
                 effort: Number(form.get("effort")),
                 note: String(form.get("note")).trim() || null,
+                exercises: readExercises(form),
               },
               { onSuccess: close },
             );
           }}
         >
-          <EffortChoice />
+          <ExerciseRows initial={w.exercises} />
+          <EffortChoice value={w.effort} />
           <label className="grid gap-2 text-xs text-sub">
             メモ
             <input
@@ -303,7 +312,7 @@ export const WorkoutCard = ({ workout: w, index }: { workout: Workout; index: nu
             />
           </label>
           <button className="btn-primary" disabled={busy}>
-            実施したと記録する
+            {w.status === "done" ? "この内容に直す" : "実施したと記録する"}
           </button>
           <ErrorText error={patch.error} />
         </form>
@@ -334,13 +343,12 @@ export const WorkoutCard = ({ workout: w, index }: { workout: Workout; index: nu
 export const AddWorkout = ({ date }: { date: string }) => {
   const add = useAction("addWorkout");
   const { data: history = [] } = useHistory();
-  const [rows, setRows] = useState<number[]>([]);
+  // 追加のたびに変えて、種目の入力欄を空に戻す
+  const [added, setAdded] = useState(0);
   const [open, setOpen] = useState(false);
-  const listId = useId();
   const recent = [...new Map(history.toReversed().map((w) => [w.title, w])).values()]
     .toReversed()
     .slice(0, 5);
-  const names = [...new Set(history.flatMap((w) => w.exercises.map((e) => e.name)))];
   return (
     <>
       <button className="btn" onClick={() => setOpen(true)}>
@@ -381,29 +389,18 @@ export const AddWorkout = ({ date }: { date: string }) => {
             e.preventDefault();
             const target = e.currentTarget;
             const form = new FormData(target);
-            const column = (name: string) => form.getAll(name).map((v) => Number(v) || null);
-            const [weights, reps, sets] = [
-              column("ex_weight"),
-              column("ex_reps"),
-              column("ex_sets"),
-            ];
             add.mutate(
               {
                 date,
                 title: String(form.get("title")),
                 minutes: Number(form.get("minutes")),
                 kcal: form.get("kcal") ? Number(form.get("kcal")) : null,
-                exercises: form.getAll("ex_name").map((name, i) => ({
-                  name: String(name),
-                  weight_kg: weights[i],
-                  reps: reps[i],
-                  sets: sets[i],
-                })),
+                exercises: readExercises(form),
               },
               {
                 onSuccess: () => {
                   target.reset();
-                  setRows([]);
+                  setAdded(added + 1);
                   setOpen(false);
                 },
               },
@@ -438,67 +435,11 @@ export const AddWorkout = ({ date }: { date: string }) => {
               max="5000"
             />
           </label>
-          <datalist id={listId}>
-            {names.map((n) => (
-              <option key={n} value={n} />
-            ))}
-          </datalist>
-          {rows.map((id, i) => (
-            <fieldset
-              key={id}
-              className="col-span-2 grid grid-cols-3 gap-2 border-t border-line pt-4"
-            >
-              <legend className="sr-only">種目 {i + 1}</legend>
-              <div className="col-span-3 flex gap-2">
-                <input
-                  className="field"
-                  name="ex_name"
-                  aria-label="種目名"
-                  placeholder="種目名"
-                  list={listId}
-                  required
-                  maxLength={100}
-                />
-                <button
-                  type="button"
-                  className="btn shrink-0"
-                  onClick={() => setRows(rows.filter((r) => r !== id))}
-                >
-                  外す
-                </button>
-              </div>
-              {(
-                [
-                  ["ex_weight", "重量 kg", 500, 0.5],
-                  ["ex_reps", "回数", 1000, 1],
-                  ["ex_sets", "セット", 50, 1],
-                ] as const
-              ).map(([name, label, max, step]) => (
-                <label key={name} className="grid gap-2 text-xs text-sub">
-                  {label}
-                  <input
-                    className="field text-ink"
-                    name={name}
-                    type="number"
-                    inputMode="decimal"
-                    min="0"
-                    max={max}
-                    step={step}
-                  />
-                </label>
-              ))}
-            </fieldset>
-          ))}
-          {rows.length < 30 && (
-            <button
-              type="button"
-              className="btn"
-              onClick={() => setRows([...rows, (rows.at(-1) ?? 0) + 1])}
-            >
-              種目を足す
-            </button>
-          )}
-          <button className="btn-primary" disabled={add.isPending}>
+          <div className="col-span-2">
+            <p className="text-xs text-sub">種目（筋トレは、種目ごとに回数とセットを入れる）</p>
+            <ExerciseRows key={added} />
+          </div>
+          <button className="btn-primary col-span-2" disabled={add.isPending}>
             追加
           </button>
           <div className="col-span-2">

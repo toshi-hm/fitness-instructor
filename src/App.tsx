@@ -3,6 +3,7 @@ import { type PointerEvent, useState } from "react";
 
 import { ApiError, GOOGLE_RESULT, useAction, useGoogle } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
+import { HowToList } from "./HowTo.tsx";
 import { navigate, setPrefs, usePrefs } from "./prefs.ts";
 import { Records } from "./Records.tsx";
 import { Settings } from "./Settings.tsx";
@@ -13,6 +14,12 @@ import { Icon, Modal, RadioList, Slider, Switch } from "./ui.tsx";
 const TABS = [
   { id: "today", label: "今日", view: Today, icon: "M5 5h14v15H5zM5 10h14M9 3v4M15 3v4" },
   { id: "records", label: "記録", view: Records, icon: "M4 20h16M7 20v-6M12 20V5M17 20v-9" },
+  {
+    id: "howto",
+    label: "やり方",
+    view: HowToList,
+    icon: "M12 6c-2-2-5-2-8-2v14c3 0 6 0 8 2 2-2 5-2 8-2V4c-3 0-6 0-8 2zM12 6v14",
+  },
   {
     id: "settings",
     label: "設定",
@@ -215,10 +222,10 @@ export const App = () => {
         className="glass-float fixed inset-x-4 bottom-[max(16px,env(safe-area-inset-bottom))] mx-auto max-w-md rounded-full p-2 lg:hidden"
         style={{ viewTransitionName: "tabs" }}
       >
-        <div className="relative grid grid-cols-3" {...tabDrag}>
+        <div className="relative grid grid-cols-4" {...tabDrag}>
           <span
             aria-hidden="true"
-            className={`absolute inset-y-0 left-0 w-1/3 rounded-full bg-soft ease-spring ${slide === null ? "transition-transform duration-500" : ""}`}
+            className={`absolute inset-y-0 left-0 w-1/4 rounded-full bg-soft ease-spring ${slide === null ? "transition-transform duration-500" : ""}`}
             style={{ transform: `translateX(${(slide ?? index) * 100}%)` }}
           />
           {TABS.map((t) => (
