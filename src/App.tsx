@@ -4,6 +4,7 @@ import { type PointerEvent, useEffect, useRef, useState } from "react";
 import { ApiError, GOOGLE_RESULT, today, useAction, useGoogle } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
 import { HowToList } from "./HowTo.tsx";
+import { NATIVE, tellShell } from "./native.ts";
 import { navigate, setPrefs, usePrefs } from "./prefs.ts";
 import { Records } from "./Records.tsx";
 import { Settings } from "./Settings.tsx";
@@ -148,6 +149,7 @@ export const App = () => {
   const [menuOpen, setMenuOpen] = useState(false);
   // ログイン状態の確認も兼ねる
   const session = useGoogle();
+  const client = useQueryClient();
   const index = TABS.findIndex((t) => t.id === tab);
   // 「今日」に来たときは、いつも今日の日付から始める
   const [date, setDate] = useState(today);
@@ -185,6 +187,38 @@ export const App = () => {
     }
     navigate(() => show(next), TABS.findIndex((t) => t.id === next) < index ? "back" : "forward");
   };
+  const loggedOut = session.error instanceof ApiError && session.error.status === 401;
+  const { theme } = usePrefs();
+  const selectRef = useRef(select);
+  useEffect(() => {
+    selectRef.current = select;
+  });
+  // iPhone アプリのタブバーと、選んでいるタブやシートの開閉をそろえる
+  useEffect(() => {
+    if (!NATIVE) return;
+    const report = () =>
+      tellShell({ tab, theme, bar: !loggedOut && !document.querySelector("dialog[open]") });
+    const onSelect = (e: Event) => {
+      const next = TABS.find((t) => t.id === (e as CustomEvent<string>).detail);
+      if (next) selectRef.current(next.id);
+      report();
+    };
+    const onRefresh = () => void client.invalidateQueries({ queryKey: ["days"] });
+    report();
+    const observer = new MutationObserver(report);
+    observer.observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributeFilter: ["open"],
+    });
+    addEventListener("shell-select", onSelect);
+    addEventListener("shell-refresh", onRefresh);
+    return () => {
+      observer.disconnect();
+      removeEventListener("shell-select", onSelect);
+      removeEventListener("shell-refresh", onRefresh);
+    };
+  }, [tab, theme, loggedOut, client]);
   // タブの上で指をすべらせると、選んだ印がついてくる
   const [slide, setSlide] = useState<number | null>(null);
   const tabAt = (e: PointerEvent<HTMLElement>) => {
@@ -201,7 +235,7 @@ export const App = () => {
       if (done && target && target.id !== tab && !showUnsaved()) select(target.id);
     },
   );
-  if (session.error instanceof ApiError && session.error.status === 401) return <Login />;
+  if (loggedOut) return <Login />;
   const { label, view: View } = TABS[index] ?? TABS[0];
   return (
     <>
@@ -214,7 +248,7 @@ export const App = () => {
       </Modal>
 
       <div className="overflow-x-clip lg:pl-72">
-        <div className="mx-auto max-w-6xl flex min-h-dvh flex-col px-4 pt-[max(8px,env(safe-area-inset-top))] pb-[calc(max(16px,env(safe-area-inset-bottom))+72px)] md:px-6 lg:px-8 lg:pt-6 lg:pb-6">
+        <div className="mx-auto max-w-6xl flex min-h-dvh flex-col px-4 pt-[max(8px,env(safe-area-inset-top))] pb-[calc(max(16px,env(safe-area-inset-bottom))+var(--bar))] md:px-6 lg:px-8 lg:pt-6 lg:pb-6">
           <header className="flex min-h-12 items-center gap-2">
             <button
               className="btn-icon glass lg:hidden"
@@ -245,7 +279,7 @@ export const App = () => {
       <nav
         ref={tabBar}
         aria-label="タブ"
-        className="glass-float fixed inset-x-4 bottom-[max(16px,env(safe-area-inset-bottom))] mx-auto max-w-md rounded-full p-2 lg:hidden"
+        className="glass-float fixed inset-x-4 bottom-[max(16px,env(safe-area-inset-bottom))] mx-auto max-w-md rounded-full p-2 in-data-native:hidden lg:hidden"
         style={{ viewTransitionName: "tabs" }}
       >
         <div className="relative grid grid-cols-4" {...tabDrag}>

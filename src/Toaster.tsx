@@ -14,7 +14,7 @@ export const Toaster = () => {
   return (
     <div
       role="status"
-      className="pointer-events-none fixed inset-x-4 bottom-[calc(max(16px,env(safe-area-inset-bottom))+72px)] z-20 mx-auto max-w-md lg:bottom-6"
+      className="pointer-events-none fixed inset-x-4 bottom-[calc(max(16px,env(safe-area-inset-bottom))+var(--bar))] z-20 mx-auto max-w-md lg:bottom-6"
     >
       {text && (
         <div className="glass-float pointer-events-auto flex min-h-12 animate-appear items-center justify-between gap-2 rounded-full py-2 pr-2 pl-6 text-sm font-semibold">

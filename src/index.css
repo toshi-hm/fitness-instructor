@@ -4,6 +4,11 @@
   color-scheme: light dark;
   /* 0（不透明）〜100（よく透ける）。設定のスライダーで変わる */
   --glass: 60;
+  /* 下のタブバーの高さ。iPhone アプリでは、アプリのタブバーの分が safe-area に入る */
+  --bar: 72px;
+}
+:root[data-native] {
+  --bar: 8px;
 }
 
 /* ビルドが light-dark() を変換するため、配色の切り替えは style 属性ではなくここで行う */
