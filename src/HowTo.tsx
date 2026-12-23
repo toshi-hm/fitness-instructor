@@ -1,81 +1,58 @@
 import { useState } from "react";
 
-import { draw, type Pose } from "./figure.ts";
+import { animate, draw } from "./figure.ts";
 import { findHowTo, GROUPS, HOW_TO, type HowTo, searchHowTo } from "./howto.ts";
 import { useMotionOn } from "./prefs.ts";
 import { Icon, Modal, Segmented } from "./ui.tsx";
 
-const isPose = (pose: Pose | undefined): pose is Pose => pose !== undefined;
+type Shape = ReturnType<typeof draw>;
+
+/** 図を作る線。点も、長さ 0 の線として描く */
+const linesOf = ({ head, body, near, back }: Shape, { weight, poses }: HowTo) => {
+  const limbs = (parts: Shape["near"], color: string) => [
+    ...parts.map((points) => ({ points, width: 5, color })),
+    // ひざとひじ
+    ...parts.flatMap(([, joint]) => (joint ? [{ points: [joint, joint], width: 9, color }] : [])),
+  ];
+  // 反対の手を別に動かす種目では、手前の手だけがおもりを持つ
+  const arms = weight ? [...(poses[0]?.arm2 ? [] : back.slice(1)), ...near.slice(1)] : [];
+  return [
+    ...limbs(back, "stroke-sub"),
+    { points: body, width: 5, color: "stroke-accent" },
+    { points: [head, head], width: 12, color: "stroke-accent" },
+    ...limbs(near, "stroke-accent"),
+    ...arms.flatMap(([, , hand]) =>
+      hand ? [{ points: [hand, hand], width: 8, color: "stroke-ink" }] : [],
+    ),
+  ];
+};
 const join = (points: [number, number][]) =>
   points.map((p) => p.map((v) => v.toFixed(1)).join(",")).join(" ");
 
-/** animated なら、はじめの姿勢と動いた先を行き来する。止まっているときは、はじめの姿勢を薄く重ねる */
+/** animated なら動かす。止まっているときは、動いた先に、はじめの姿勢を薄く重ねる */
 const Figure = ({ howTo, animated }: { howTo: HowTo; animated: boolean }) => {
-  const shapes = howTo.poses.filter(isPose).map(draw);
-  const last = shapes.at(-1);
-  if (!last) return null;
-  const moving = animated && shapes.length > 1;
-  const motion = (attributeName: string, values: string[]) =>
-    moving && (
-      <animate
-        attributeName={attributeName}
-        // 両端で少し止める
-        values={[values[0], values[0], values[1], values[1], values[0]].join(";")}
-        keyTimes="0;0.12;0.45;0.6;1"
-        calcMode="spline"
-        keySplines="0 0 1 1;0.4 0 0.2 1;0 0 1 1;0.4 0 0.2 1"
-        dur="3.2s"
-        repeatCount="indefinite"
-      />
-    );
-  const body = (shape: typeof last, live: boolean) => (
-    <>
-      {(["back", "front"] as const).map((side) => (
-        <g key={side} className={side === "back" ? "stroke-sub" : "stroke-accent"}>
-          {shape[side].map((points, i) => (
-            <polyline key={i} points={join(points)}>
-              {live &&
-                motion(
-                  "points",
-                  shapes.map((s) => join(s[side][i] ?? [])),
-                )}
-            </polyline>
-          ))}
-        </g>
-      ))}
-      <circle cx={shape.head[0]} cy={shape.head[1]} r="6" className="fill-accent stroke-none">
-        {live &&
-          motion(
-            "cx",
-            shapes.map((s) => String(s.head[0])),
-          )}
-        {live &&
-          motion(
-            "cy",
-            shapes.map((s) => String(s.head[1])),
-          )}
-      </circle>
-      {howTo.weight && (
-        <circle cx={shape.hand[0]} cy={shape.hand[1]} r="4" className="fill-ink stroke-none">
-          {live &&
-            motion(
-              "cx",
-              shapes.map((s) => String(s.hand[0])),
-            )}
-          {live &&
-            motion(
-              "cy",
-              shapes.map((s) => String(s.hand[1])),
-            )}
-        </circle>
-      )}
-    </>
-  );
+  const [first, second] = howTo.poses.map((pose) => linesOf(draw(pose, howTo.front), howTo));
+  if (!first) return null;
+  const moving = animated && second !== undefined;
+  const { frames, seconds } = moving ? animate(howTo) : { frames: [], seconds: 0 };
+  const steps = frames.map((frame) => linesOf(frame, howTo).map((l) => join(l.points)));
+  const lines = (shape: typeof first) =>
+    shape.map(({ points, width, color }, i) => (
+      <polyline key={i} points={join(points)} strokeWidth={width} className={color}>
+        {moving && (
+          <animate
+            attributeName="points"
+            values={[...steps, ...steps.slice(0, 1)].map((step) => step[i]).join(";")}
+            dur={`${seconds}s`}
+            repeatCount="indefinite"
+          />
+        )}
+      </polyline>
+    ));
   return (
     <svg
       viewBox="0 0 120 100"
       className="block w-full fill-none"
-      strokeWidth="5"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
@@ -88,8 +65,8 @@ const Figure = ({ howTo, animated }: { howTo: HowTo; animated: boolean }) => {
           strokeWidth="4"
         />
       )}
-      {!moving && shapes.length > 1 && shapes[0] && <g opacity="0.25">{body(shapes[0], false)}</g>}
-      {body(moving && shapes[0] ? shapes[0] : last, moving)}
+      {!moving && second && <g opacity="0.25">{lines(first)}</g>}
+      {lines(moving ? first : (second ?? first))}
     </svg>
   );
 };

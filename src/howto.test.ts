@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { draw } from "./figure.ts";
+import { animate } from "./figure.ts";
 import { findHowTo, HOW_TO, searchHowTo, toReading } from "./howto.ts";
 
 test("やり方: 別の呼び方と、名前に含まれる近い種目で見つかる", () => {
@@ -46,18 +46,52 @@ test("やり方の検索: 種目名と部位の漢字に、すべて読みがあ
   expect(texts.filter((text) => /\p{Script=Han}/u.test(toReading(text)))).toEqual([]);
 });
 
-test("やり方の図: 枠に収まり、動く前後で線の数がそろう", () => {
-  for (const { name, poses } of HOW_TO) {
-    const shapes = poses.flatMap((pose) => (pose ? [draw(pose)] : []));
-    for (const { head, front, back } of shapes) {
-      const points = [head, ...front.flat(), ...back.flat()];
-      const outside = points.filter(([x, y]) => x < 4 || x > 116 || y < 4 || y > 96);
-      expect({ name, outside }).toEqual({ name, outside: [] });
+const near = (a: [number, number], b: [number, number]) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+test("やり方の図: 動きの途中も枠に収まり、手足の長さが変わらず、急に飛ばない", () => {
+  for (const howTo of HOW_TO) {
+    const { name } = howTo;
+    const { frames } = animate(howTo);
+    const lines = frames.map(({ head, body, near, back }) => [[head], body, ...near, ...back]);
+    const outside = lines
+      .flat(2)
+      .filter(([x, y]) => x < 4 || x > 116 || y < 4 || y > 96)
+      .map((p) => p.map(Math.round));
+    expect({ name, outside }).toEqual({ name, outside: [] });
+    for (const [i, frame] of frames.entries()) {
+      for (const [root, joint] of [...frame.near, ...frame.back]) {
+        const length = root && joint ? near(root, joint) : 0;
+        expect([13, 19]).toContain(Math.round(length * 100) / 100);
+      }
+      const next = lines[(i + 1) % lines.length]?.flat() ?? [];
+      const jump = Math.max(...(lines[i]?.flat() ?? []).map((p, j) => near(p, next[j] ?? p)));
+      expect({ name, jump: jump > 12 ? jump : 0 }).toEqual({ name, jump: 0 });
     }
-    expect({ name, lines: new Set(shapes.map((s) => s.back.length)).size }).toEqual({
-      name,
-      lines: 1,
-    });
+  }
+});
+
+test("やり方の図: 左右を入れ替える種目は、両側の手足が同じだけ動く", () => {
+  const { frames } = animate({
+    poses: [
+      { hip: [50, 71], torso: -13, leg: [90, 178], arm: [90, 90] },
+      {
+        hip: [50, 71],
+        torso: -13,
+        leg: [90, 178],
+        leg2: [184, 180],
+        arm: [-14, -10],
+        arm2: [90, 90],
+      },
+    ],
+    alternate: true,
+  });
+  const range = (side: "near" | "back", part: number) => {
+    const ys = frames.map((f) => f[side][part]?.[2]?.[1] ?? 0);
+    return Math.max(...ys) - Math.min(...ys);
+  };
+  for (const part of [0, 1]) {
+    expect(range("near", part)).toBeGreaterThan(5);
+    expect(range("near", part)).toBeCloseTo(range("back", part));
   }
 });
 

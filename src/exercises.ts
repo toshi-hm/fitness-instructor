@@ -2,12 +2,25 @@ import type { Exercise, Workout } from "../shared/schema.ts";
 
 export const EFFORTS = ["楽だった", "ちょうどよい", "きつかった"];
 
+/** 分（小数も可）をいちばん近い秒に丸める */
+export const holdSeconds = (minutes: number) => Math.max(1, Math.round(minutes * 60));
+
+/** 分を「30秒」「1分30秒」「5分」のように表す */
+export const formatDuration = (minutes: number) => {
+  const total = holdSeconds(minutes);
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  if (m === 0) return `${s}秒`;
+  if (s === 0) return `${m}分`;
+  return `${m}分${s}秒`;
+};
+
 export const describe = (e: Exercise) =>
   [
     e.weight_kg && `${e.weight_kg}kg`,
     e.reps && `${e.reps}回`,
     e.sets && `${e.sets}セット`,
-    e.minutes && `${e.minutes}分`,
+    e.minutes && formatDuration(e.minutes),
     e.note,
   ]
     .filter(Boolean)
