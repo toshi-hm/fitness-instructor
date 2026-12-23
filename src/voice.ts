@@ -1,4 +1,6 @@
 import type { Exercise } from "../shared/schema.ts";
+import type { SessionOrder } from "./prefs.ts";
+import { currentExerciseIndex } from "./sessionOrder.ts";
 
 export const PREP_SECONDS = 5;
 export const REP_SECONDS = 3;
@@ -150,16 +152,28 @@ export const nextExerciseCue = (
   done: number[],
   picked: number | null,
 ): string | null => {
-  const index =
-    picked !== null && (done[picked] ?? 0) < (exercises[picked]?.sets ?? 1)
-      ? picked
-      : exercises.findIndex((e, i) => (done[i] ?? 0) < (e.sets ?? 1));
-  if (index < 0) return null;
+  const index = currentExerciseIndex(exercises, done, picked);
+  if (index === null) return null;
   const exercise = exercises[index];
   if (!exercise) return null;
   const doneCount = done[index] ?? 0;
   if (doneCount > 0) return `次は${exercise.name}、${doneCount + 1}セット目`;
   return `次は${exercise.name}`;
+};
+
+/** セット終了時の案内。順番に回すときは休憩に入るときも次の種目名を伝える */
+export const setEndCue = (
+  willRest: boolean,
+  nextCue: string | null,
+  order: SessionOrder,
+  fromTimer: boolean,
+): string | null => {
+  const prefix = fromTimer ? "おわり。" : "";
+  if (willRest) {
+    return order === "circuit" && nextCue ? `${prefix}休憩。${nextCue}` : `${prefix}休憩`;
+  }
+  if (nextCue) return `${prefix}${nextCue}`;
+  return fromTimer ? "おわり" : null;
 };
 
 const synth = (): SpeechSynthesis | null =>
