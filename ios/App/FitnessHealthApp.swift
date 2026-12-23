@@ -48,12 +48,12 @@ struct ContentView: View {
     .preferredColorScheme(web.colorScheme)
     // task(id:) だと、許可の画面が出て phase が変わったときに送信が取り消される
     .onChange(of: phase, initial: true) {
-      if phase == .active && health.hasToken { send() }
+      if phase == .active && health.hasToken { Task { await send() } }
     }
   }
 
-  private func send() {
-    Task { if await health.send() { web.refresh() } }
+  private func send() async {
+    if await health.send() { web.refresh() }
   }
 
   private func offline(_ failure: String) -> some View {

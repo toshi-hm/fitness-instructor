@@ -94,6 +94,8 @@ const listDates = (from: string, to: string): string[] => {
   return dates;
 };
 
+const toHealth = ({ date: _date, ...health }: Health & { date: string }): Health => health;
+
 const NO_GOALS: Goals = {
   intake_kcal: null,
   protein_g: null,
@@ -151,16 +153,7 @@ const getDays = async (env: Env, from: string, to: string): Promise<DaysResponse
       date,
       meals,
       workouts: dayWorkouts,
-      health: healthRow
-        ? {
-            weight_kg: healthRow.weight_kg,
-            sleep_hours: healthRow.sleep_hours,
-            condition: healthRow.condition,
-            note: healthRow.note,
-            steps: healthRow.steps,
-            active_kcal: healthRow.active_kcal,
-          }
-        : null,
+      health: healthRow ? toHealth(healthRow) : null,
       intake_kcal: sum(meals.map((m) => m.portion * (m.kcal ?? 0))),
       intake_protein_g: sum(meals.map((m) => m.portion * (m.protein_g ?? 0))),
       unestimated_meals: meals.filter((m) => m.portion > 0 && m.kcal === null).length,

@@ -25,16 +25,17 @@ export const ExerciseRows = ({ initial = [] }: { initial?: Exercise[] }) => {
       {rows.map(({ id, exercise }, i) => (
         <fieldset key={id} className="grid gap-2 border-t border-line pt-4">
           <legend className="sr-only">種目 {i + 1}</legend>
-          <div className="flex gap-2">
-            <input
-              className="field"
-              name="ex_name"
-              aria-label="種目名"
-              placeholder="種目名"
-              required
-              maxLength={100}
-              defaultValue={exercise.name}
-            />
+          <div className="flex items-end gap-2">
+            <label className="grid grow gap-2 text-xs text-sub">
+              種目名
+              <input
+                className="field text-ink"
+                name="ex_name"
+                required
+                maxLength={100}
+                defaultValue={exercise.name}
+              />
+            </label>
             <button
               type="button"
               className="btn shrink-0"
@@ -52,7 +53,7 @@ export const ExerciseRows = ({ initial = [] }: { initial?: Exercise[] }) => {
                   className="field px-2 text-center text-ink"
                   name={n.name}
                   type="number"
-                  inputMode="decimal"
+                  inputMode={n.step === 1 ? "numeric" : "decimal"}
                   min="0"
                   max={n.max}
                   // 記録済みの細かい値（2.25kg など）も、そのまま保存できるようにする

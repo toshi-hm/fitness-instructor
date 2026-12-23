@@ -41,4 +41,5 @@ iPhone ショートカット ─Bearer──┘      └─ Google Calendar（�
 20. [x] 記録のしやすさ: した運動の直接記録、同じ日の2回目、取り消し、目標の輪からの確認と設定、日またぎ
 21. [x] ヘルスケア送信アプリ（`ios/`）: ヘルスケアと同じ合計を送る。署名の期限が近づいたら Mac から入れ直す
 22. [x] iPhone アプリに PWA の全画面を取り込み、タブバーを Liquid Glass にする
-23. [ ] 実接続: housekeeper / Google / Muse / iPhone のホーム画面（README の手順 2〜5。本人の操作が必要）
+23. [x] 体組成: 体重計で測った体脂肪率や筋肉量などの記録とグラフ
+24. [ ] 実接続: housekeeper / Google / Muse / iPhone のホーム画面（README の手順 2〜5。本人の操作が必要）

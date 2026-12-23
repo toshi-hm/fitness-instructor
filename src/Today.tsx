@@ -1,5 +1,6 @@
 import { type ReactNode, useRef, useState } from "react";
 
+import { BODY_FIELDS } from "../shared/body.ts";
 import type { Day, DaysResponse, Goals, Meal } from "../shared/schema.ts";
 import {
   addDays,
@@ -15,7 +16,7 @@ import { ErrorText } from "./ErrorText.tsx";
 import { Progress } from "./Goals.tsx";
 import { MuseExchange } from "./MuseExchange.tsx";
 import { markUnsaved, useEnter, useSwipe } from "./swipe.ts";
-import { Icon, Menu, Modal, Segmented, Skeleton, Tile } from "./ui.tsx";
+import { Accordion, Icon, Menu, Modal, Segmented, Skeleton, Tile } from "./ui.tsx";
 import { WeekStrip } from "./WeekStrip.tsx";
 import { AddWorkout, WorkoutRow } from "./Workouts.tsx";
 
@@ -66,7 +67,10 @@ const HealthForm = ({ day }: { day: Day }) => {
   const h = (editing?.date === day.date ? editing : day).health;
   return (
     <form
-      key={JSON.stringify([h?.weight_kg, h?.sleep_hours, h?.steps, h?.condition, h?.note])}
+      key={JSON.stringify([
+        ...[h?.weight_kg, h?.sleep_hours, h?.steps, h?.condition, h?.note],
+        ...BODY_FIELDS.map((f) => h?.[f.key]),
+      ])}
       className="grid grid-cols-3 items-end gap-4"
       onChange={(e) => {
         markUnsaved(e);
@@ -92,6 +96,11 @@ const HealthForm = ({ day }: { day: Day }) => {
             ...(weight_kg !== (h?.weight_kg ?? null) && { weight_kg }),
             ...(sleep_hours !== (h?.sleep_hours ?? null) && { sleep_hours }),
             ...(steps !== (h?.steps ?? null) && { steps }),
+            ...Object.fromEntries(
+              BODY_FIELDS.map((f) => [f.key, num(f.key)] as const).filter(
+                ([key, value]) => value !== (h?.[key] ?? null),
+              ),
+            ),
             condition: num("condition"),
             note: String(form.get("note")).trim() || null,
           },
@@ -160,6 +169,25 @@ const HealthForm = ({ day }: { day: Day }) => {
           defaultValue={h?.note ?? ""}
         />
       </label>
+      <Accordion title="体重計で測った値" className="col-span-3">
+        <div className="grid grid-cols-3 items-end gap-4">
+          {BODY_FIELDS.map((f) => (
+            <label key={f.key} className="grid gap-2 text-xs text-sub">
+              {[f.label, f.unit].filter(Boolean).join(" ")}
+              <input
+                className="field text-ink"
+                name={f.key}
+                type="number"
+                inputMode={f.step === 1 ? "numeric" : "decimal"}
+                min={f.min}
+                max={f.max}
+                step={f.step}
+                defaultValue={h?.[f.key] ?? ""}
+              />
+            </label>
+          ))}
+        </div>
+      </Accordion>
       <button className="btn-primary col-span-3" disabled={save.isPending}>
         体調を保存
       </button>
@@ -242,7 +270,11 @@ const HealthTile = ({ day }: { day: Day }) => {
       title="体調"
       summary={
         <>
-          <Line label="体重">{h?.weight_kg ? `${h.weight_kg}kg` : "—"}</Line>
+          <Line label="体重">
+            {[h?.weight_kg && `${h.weight_kg}kg`, h?.body_fat_pct && `${h.body_fat_pct}%`]
+              .filter(Boolean)
+              .join("・") || "—"}
+          </Line>
           <Line label="睡眠">{h?.sleep_hours ? `${h.sleep_hours}時間` : "—"}</Line>
           <Line label="体調">
             {[h?.condition ? CONDITIONS[h.condition] : "—", h?.note].filter(Boolean).join("・")}

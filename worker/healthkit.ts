@@ -23,6 +23,16 @@ export const healthkitSchema = z.strictObject({
   days: z.coerce.number().int().min(2).max(31).optional(),
   weight_kg: lines,
   weight_date: lines,
+  body_fat_pct: lines,
+  body_fat_date: lines,
+  bmi: lines,
+  bmi_date: lines,
+  lean_mass_kg: lines,
+  lean_mass_date: lines,
+  heart_rate: lines,
+  heart_rate_date: lines,
+  bmr_kcal: lines,
+  bmr_date: lines,
   steps: lines,
   steps_date: lines,
   active_kcal: lines,
@@ -38,6 +48,11 @@ const ASLEEP = /sleep|core|deep|rem|睡眠|コア|深い|レム/i;
 type Input = z.output<typeof healthkitSchema>;
 interface Patch {
   weight_kg?: number;
+  body_fat_pct?: number;
+  bmi?: number;
+  lean_mass_kg?: number;
+  heart_rate?: number;
+  bmr_kcal?: number;
   sleep_hours?: number;
   steps?: number;
   active_kcal?: number;
@@ -49,10 +64,39 @@ const parseTime = (text = "") =>
 
 const dayOf = (time: number) => new Date(time + JST).toISOString().slice(0, 10);
 
+/** daily は 1 日 1 件の合計。それ以外は 1 日に何度も測るので、最後の値を使う */
 const AMOUNTS = [
   { key: "weight_kg", dates: "weight_date", label: "体重", min: 20, max: 400, digits: 1 },
-  { key: "steps", dates: "steps_date", label: "歩数", min: 1, max: 200_000, digits: 0 },
-  { key: "active_kcal", dates: "active_date", label: "アクティブ", min: 0, max: 20_000, digits: 0 },
+  { key: "body_fat_pct", dates: "body_fat_date", label: "体脂肪率", min: 1, max: 75, digits: 1 },
+  { key: "bmi", dates: "bmi_date", label: "BMI", min: 8, max: 80, digits: 1 },
+  {
+    key: "lean_mass_kg",
+    dates: "lean_mass_date",
+    label: "除脂肪体重",
+    min: 5,
+    max: 300,
+    digits: 2,
+  },
+  { key: "heart_rate", dates: "heart_rate_date", label: "心拍数", min: 20, max: 250, digits: 0 },
+  { key: "bmr_kcal", dates: "bmr_date", label: "基礎代謝量", min: 300, max: 5000, digits: 0 },
+  {
+    key: "steps",
+    dates: "steps_date",
+    label: "歩数",
+    min: 1,
+    max: 200_000,
+    digits: 0,
+    daily: true,
+  },
+  {
+    key: "active_kcal",
+    dates: "active_date",
+    label: "アクティブ",
+    min: 0,
+    max: 20_000,
+    digits: 0,
+    daily: true,
+  },
 ] as const;
 
 /**
@@ -61,7 +105,7 @@ const AMOUNTS = [
  */
 const readAmount = (
   input: Input,
-  { key, dates: datesKey, label, min, max, digits }: (typeof AMOUNTS)[number],
+  { key, dates: datesKey, label, min, max, digits, ...rest }: (typeof AMOUNTS)[number],
   from: string,
   today: string,
 ) => {
@@ -85,8 +129,8 @@ const readAmount = (
     if (value === 0) continue;
     if (!(value >= min && value <= max)) return skip(`${min}〜${max} の数値でない`, text);
     const other = found.get(day);
-    // 体重は 1 日に何度も測るので最後の値。合計は 1 日 1 件のはずで、複数なら日別になっていない
-    if (other && key !== "weight_kg") return skip("同じ日に値が複数");
+    // 合計が同じ日に複数あれば、日別になっていない
+    if (other && "daily" in rest) return skip("同じ日に値が複数");
     if (!other || other.time < time) found.set(day, { time, value: Number(value.toFixed(digits)) });
   }
   return { found, skipped: undefined };
@@ -152,6 +196,7 @@ export const readHealthkit = (input: Input) => {
   const past = days.filter((d) => d.date !== today);
   const saved = [
     now?.weight_kg && `体重 ${now.weight_kg}kg`,
+    now?.body_fat_pct && `体脂肪率 ${now.body_fat_pct}%`,
     now?.sleep_hours && `睡眠 ${now.sleep_hours}時間`,
     now?.steps && `歩数 ${now.steps}`,
     now?.active_kcal && `アクティブ ${now.active_kcal}kcal`,

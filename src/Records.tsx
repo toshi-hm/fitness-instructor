@@ -1,5 +1,6 @@
 import { type ComponentProps, type ReactNode, useState } from "react";
 
+import { BODY_FIELDS } from "../shared/body.ts";
 import type { Day, Exercise } from "../shared/schema.ts";
 import { formatDate, useHistory, useRecentDays } from "./api.ts";
 import { Chart } from "./Chart.tsx";
@@ -129,6 +130,74 @@ const ExerciseProgress = () => {
   );
 };
 
+/** 体重の一覧の絵から、体重計で測ったほかの項目もたどれるようにする */
+const BodyTile = ({ days, weight }: { days: Day[]; weight: ComponentProps<typeof Chart> }) => {
+  const [selected, setSelected] = useState("");
+  const field = BODY_FIELDS.find((f) => f.key === selected);
+  const last = days.findLast((d) => BODY_FIELDS.some((f) => d.health?.[f.key]));
+  const { weight_kg, body_fat_pct, lean_mass_kg } = last?.health ?? {};
+  // 除脂肪体重があれば引き算のほうが体重計の表示に合う（体脂肪率は丸めた値）
+  const lean = lean_mass_kg ?? (body_fat_pct && weight_kg && weight_kg * (1 - body_fat_pct / 100));
+  const fat = weight_kg && lean ? Number((weight_kg - lean).toFixed(1)) : null;
+  const values = [
+    ...BODY_FIELDS.map((f) => ({ ...f, value: last?.health?.[f.key] ?? null })),
+    { label: "体脂肪量", unit: "kg", value: fat },
+  ].filter((v) => v.value !== null);
+  return (
+    <Tile lazy title="体重・体組成" summary={<Chart {...weight} mini />}>
+      <label className="grid gap-2 text-xs text-sub">
+        グラフの項目
+        <select
+          className="field text-ink"
+          value={selected}
+          onChange={(e) => setSelected(e.target.value)}
+        >
+          <option value="">体重</option>
+          {BODY_FIELDS.map((f) => (
+            <option key={f.key} value={f.key}>
+              {f.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {field ? (
+        <Chart
+          key={field.key}
+          title={field.label}
+          unit={field.unit}
+          kind="line"
+          points={days.map((d) => ({
+            label: formatDate(d.date),
+            value: d.health?.[field.key] ?? null,
+          }))}
+        />
+      ) : (
+        <Chart {...weight} />
+      )}
+      {last ? (
+        <section className="grid gap-2 border-t border-line pt-4">
+          <h3 className="text-xs text-sub">{formatDate(last.date)} に体重計で測った値</h3>
+          <dl className="grid grid-cols-3 gap-4">
+            {values.map((v) => (
+              <div key={v.label}>
+                <dt className="text-xs text-sub">{v.label}</dt>
+                <dd>
+                  <span className="num text-xl font-bold">{v.value?.toLocaleString()}</span>
+                  <span className="text-xs text-sub">{v.unit}</span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ) : (
+        <p className="text-sm text-sub">
+          体脂肪率などは、ヘルスケアから届くか、「今日」の体調の「体重計で測った値」に入れると出ます。
+        </p>
+      )}
+    </Tile>
+  );
+};
+
 export const Records = () => {
   const [length, setLength] = useState<(typeof PERIODS)[number]>(30);
   const { days, goals, mealsFailed, error } = useRecentDays(length);
@@ -173,25 +242,28 @@ export const Records = () => {
             key={length}
             className="grid grow auto-rows-fr grid-cols-2 gap-2 md:gap-4 lg:grid-cols-3"
           >
-            <ChartTile
-              title="体重"
-              unit="kg"
-              kind="line"
-              note="点は測定値、線は直近7日の平均"
-              empty="「今日」の体調に体重を入れると出ます"
-              points={days.map((d, i) => ({
-                label: formatDate(d.date),
-                value: weights[i] ?? null,
-              }))}
-              trend={weights.map((w, i) =>
-                w === null
-                  ? null
-                  : mean(
-                      weights.slice(Math.max(0, i - 6), i + 1).flatMap((v) => v ?? []),
-                      2,
-                    ),
-              )}
-              goal={goals.weight_kg}
+            <BodyTile
+              days={days}
+              weight={{
+                title: "体重",
+                unit: "kg",
+                kind: "line",
+                note: "点は測定値、線は直近7日の平均",
+                empty: "「今日」の体調に体重を入れると出ます",
+                points: days.map((d, i) => ({
+                  label: formatDate(d.date),
+                  value: weights[i] ?? null,
+                })),
+                trend: weights.map((w, i) =>
+                  w === null
+                    ? null
+                    : mean(
+                        weights.slice(Math.max(0, i - 6), i + 1).flatMap((v) => v ?? []),
+                        2,
+                      ),
+                ),
+                goal: goals.weight_kg,
+              }}
             />
             <ChartTile
               title="運動時間"
@@ -242,11 +314,28 @@ export const Records = () => {
           </div>
           <Modal title="日ごとの表" open={table} onClose={() => setTable(false)}>
             {table && (
-              <div className="overflow-x-auto" data-swipe="off">
+              <div
+                className="overflow-x-auto"
+                data-swipe="off"
+                // キーボードでも横にスクロールできるようにする
+                tabIndex={0}
+                role="region"
+                aria-label="日ごとの表"
+              >
                 <table className="w-full text-right text-sm whitespace-nowrap tabular-nums">
                   <thead className="text-xs text-sub">
                     <tr>
-                      {["日付", "体重", "睡眠", "体調", "歩数", "食べた", "動いた"].map((label) => (
+                      {[
+                        "日付",
+                        "体重",
+                        "体脂肪",
+                        "筋肉",
+                        "睡眠",
+                        "体調",
+                        "歩数",
+                        "食べた",
+                        "動いた",
+                      ].map((label) => (
                         <th
                           key={label}
                           scope="col"
@@ -264,6 +353,8 @@ export const Records = () => {
                           {formatDate(d.date)}
                         </th>
                         <td className="px-2">{d.health?.weight_kg?.toFixed(1) ?? "—"}</td>
+                        <td className="px-2">{d.health?.body_fat_pct ?? "—"}</td>
+                        <td className="px-2">{d.health?.muscle_kg ?? "—"}</td>
                         <td className="px-2">{d.health?.sleep_hours ?? "—"}</td>
                         <td className="px-2">{d.health?.condition ?? "—"}</td>
                         <td className="px-2">{d.health?.steps?.toLocaleString() ?? "—"}</td>
@@ -278,7 +369,7 @@ export const Records = () => {
                   </tbody>
                 </table>
                 <p className="pt-2 text-xs text-sub">
-                  単位は kg・時間・kcal。「+」は、kcal が未推定の食事が他にある日です。
+                  単位は kg・時間・kcal、体脂肪は %。「+」は、kcal が未推定の食事が他にある日です。
                 </p>
               </div>
             )}

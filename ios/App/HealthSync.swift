@@ -11,10 +11,16 @@ enum HealthSync {
   private static let steps = HKQuantityType(.stepCount)
   private static let active = HKQuantityType(.activeEnergyBurned)
   private static let weight = HKQuantityType(.bodyMass)
+  private static let bodyFat = HKQuantityType(.bodyFatPercentage)
+  private static let bmi = HKQuantityType(.bodyMassIndex)
+  private static let leanMass = HKQuantityType(.leanBodyMass)
+  private static let heartRate = HKQuantityType(.heartRate)
   private static let sleep = HKCategoryType(.sleepAnalysis)
 
   static func authorize() async throws {
-    try await store.requestAuthorization(toShare: [], read: [steps, active, weight, sleep])
+    try await store.requestAuthorization(toShare: [], read: [
+      steps, active, weight, bodyFat, bmi, leanMass, heartRate, sleep,
+    ])
   }
 
   /// ヘルスケアの画面と同じ計算。iPhone と Watch で重なった分は HealthKit が除く
@@ -30,6 +36,34 @@ enum HealthSync {
     return try await query.result(for: store).statistics().compactMap { day in
       day.sumQuantity().map { (day.startDate, $0.doubleValue(for: unit)) }
     }
+  }
+
+  /// 体重計などで測った 1 回ごとの値
+  private static func samples(
+    _ type: HKQuantityType, _ unit: HKUnit, from: Date, to: Date, sources: Set<HKSource>? = nil
+  ) async throws -> [(time: Date, value: Double)] {
+    var conditions = [HKQuery.predicateForSamples(withStart: from, end: to)]
+    if let sources { conditions.append(HKQuery.predicateForObjects(from: sources)) }
+    return try await HKSampleQueryDescriptor(
+      predicates: [
+        .quantitySample(
+          type: type, predicate: NSCompoundPredicate(andPredicateWithSubpredicates: conditions))
+      ],
+      sortDescriptors: [SortDescriptor(\.startDate)]
+    ).result(for: store).map { ($0.startDate, $0.quantity.doubleValue(for: unit)) }
+  }
+
+  /// 体脂肪率か除脂肪体重を書き込んだアプリ。心拍数は Watch も記録するので、体重計の分だけを選ぶのに使う
+  private static func scales(from: Date, to: Date) async throws -> Set<HKSource> {
+    let measured = try await HKSampleQueryDescriptor(
+      // 片方の読み取りが許可されていなくても見分けられるよう、両方を見る
+      predicates: [bodyFat, leanMass].map {
+        .quantitySample(
+          type: $0, predicate: HKQuery.predicateForSamples(withStart: from, end: to))
+      },
+      sortDescriptors: []
+    ).result(for: store)
+    return Set(measured.map(\.sourceRevision.source))
   }
 
   static func dailySteps(days: Int) async throws -> [(day: Date, value: Double)] {
@@ -53,13 +87,6 @@ enum HealthSync {
     let from = firstDay(Payload.length, before: now)
     // 睡眠は前日 18 時から数える
     let night = from.addingTimeInterval(-6 * 3600)
-    let weights = try await HKSampleQueryDescriptor(
-      predicates: [
-        .quantitySample(
-          type: weight, predicate: HKQuery.predicateForSamples(withStart: from, end: now))
-      ],
-      sortDescriptors: [SortDescriptor(\.startDate)]
-    ).result(for: store)
     let asleep = HKCategoryValueSleepAnalysis.predicateForSamples(
       equalTo: HKCategoryValueSleepAnalysis.allAsleepValues)
     let sleeps = try await HKSampleQueryDescriptor(
@@ -73,11 +100,21 @@ enum HealthSync {
       sortDescriptors: [SortDescriptor(\.startDate)]
     ).result(for: store)
 
+    let scales = try await scales(from: from, to: now)
     let payload = Payload(
       today: now,
       steps: try await totals(steps, .count(), from: from, to: now),
       active: try await totals(active, .kilocalorie(), from: from, to: now),
-      weights: weights.map { ($0.startDate, $0.quantity.doubleValue(for: .gramUnit(with: .kilo))) },
+      weights: try await samples(weight, .gramUnit(with: .kilo), from: from, to: now),
+      // HealthKit の 100% は 1.0
+      bodyFat: try await samples(bodyFat, .percent(), from: from, to: now)
+        .map { ($0.time, $0.value * 100) },
+      bmi: try await samples(bmi, .count(), from: from, to: now),
+      leanMass: try await samples(leanMass, .gramUnit(with: .kilo), from: from, to: now),
+      heartRate: scales.isEmpty
+        ? []
+        : try await samples(
+          heartRate, .count().unitDivided(by: .minute()), from: from, to: now, sources: scales),
       sleep: sleeps.map { ($0.startDate, $0.endDate) })
 
     var request = URLRequest(url: url, timeoutInterval: 25)
