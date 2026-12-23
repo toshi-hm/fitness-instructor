@@ -80,6 +80,7 @@ export const healthPatchSchema = z
   .strictObject({
     weight_kg: z.number().min(20).max(400).nullable(),
     sleep_hours: z.number().min(0).max(24).nullable(),
+    steps: z.number().int().min(0).max(200_000).nullable(),
     condition: z.number().int().min(1).max(5).nullable(),
     note: note.nullable(),
   })
@@ -155,7 +156,7 @@ export interface Health {
   sleep_hours: number | null;
   condition: number | null;
   note: string | null;
-  /** iPhone のヘルスケアから届く、その日の合計 */
+  /** その日の合計。iPhone のヘルスケアから届くか、手で入れる */
   steps: number | null;
   /** 運動の分も含むので、burned_kcal には足さない */
   active_kcal: number | null;

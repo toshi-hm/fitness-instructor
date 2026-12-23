@@ -64,8 +64,8 @@ const HealthForm = ({ day }: { day: Day }) => {
   const h = day.health;
   return (
     <form
-      key={JSON.stringify([h?.weight_kg, h?.sleep_hours, h?.condition, h?.note])}
-      className="grid grid-cols-2 gap-4"
+      key={JSON.stringify([h?.weight_kg, h?.sleep_hours, h?.steps, h?.condition, h?.note])}
+      className="grid grid-cols-3 items-end gap-4"
       onChange={markUnsaved}
       onSubmit={(e) => {
         e.preventDefault();
@@ -79,12 +79,14 @@ const HealthForm = ({ day }: { day: Day }) => {
         };
         const weight_kg = num("weight_kg");
         const sleep_hours = num("sleep_hours");
+        const steps = num("steps");
         save.mutate(
           {
             date: day.date,
             // 画面を開いたあとにヘルスケアから届いた値を、古い表示で消さない
             ...(weight_kg !== (h?.weight_kg ?? null) && { weight_kg }),
             ...(sleep_hours !== (h?.sleep_hours ?? null) && { sleep_hours }),
+            ...(steps !== (h?.steps ?? null) && { steps }),
             condition: num("condition"),
             note: String(form.get("note")).trim() || null,
           },
@@ -123,7 +125,19 @@ const HealthForm = ({ day }: { day: Day }) => {
           defaultValue={h?.sleep_hours ?? ""}
         />
       </label>
-      <div className="col-span-2">
+      <label className="grid gap-2 text-xs text-sub">
+        歩数
+        <input
+          className="field text-ink"
+          name="steps"
+          type="number"
+          inputMode="numeric"
+          min="0"
+          max="200000"
+          defaultValue={h?.steps ?? ""}
+        />
+      </label>
+      <div className="col-span-3">
         <Segmented
           legend="体調"
           name="condition"
@@ -131,7 +145,7 @@ const HealthForm = ({ day }: { day: Day }) => {
           defaultValue={String(h?.condition ?? "")}
         />
       </div>
-      <label className="col-span-2 grid gap-2 text-xs text-sub">
+      <label className="col-span-3 grid gap-2 text-xs text-sub">
         メモ（痛み・疲れなど）
         <input
           className="field text-ink"
@@ -140,10 +154,10 @@ const HealthForm = ({ day }: { day: Day }) => {
           defaultValue={h?.note ?? ""}
         />
       </label>
-      <button className="btn-primary col-span-2" disabled={save.isPending}>
+      <button className="btn-primary col-span-3" disabled={save.isPending}>
         体調を保存
       </button>
-      <div className="col-span-2">
+      <div className="col-span-3">
         <ErrorText error={save.error} />
       </div>
     </form>
