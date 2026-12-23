@@ -7,11 +7,19 @@ interface Prefs {
   motion: boolean;
   glass: number;
   sound: boolean;
+  voice: boolean;
   restSeconds: number;
 }
 
 const KEY = "prefs";
-const DEFAULTS: Prefs = { theme: "auto", motion: true, glass: 60, sound: true, restSeconds: 90 };
+const DEFAULTS: Prefs = {
+  theme: "auto",
+  motion: true,
+  glass: 60,
+  sound: true,
+  voice: false,
+  restSeconds: 90,
+};
 
 const load = (): Prefs => {
   try {

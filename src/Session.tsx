@@ -19,6 +19,7 @@ import { exerciseLevel } from "./levels.ts";
 import { setPrefs, usePrefs } from "./prefs.ts";
 import { showToast } from "./toast.ts";
 import { Accordion, CountUp, Ring, Segmented, Slider, Switch } from "./ui.tsx";
+import { holdCue, nextExerciseCue, PREP_SECONDS, prepareVoice, speak, stopVoice } from "./voice.ts";
 
 interface Progress {
   startedAt: number;
@@ -39,15 +40,21 @@ const load = (id: string): Progress | null => {
 interface Hold {
   index: number;
   set: number;
+  phase: "prep" | "hold";
   end: number;
   total: number;
+  holdTotal: number;
 }
 
 const restFor = (seconds: number) => ({ end: Date.now() + seconds * 1000, total: seconds });
-const holdFor = (index: number, set: number, minutes: number): Hold => {
-  const total = holdSeconds(minutes);
-  return { index, set, end: Date.now() + total * 1000, total };
-};
+const holdFor = (index: number, set: number, minutes: number): Hold => ({
+  index,
+  set,
+  phase: "prep",
+  end: Date.now() + PREP_SECONDS * 1000,
+  total: PREP_SECONDS,
+  holdTotal: holdSeconds(minutes),
+});
 
 let audio: AudioContext | undefined;
 /** iPhone はタップの中で準備しないと、あとから音を鳴らせない */
@@ -177,17 +184,22 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
   const [now, setNow] = useState(() => Date.now());
   const [rest, setRest] = useState<{ end: number; total: number } | null>(null);
   const [hold, setHold] = useState<Hold | null>(null);
-  const { restSeconds, sound } = usePrefs();
+  const { restSeconds, sound, voice } = usePrefs();
   const [picked, setPicked] = useState<number | null>(null);
   const [finishing, setFinishing] = useState(false);
   const progressRef = useRef(progress);
   const restSecondsRef = useRef(restSeconds);
+  const pickedRef = useRef(picked);
+  const lastCueRef = useRef<number | null>(null);
   useEffect(() => {
     progressRef.current = progress;
   }, [progress]);
   useEffect(() => {
     restSecondsRef.current = restSeconds;
   }, [restSeconds]);
+  useEffect(() => {
+    pickedRef.current = picked;
+  }, [picked]);
 
   useEffect(() => {
     dialog.current?.showModal();
@@ -197,6 +209,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
     return () => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", sync);
+      stopVoice();
     };
   }, []);
 
@@ -238,7 +251,9 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
     if (count >= (p.exercises[i]?.sets ?? 1)) setPicked(null);
     else setPicked(i);
     const remaining = p.exercises.some((e, j) => (next[j] ?? 0) < (e.sets ?? 1));
-    setRest(startRest && remaining ? restFor(restSecondsRef.current) : null);
+    const willRest = startRest && remaining;
+    setRest(willRest ? restFor(restSecondsRef.current) : null);
+    return willRest;
   };
 
   useEffect(() => {
@@ -246,24 +261,63 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
     const timer = setTimeout(
       () => {
         if (sound) beep();
+        if (voice) {
+          const next = nextExerciseCue(
+            progressRef.current.exercises,
+            progressRef.current.done,
+            pickedRef.current,
+          );
+          if (next) speak(next);
+        }
         setRest(null);
       },
       Math.max(0, rest.end - Date.now()),
     );
     return () => clearTimeout(timer);
-  }, [rest, sound]);
+  }, [rest, sound, voice]);
+
+  useEffect(() => {
+    lastCueRef.current = null;
+  }, [hold]);
+
+  useEffect(() => {
+    if (!hold || hold.phase !== "hold") return;
+    const remaining = Math.ceil((hold.end - now) / 1000);
+    const cue = holdCue(remaining, hold.total, lastCueRef.current);
+    if (!cue) return;
+    lastCueRef.current = cue.sec;
+    if (voice) speak(cue.text);
+  }, [hold, now, voice]);
 
   useEffect(() => {
     if (!hold) return;
+    if (hold.phase === "prep") {
+      const timer = setTimeout(
+        () => {
+          const start = Date.now();
+          setNow(start);
+          if (voice) speak("はじめ");
+          setHold({
+            ...hold,
+            phase: "hold",
+            end: start + hold.holdTotal * 1000,
+            total: hold.holdTotal,
+          });
+        },
+        Math.max(0, hold.end - Date.now()),
+      );
+      return () => clearTimeout(timer);
+    }
     const finish = () => {
       if (sound) beep();
       setHold(null);
       const done = progressRef.current.done[hold.index] ?? 0;
-      applyDone(hold.index, Math.max(done, hold.set), true);
+      const startedRest = applyDone(hold.index, Math.max(done, hold.set), true);
+      if (voice) speak(startedRest ? "おわり。休憩" : "おわり");
     };
     const timer = setTimeout(finish, Math.max(0, hold.end - Date.now()));
     return () => clearTimeout(timer);
-  }, [hold, sound]);
+  }, [hold, sound, voice]);
 
   const update = (i: number, change: Partial<Exercise>) =>
     setProgress((p) => ({
@@ -271,16 +325,26 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
       exercises: p.exercises.map((e, j) => (j === i ? { ...e, ...change } : e)),
     }));
 
+  const close = () => {
+    stopVoice();
+    onClose();
+  };
+
   const tick = (i: number, set: number) => {
     prepareSound();
+    if (voice) prepareVoice();
+    stopVoice();
     const count = progress.done[i] === set ? set - 1 : set;
     setHold(null);
-    applyDone(i, count, count === set);
+    const startedRest = applyDone(i, count, count === set);
+    if (voice && startedRest) speak("休憩");
   };
 
   const startHold = (i: number, set: number, minutes: number) => {
     if (hold) return;
     prepareSound();
+    if (voice) prepareVoice();
+    stopVoice();
     const next = holdFor(i, set, minutes);
     setNow(next.end - next.total * 1000);
     setRest(null);
@@ -310,7 +374,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
         // 中で開いた「やり方」を閉じただけのとき
         if (e.target !== e.currentTarget) return;
         e.preventDefault();
-        onClose();
+        close();
       }}
     >
       <div className="mx-auto grid min-h-full max-w-xl grid-rows-[auto_1fr_auto] gap-4 px-4 pt-[max(16px,env(safe-area-inset-top))]">
@@ -327,7 +391,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
               />
             </span>
           </div>
-          <button type="button" className="btn" onClick={onClose}>
+          <button type="button" className="btn" onClick={close}>
             中断する
           </button>
         </header>
@@ -430,7 +494,9 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                         <span className="min-w-0 flex-1 truncate font-semibold">{e.name}</span>
                         <span className="num">
                           {hold?.index === i
-                            ? `計測中 ${clock(holdLeft)}`
+                            ? hold.phase === "prep"
+                              ? `準備 ${Math.max(0, Math.ceil(holdLeft / 1000))}秒`
+                              : `計測中 ${clock(holdLeft)}`
                             : done >= sets
                               ? "完了"
                               : `${done} / ${sets}セット`}
@@ -487,17 +553,26 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                           <div className="w-28">
                             <Ring ratio={holdLeft / (hold.total * 1000)}>
                               <span className="text-xs text-sub">
-                                {e.sets ? `${hold.set}セット目` : "残り"}
+                                {hold.phase === "prep"
+                                  ? "準備"
+                                  : e.sets
+                                    ? `${hold.set}セット目`
+                                    : "残り"}
                               </span>
                               <p role="timer" className="num text-2xl leading-tight font-bold">
-                                {clock(holdLeft)}
+                                {hold.phase === "prep"
+                                  ? `${Math.max(0, Math.ceil(holdLeft / 1000))}秒`
+                                  : clock(holdLeft)}
                               </p>
                             </Ring>
                           </div>
                           <button
                             type="button"
                             className="btn flex-1"
-                            onClick={() => setHold(null)}
+                            onClick={() => {
+                              stopVoice();
+                              setHold(null);
+                            }}
                           >
                             やめる
                           </button>
@@ -575,7 +650,14 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                     >
                       ＋30秒
                     </button>
-                    <button type="button" className="btn" onClick={() => setRest(null)}>
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => {
+                        stopVoice();
+                        setRest(null);
+                      }}
+                    >
                       とばす
                     </button>
                   </div>
@@ -597,12 +679,23 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                       checked={sound}
                       onChange={(value) => setPrefs({ sound: value })}
                     />
+                    <Switch
+                      label="声で知らせる"
+                      checked={voice}
+                      onChange={(value) => {
+                        if (value) prepareVoice();
+                        else stopVoice();
+                        setPrefs({ voice: value });
+                      }}
+                    />
                   </Accordion>
                   <button
                     type="button"
                     className="btn-primary"
                     onClick={() => {
+                      stopVoice();
                       setHold(null);
+                      setRest(null);
                       setFinishing(true);
                     }}
                   >
