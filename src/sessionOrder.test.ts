@@ -55,6 +55,14 @@ describe("nextExerciseAfterSet", () => {
     expect(done).toEqual([1, 3, 2]);
   });
 
+  test("1セットずつ順番に: 左右を1セットずつ行う種目は、反対側を終えてから次へ回す", () => {
+    const list = [{ ...ex("A", 4), note: "左右1回ずつ" }, ex("B", 2)];
+    expect(nextExerciseAfterSet(list, [1, 0], 0, "circuit", true)).toBe(0);
+    expect(nextExerciseAfterSet(list, [2, 0], 0, "circuit", true)).toBe(1);
+    expect(nextExerciseAfterSet(list, [2, 1], 1, "circuit", true)).toBe(0);
+    expect(nextExerciseAfterSet(list, [3, 1], 0, "circuit", true)).toBe(0);
+  });
+
   test("残り1種目だけのときは、どちらの進め方でもその種目を続ける", () => {
     const list = [ex("A", 3), ex("B", 1), ex("C", 1)];
     expect(nextExerciseAfterSet(list, [1, 1, 1], 0, "straight", true)).toBe(0);

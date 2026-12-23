@@ -1,5 +1,6 @@
 import type { Exercise } from "../shared/schema.ts";
 import type { SessionOrder } from "./prefs.ts";
+import { pairedSets } from "./shorten.ts";
 
 const hasRemaining = (exercise: Exercise | undefined, doneCount: number | undefined): boolean =>
   (doneCount ?? 0) < (exercise?.sets ?? 1);
@@ -24,8 +25,11 @@ export const nextExerciseAfterSet = (
   completed: boolean,
 ): number | null => {
   if (!completed) return index;
-  if (order === "straight") {
-    if (hasRemaining(exercises[index], done[index])) return index;
+  const exercise = exercises[index];
+  // 左右を1セットずつ行う種目は、反対側を終えてから次へ回す
+  const midPair = exercise && pairedSets(exercise) && (done[index] ?? 0) % 2 === 1;
+  if (order === "straight" || midPair) {
+    if (hasRemaining(exercise, done[index])) return index;
     const first = exercises.findIndex((e, i) => hasRemaining(e, done[i]));
     return first >= 0 ? first : null;
   }
