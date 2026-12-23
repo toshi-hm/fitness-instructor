@@ -25,7 +25,11 @@ test("やり方の検索: ひらがなとカタカナを区別しない", () => 
   ]);
   expect(names("ぷらんく")).toEqual(["プランクショルダータップ", "プランク", "サイドプランク"]);
   expect(names("ﾌﾟﾗﾝｸ")).toEqual(names("プランク"));
-  expect(names("フクラハギ")).toEqual(["カーフレイズ", "ジャンプスクワット"]);
+  expect(names("フクラハギ")).toEqual([
+    "カーフレイズ",
+    "ジャンプスクワット",
+    "ふくらはぎのストレッチ",
+  ]);
   expect(names("ヒザつき")).toEqual(["膝つき腕立て伏せ"]);
   expect(names("すいえい")).toEqual([]);
   expect(names("（スクワット）")).toEqual(names("スクワット"));
