@@ -1,7 +1,7 @@
 import { type ReactNode, useRef, useState } from "react";
 
 import { BODY_FIELDS } from "../shared/body.ts";
-import type { Day, DaysResponse, Goals, Meal } from "../shared/schema.ts";
+import type { Day, DaysResponse, Goals, Meal, Workout } from "../shared/schema.ts";
 import {
   addDays,
   formatDate,
@@ -15,6 +15,7 @@ import {
 } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
 import { Progress } from "./Goals.tsx";
+import { hasSessionProgress, pickLeftover, shortDate } from "./leftover.ts";
 import { type Menu as WorkoutMenu, recommendMenu } from "./menus.ts";
 import { MuseExchange } from "./MuseExchange.tsx";
 import { progressMenu } from "./progressMenu.ts";
@@ -440,10 +441,40 @@ const Suggestion = ({
   );
 };
 
+/** 昨日から 7 日前までに残っている予定を、今日に移すか見送る */
+const Leftover = ({
+  workout,
+  disabled,
+  onMove,
+  onSkip,
+}: {
+  workout: Workout;
+  disabled: boolean;
+  onMove: () => void;
+  onSkip: () => void;
+}) => (
+  <div className="mb-2 grid gap-2 rounded-2xl border border-line bg-glass p-2">
+    <p className="text-sm font-semibold">
+      {shortDate(workout.date)} の『{workout.title}』がまだです
+    </p>
+    <div className="grid grid-cols-2 gap-2">
+      <button className="btn-primary" disabled={disabled} onClick={onMove}>
+        今日に移す
+      </button>
+      <button className="btn" disabled={disabled} onClick={onSkip}>
+        見送る
+      </button>
+    </div>
+  </div>
+);
+
 export const Today = ({ date, onSelect }: DateProps) => {
   const [dialog, setDialog] = useState<"plan" | "record" | "muse" | null>(null);
+  const [leftoverBusy, setLeftoverBusy] = useState(false);
+  const [leftoverError, setLeftoverError] = useState<Error | null>(null);
   const { data, error } = useDays(date);
   const add = useAction("addWorkout");
+  const patch = useAction("patchWorkout");
   const remove = useAction("deleteWorkout");
   const plan = ({ title, minutes, exercises }: WorkoutMenu) => {
     // 開いたまま日をまたいだら、昨日に入れずに今日を見せる
@@ -451,6 +482,7 @@ export const Today = ({ date, onSelect }: DateProps) => {
       onSelect(today());
       return;
     }
+    setLeftoverError(null);
     add.mutate(
       { title, minutes, exercises, date, status: "planned" },
       {
@@ -462,9 +494,71 @@ export const Today = ({ date, onSelect }: DateProps) => {
       },
     );
   };
+  const moveLeftover = async (w: Workout) => {
+    if (date !== today()) {
+      onSelect(today());
+      return;
+    }
+    setLeftoverBusy(true);
+    setLeftoverError(null);
+    try {
+      const { id } = await add.mutateAsync({
+        title: w.title,
+        minutes: w.minutes,
+        kcal: w.kcal,
+        exercises: w.exercises,
+        date,
+        status: "planned",
+      });
+      try {
+        await patch.mutateAsync({ id: w.id, status: "skipped" });
+      } catch {
+        setLeftoverError(
+          new Error(
+            `今日の予定に入れましたが、${shortDate(w.date)} の元の予定は残っています。必要に応じて見送りにしてください`,
+          ),
+        );
+        return;
+      }
+      showToast("今日に移しました", {
+        label: "取り消す",
+        run: async () => {
+          await remove.mutateAsync(id);
+          await patch.mutateAsync({ id: w.id, status: "planned" });
+        },
+      });
+    } catch {
+      // add.error に表示される
+    } finally {
+      setLeftoverBusy(false);
+    }
+  };
+  const skipLeftover = async (w: Workout) => {
+    if (date !== today()) {
+      onSelect(today());
+      return;
+    }
+    setLeftoverBusy(true);
+    setLeftoverError(null);
+    try {
+      await patch.mutateAsync({ id: w.id, status: "skipped" });
+      showToast("見送りにしました", {
+        label: "取り消す",
+        run: () => patch.mutateAsync({ id: w.id, status: "planned" }),
+      });
+    } catch {
+      // patch.error に表示される
+    } finally {
+      setLeftoverBusy(false);
+    }
+  };
   // 記録の読み込みを待たず、同時に読み始める。表示は Calendar で行う
   useCalendar(date);
   const day = data?.days.find((d) => d.date === date);
+  const leftover =
+    data && date === today() && day?.workouts.length === 0
+      ? pickLeftover(data.days, date, hasSessionProgress)
+      : null;
   const actions = [
     ...(date <= today() ? [{ label: "した運動を記録", onSelect: () => setDialog("record") }] : []),
     { label: "予定を追加", onSelect: () => setDialog("plan") },
@@ -528,13 +622,27 @@ export const Today = ({ date, onSelect }: DateProps) => {
                           </button>
                         ))}
                       </div>
-                      {date === today() && (
-                        // 読み直しに失敗した一覧は古いことがあり、二重に登録してしまう
-                        <Suggestion disabled={add.isPending || error !== null} onPick={plan} />
-                      )}
+                      {date === today() &&
+                        (leftover ? (
+                          <Leftover
+                            workout={leftover}
+                            disabled={
+                              leftoverBusy ||
+                              add.isPending ||
+                              patch.isPending ||
+                              data.stored ||
+                              error !== null
+                            }
+                            onMove={() => void moveLeftover(leftover)}
+                            onSkip={() => void skipLeftover(leftover)}
+                          />
+                        ) : (
+                          // 読み直しに失敗した一覧は古いことがあり、二重に登録してしまう
+                          <Suggestion disabled={add.isPending || error !== null} onPick={plan} />
+                        ))}
                     </div>
                   )}
-                  <ErrorText error={add.error} />
+                  <ErrorText error={leftoverError ?? add.error ?? patch.error} />
                   {day.workouts.map((w) => (
                     <WorkoutRow key={w.id} workout={w} only={day.workouts.length === 1} />
                   ))}
