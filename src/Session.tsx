@@ -9,10 +9,12 @@ import {
   formatDuration,
   holdSeconds,
   lastTime,
+  newBests,
   sessionKey,
   toActual,
 } from "./exercises.ts";
-import { ExerciseName } from "./HowTo.tsx";
+import { findHowTo } from "./howto.ts";
+import { ExerciseName, MovingFigure } from "./HowTo.tsx";
 import { setPrefs, usePrefs } from "./prefs.ts";
 import { showToast } from "./toast.ts";
 import { Accordion, CountUp, Ring, Segmented, Slider, Switch } from "./ui.tsx";
@@ -295,6 +297,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
   const holdLeft = hold ? hold.end - now : 0;
   const totalSets = progress.exercises.reduce((n, e) => n + (e.sets ?? 1), 0);
   const doneSets = progress.done.reduce((a, b) => a + b, 0);
+  const bests = finishing ? newBests(history, actual) : [];
   const volume = actual.reduce((n, e) => n + (e.weight_kg ?? 0) * (e.reps ?? 0) * (e.sets ?? 1), 0);
 
   return (
@@ -363,6 +366,20 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                 kg
               </p>
             )}
+            {bests.length > 0 && (
+              <section className="grid gap-2 rounded-3xl bg-soft p-4 text-sm">
+                <h4 className="font-bold">最高を更新しました</h4>
+                <ul>
+                  {bests.map((b, i) => (
+                    <li key={i}>
+                      {b.name} <span className="num font-bold">{b.now}</span>
+                      <span className="text-sub">（これまで {b.best}）</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-xs text-sub">直近300件の運動の記録と比べています。</p>
+              </section>
+            )}
             <ul className="panel grid gap-2 text-sm">
               {actual.map((e, i) => (
                 <li key={i}>
@@ -421,27 +438,43 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                     </li>
                   );
                 }
+                const found = findHowTo(e.name);
+                const howTo = found?.exact ? found.howTo : null;
+                // 自重の種目は回数だけでよい。重りを付けた記録があれば重量も出す
+                const weighted =
+                  !howTo ||
+                  howTo.gear ||
+                  e.weight_kg ||
+                  workout.exercises[i]?.weight_kg ||
+                  last?.exercise.weight_kg;
                 return (
                   <li key={i} className="panel grid animate-appear gap-4">
-                    <div>
-                      <h3 className="text-lg font-bold">
-                        <ExerciseName name={e.name} />
-                        {done >= sets && (
-                          <span className="inline-block animate-pop pl-2 text-sm text-accent">
-                            完了
-                          </span>
-                        )}
-                      </h3>
-                      <p className="text-sm text-sub">
-                        {[
-                          e.minutes && formatDuration(e.minutes),
-                          e.note,
-                          last &&
-                            `前回 ${formatDate(last.date)} ${describe({ ...last.exercise, note: null })}`,
-                        ]
-                          .filter(Boolean)
-                          .join("、")}
-                      </p>
+                    <div className="flex items-center gap-4">
+                      <div className="min-w-0 flex-1">
+                        <h3 className="text-lg font-bold">
+                          <ExerciseName name={e.name} />
+                          {done >= sets && (
+                            <span className="inline-block animate-pop pl-2 text-sm text-accent">
+                              完了
+                            </span>
+                          )}
+                        </h3>
+                        <p className="text-sm text-sub">
+                          {[
+                            e.minutes && formatDuration(e.minutes),
+                            e.note,
+                            last &&
+                              `前回 ${formatDate(last.date)} ${describe({ ...last.exercise, note: null })}`,
+                          ]
+                            .filter(Boolean)
+                            .join("、")}
+                        </p>
+                      </div>
+                      {howTo && (
+                        <div className="w-32 shrink-0">
+                          <MovingFigure howTo={howTo} />
+                        </div>
+                      )}
                     </div>
                     {e.minutes ? (
                       hold?.index === i ? (
@@ -480,14 +513,16 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                       )
                     ) : (
                       <div className="grid grid-cols-2 gap-4">
-                        <Stepper
-                          label="重量 kg"
-                          value={e.weight_kg ?? null}
-                          step={2.5}
-                          min={0.1}
-                          max={500}
-                          onChange={(weight_kg) => update(i, { weight_kg })}
-                        />
+                        {weighted && (
+                          <Stepper
+                            label="重量 kg"
+                            value={e.weight_kg ?? null}
+                            step={2.5}
+                            min={0.1}
+                            max={500}
+                            onChange={(weight_kg) => update(i, { weight_kg })}
+                          />
+                        )}
                         <Stepper
                           label="回数"
                           value={e.reps ?? null}
