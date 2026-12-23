@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { BODY_FIELDS, type BodyKey } from "./body.ts";
 import { EVENT_COLORS } from "./colors.ts";
 
 const date = z.iso.date();
@@ -80,6 +81,13 @@ export const mealPatchSchema = z
   .partial()
   .refine(...notEmpty);
 
+const body = Object.fromEntries(
+  BODY_FIELDS.map((f) => {
+    const value = z.number().min(f.min).max(f.max);
+    return [f.key, (f.step === 1 ? value.int() : value).nullable()];
+  }),
+) as Record<BodyKey, z.ZodNullable<z.ZodNumber>>;
+
 export const healthPatchSchema = z
   .strictObject({
     weight_kg: z.number().min(20).max(400).nullable(),
@@ -87,6 +95,7 @@ export const healthPatchSchema = z
     steps: z.number().int().min(0).max(200_000).nullable(),
     condition: z.number().int().min(1).max(5).nullable(),
     note: note.nullable(),
+    ...body,
   })
   .partial()
   .refine(...notEmpty);
@@ -155,7 +164,7 @@ export interface Meal {
   protein_g: number | null;
 }
 
-export interface Health {
+export interface Health extends Record<BodyKey, number | null> {
   weight_kg: number | null;
   sleep_hours: number | null;
   condition: number | null;

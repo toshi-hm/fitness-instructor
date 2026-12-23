@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 
+import { BODY_FIELDS, type BodyKey } from "../shared/body.ts";
 import type { CalendarResponse, DaysResponse } from "../shared/schema.ts";
 import type { Env } from "./env.ts";
 import worker from "./index.ts";
@@ -292,6 +293,37 @@ test("健康: 送った項目だけを更新する", async () => {
     note: null,
     steps: null,
     active_kcal: null,
+    ...(Object.fromEntries(BODY_FIELDS.map((f) => [f.key, null])) as Record<BodyKey, null>),
+  });
+});
+
+test("健康: 体重計の値を記録し、範囲の外は断る", async () => {
+  const body = { weight_kg: 61, body_fat_pct: 12.4, muscle_kg: 50.8, bmr_kcal: 1445, body_age: 23 };
+  expect((await call("muse", "PUT", `health/${DATE}`, body)).status).toBe(200);
+  expect((await getDay()).health).toMatchObject({ ...body, bone_kg: null });
+  expect((await call("app", "PUT", `health/${DATE}`, { body_fat_pct: 124 })).status).toBe(400);
+  expect((await call("app", "PUT", `health/${DATE}`, { body_age: 23.5 })).status).toBe(400);
+});
+
+test("ヘルスケア: 体重計の値は、その日の最後のものを使う", async () => {
+  const at = `${DATE}T07:00:00+09:00\n${DATE}T21:00:00+09:00`;
+  const { body } = await call("health", "POST", "healthkit", {
+    date: DATE,
+    body_fat_pct: "13.0\n12.4",
+    body_fat_date: at,
+    bmi: "20.1\n19.94",
+    bmi_date: at,
+    lean_mass_kg: 53.5,
+    heart_rate: "63",
+    bmr_kcal: 1445,
+  });
+  expect(body.message).toContain("体脂肪率 12.4%");
+  expect((await getDay()).health).toMatchObject({
+    body_fat_pct: 12.4,
+    bmi: 19.9,
+    lean_mass_kg: 53.5,
+    heart_rate: 63,
+    bmr_kcal: 1445,
   });
 });
 
