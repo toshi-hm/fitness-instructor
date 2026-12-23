@@ -130,9 +130,43 @@ export const BODYWEIGHT_MENUS: Menu[] = [
     ],
   },
   {
+    id: "morning",
+    title: "朝の目覚まし",
+    minutes: 8,
+    exercises: [
+      { name: "猫と牛のポーズ", sets: 1, minutes: 0.5 },
+      { name: "その場足踏み", sets: 1, minutes: 1 },
+      { name: "スクワット", sets: 1, reps: 10 },
+      { name: "腕回し", sets: 1, minutes: 0.5 },
+      { name: "体側のストレッチ", sets: 2, minutes: 0.5, note: "左右1回ずつ" },
+    ],
+  },
+  {
+    id: "posture",
+    title: "姿勢を整える",
+    minutes: 13,
+    exercises: [
+      { name: "うつ伏せのYレイズ", sets: 2, reps: 10 },
+      { name: "リバーススノーエンジェル", sets: 2, reps: 10 },
+      { name: "ヒップリフト", sets: 2, reps: 12 },
+      { name: "肩と胸のストレッチ", sets: 2, minutes: 0.5 },
+    ],
+  },
+  {
+    id: "brace",
+    title: "体幹を支える",
+    minutes: 16,
+    exercises: [
+      { name: "デッドバグ", sets: 2, reps: 8, note: "左右" },
+      { name: "ベアプランク", sets: 2, minutes: 0.5 },
+      { name: "サイドプランク", sets: 2, minutes: 0.5, note: "左右1回ずつ" },
+      { name: "バードドッグ", sets: 2, reps: 8, note: "左右" },
+    ],
+  },
+  {
     id: "chair-break",
     title: "すきま時間（椅子）",
-    minutes: 12,
+    minutes: 10,
     exercises: [
       { name: "椅子からの立ち上がり", sets: 2, reps: 10 },
       { name: "座ったままひざ伸ばし", sets: 1, reps: 10, note: "左右" },

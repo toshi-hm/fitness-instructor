@@ -1,5 +1,4 @@
 import type { Exercise } from "../shared/schema.ts";
-import { isStretch } from "./cooldown.ts";
 import type { HowTo } from "./howto.ts";
 import { estimateSeconds } from "./shorten.ts";
 
@@ -33,7 +32,6 @@ export const parseDose = (dose: string): Omit<Exercise, "name"> => {
 /** やり方から、今日の予定に入れる内容を作る */
 export const planFromHowTo = (howTo: Pick<HowTo, "name" | "dose">) => {
   const exercise: Exercise = { name: howTo.name, ...parseDose(howTo.dose) };
-  const rest = isStretch(howTo.name) ? 0 : 90;
-  const minutes = Math.max(1, Math.ceil(estimateSeconds([exercise], rest) / 60));
+  const minutes = Math.max(1, Math.ceil(estimateSeconds([exercise]) / 60));
   return { title: howTo.name, minutes, exercises: [exercise] };
 };

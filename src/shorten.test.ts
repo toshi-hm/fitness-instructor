@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 
-import { isStretch } from "./cooldown.ts";
 import { BODYWEIGHT_MENUS, type Menu } from "./menus.ts";
 import { estimateSeconds, shortenMenu } from "./shorten.ts";
 
@@ -8,16 +7,15 @@ test("全メニューを上限内に収め、順序・左右・元のデータ�
   const original = structuredClone(BODYWEIGHT_MENUS);
   for (const restSeconds of [15, 90, 300]) {
     for (const menu of BODYWEIGHT_MENUS) {
-      const rest = menu.exercises.every((e) => isStretch(e.name)) ? 0 : restSeconds;
       for (const minutes of [5, 10] as const) {
-        const short = shortenMenu(menu, minutes, rest);
+        const short = shortenMenu(menu, minutes, restSeconds);
         if (menu.minutes <= minutes) {
           expect(short).toBe(menu);
           continue;
         }
-        expect(estimateSeconds(short.exercises, rest)).toBeLessThanOrEqual(minutes * 60);
-        expect(estimateSeconds(short.exercises, rest)).toBeLessThanOrEqual(
-          estimateSeconds(menu.exercises, rest),
+        expect(estimateSeconds(short.exercises, restSeconds)).toBeLessThanOrEqual(minutes * 60);
+        expect(estimateSeconds(short.exercises, restSeconds)).toBeLessThanOrEqual(
+          estimateSeconds(menu.exercises, restSeconds),
         );
         expect(short.minutes).toBeLessThanOrEqual(Math.min(minutes, menu.minutes));
         expect(short.exercises.length).toBeGreaterThanOrEqual(1);
@@ -54,6 +52,13 @@ test("秒・回数・左右と、最後以外のセットの休憩を数える",
   ).toBe(150);
 });
 
+test("ストレッチのあとは休憩を数えず、筋トレのあとだけ数える", () => {
+  const squat = { name: "スクワット", sets: 1, reps: 10 };
+  const neck = { name: "首のストレッチ", sets: 2, minutes: 0.5 };
+  expect(estimateSeconds([squat, neck])).toBe(30 + 90 + 60);
+  expect(estimateSeconds([neck, squat])).toBe(60 + 30);
+});
+
 test("種目を外す前に後ろのセットを減らし、先頭を残す", () => {
   const menu: Menu = {
     id: "test",
@@ -85,17 +90,14 @@ test("左右を表すセットは偶数ずつ減らし、もともと短いメ�
 
 test("ストレッチは休みを数えず、10分では減らさない", () => {
   const stretch = BODYWEIGHT_MENUS.find((m) => m.id === "stretch")!;
-  expect(estimateSeconds(stretch.exercises, 0)).toBeLessThanOrEqual(stretch.minutes * 60);
+  expect(estimateSeconds(stretch.exercises)).toBeLessThanOrEqual(stretch.minutes * 60);
   expect(shortenMenu(stretch, 10)).toBe(stretch);
   expect(shortenMenu(stretch, 5).exercises.length).toBeGreaterThanOrEqual(5);
 });
 
 test("メニューの分数は、休憩90秒（ストレッチは休憩なし）の見積もりと合う", () => {
   for (const menu of BODYWEIGHT_MENUS) {
-    const seconds = estimateSeconds(
-      menu.exercises,
-      menu.exercises.every((e) => isStretch(e.name)) ? 0 : 90,
-    );
+    const seconds = estimateSeconds(menu.exercises);
     expect(Math.abs(seconds / 60 - menu.minutes), menu.title).toBeLessThan(1);
   }
 });
