@@ -20,7 +20,17 @@ import { exerciseLevel } from "./levels.ts";
 import { setPrefs, usePrefs } from "./prefs.ts";
 import { showToast } from "./toast.ts";
 import { Accordion, CountUp, Icon, Ring, Segmented, Slider, Switch } from "./ui.tsx";
-import { holdCue, nextExerciseCue, PREP_SECONDS, prepareVoice, speak, stopVoice } from "./voice.ts";
+import {
+  holdCue,
+  nextExerciseCue,
+  PREP_SECONDS,
+  prepareVoice,
+  repPlan,
+  repProgress,
+  repTotalSeconds,
+  speak,
+  stopVoice,
+} from "./voice.ts";
 
 interface Progress {
   startedAt: number;
@@ -45,6 +55,7 @@ interface Hold {
   end: number;
   total: number;
   holdTotal: number;
+  reps?: { target: number; repSeconds: number; sides: 1 | 2 };
 }
 
 const restFor = (seconds: number) => ({ end: Date.now() + seconds * 1000, total: seconds });
@@ -56,6 +67,24 @@ const holdFor = (index: number, set: number, minutes: number): Hold => ({
   total: PREP_SECONDS,
   holdTotal: holdSeconds(minutes),
 });
+const repsFor = (
+  index: number,
+  set: number,
+  target: number,
+  note: string | null | undefined,
+  steps?: readonly string[],
+): Hold => {
+  const { repSeconds, sides } = repPlan(note, steps);
+  return {
+    index,
+    set,
+    phase: "prep",
+    end: Date.now() + PREP_SECONDS * 1000,
+    total: PREP_SECONDS,
+    holdTotal: repTotalSeconds(target, repSeconds, sides),
+    reps: { target, repSeconds, sides },
+  };
+};
 
 let audio: AudioContext | undefined;
 /** iPhone はタップの中で準備しないと、あとから音を鳴らせない */
@@ -169,6 +198,7 @@ const Stepper = ({
   step,
   min,
   max,
+  disabled,
   onChange,
 }: {
   label: string;
@@ -176,6 +206,7 @@ const Stepper = ({
   step: number;
   min: number;
   max: number;
+  disabled?: boolean;
   onChange: (value: number | null) => void;
 }) => {
   const set = (next: number) => onChange(next < min ? null : Math.min(max, next));
@@ -185,24 +216,27 @@ const Stepper = ({
       <div className="flex items-center rounded-full border border-line bg-panel/70">
         <button
           type="button"
-          className="size-12 shrink-0 text-xl"
+          className="size-12 shrink-0 text-xl disabled:opacity-40"
           aria-label={`${label}を減らす`}
+          disabled={disabled}
           onClick={() => set((value ?? 0) - step)}
         >
           −
         </button>
         <input
-          className="num w-full min-w-0 bg-transparent text-center text-xl font-bold"
+          className="num w-full min-w-0 bg-transparent text-center text-xl font-bold disabled:opacity-40"
           type="number"
           inputMode={step % 1 === 0 ? "numeric" : "decimal"}
           aria-label={label}
           value={value ?? ""}
+          disabled={disabled}
           onChange={(e) => set(e.target.value === "" ? min - 1 : Number(e.target.value))}
         />
         <button
           type="button"
-          className="size-12 shrink-0 text-xl"
+          className="size-12 shrink-0 text-xl disabled:opacity-40"
           aria-label={`${label}を増やす`}
+          disabled={disabled}
           onClick={() => set((value ?? 0) + step)}
         >
           ＋
@@ -325,6 +359,19 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
 
   useEffect(() => {
     if (!hold || hold.phase !== "hold") return;
+    if (hold.reps) {
+      const state = repProgress(
+        hold.end - now,
+        hold.reps.target,
+        hold.reps.repSeconds,
+        hold.reps.sides,
+        lastCueRef.current,
+      );
+      if (!state.cue) return;
+      lastCueRef.current = state.cue.key;
+      if (voice) speak(state.cue.text);
+      return;
+    }
     const remaining = Math.ceil((hold.end - now) / 1000);
     const cue = holdCue(remaining, hold.total, lastCueRef.current);
     if (!cue) return;
@@ -390,12 +437,11 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
     }
   };
 
-  const startHold = (i: number, set: number, minutes: number) => {
+  const startHold = (next: Hold) => {
     if (hold) return;
     prepareSound();
     if (voice) prepareVoice();
     stopVoice();
-    const next = holdFor(i, set, minutes);
     setNow(next.end - next.total * 1000);
     setRest(null);
     setHold(next);
@@ -410,6 +456,10 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
     picked ?? progress.exercises.findIndex((e, i) => (progress.done[i] ?? 0) < (e.sets ?? 1));
   const left = rest ? rest.end - now : 0;
   const holdLeft = hold ? hold.end - now : 0;
+  const repState =
+    hold?.phase === "hold" && hold.reps
+      ? repProgress(holdLeft, hold.reps.target, hold.reps.repSeconds, hold.reps.sides, null)
+      : null;
   const totalSets = progress.exercises.reduce((n, e) => n + (e.sets ?? 1), 0);
   const doneSets = progress.done.reduce((a, b) => a + b, 0);
   const bests = finishing ? newBests(history, actual) : [];
@@ -548,7 +598,11 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                           {hold?.index === i
                             ? hold.phase === "prep"
                               ? `準備 ${Math.max(0, Math.ceil(holdLeft / 1000))}秒`
-                              : `計測中 ${clock(holdLeft)}`
+                              : repState
+                                ? repState.switching
+                                  ? `反対側 ${Math.max(0, Math.ceil(repState.phaseLeftMs / 1000))}秒`
+                                  : `計測中 ${repState.count} / ${hold.reps!.target}回`
+                                : `計測中 ${clock(holdLeft)}`
                             : done >= sets
                               ? "完了"
                               : `${done} / ${sets}セット`}
@@ -635,7 +689,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                             type="button"
                             className="btn-primary"
                             disabled={hold !== null}
-                            onClick={() => startHold(i, done + 1, e.minutes!)}
+                            onClick={() => startHold(holdFor(i, done + 1, e.minutes!))}
                           >
                             {e.sets
                               ? `${done + 1}セット目を計る（${formatDuration(e.minutes)}）`
@@ -644,26 +698,89 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                         )
                       )
                     ) : (
-                      <div className="grid grid-cols-2 gap-4">
-                        {weighted && (
+                      <>
+                        <div className="grid grid-cols-2 gap-4">
+                          {weighted && (
+                            <Stepper
+                              label="重量 kg"
+                              value={e.weight_kg ?? null}
+                              step={2.5}
+                              min={0.1}
+                              max={500}
+                              onChange={(weight_kg) => update(i, { weight_kg })}
+                            />
+                          )}
                           <Stepper
-                            label="重量 kg"
-                            value={e.weight_kg ?? null}
-                            step={2.5}
-                            min={0.1}
-                            max={500}
-                            onChange={(weight_kg) => update(i, { weight_kg })}
+                            label="回数"
+                            value={e.reps ?? null}
+                            step={1}
+                            min={1}
+                            max={1000}
+                            disabled={hold?.index === i}
+                            onChange={(reps) => update(i, { reps: reps && Math.round(reps) })}
                           />
+                        </div>
+                        {hold?.index === i ? (
+                          <div className="flex animate-pop items-center gap-4">
+                            <div className="w-28">
+                              <Ring
+                                ratio={
+                                  hold.phase === "prep"
+                                    ? holdLeft / (hold.total * 1000)
+                                    : repState
+                                      ? repState.phaseLeftMs / repState.phaseTotalMs
+                                      : 0
+                                }
+                              >
+                                <span className="text-xs text-sub">
+                                  {hold.phase === "prep"
+                                    ? "準備"
+                                    : repState?.switching
+                                      ? "反対側"
+                                      : hold.reps?.sides === 2
+                                        ? repState?.side === 1
+                                          ? "片側"
+                                          : "反対側"
+                                        : e.sets
+                                          ? `${hold.set}セット目`
+                                          : "回数"}
+                                </span>
+                                <p role="timer" className="num text-2xl leading-tight font-bold">
+                                  {hold.phase === "prep"
+                                    ? `${Math.max(0, Math.ceil(holdLeft / 1000))}秒`
+                                    : repState?.switching
+                                      ? `${Math.max(0, Math.ceil(repState.phaseLeftMs / 1000))}秒`
+                                      : `${repState?.count ?? 0} / ${hold.reps?.target ?? e.reps}`}
+                                </p>
+                              </Ring>
+                            </div>
+                            <button
+                              type="button"
+                              className="btn flex-1"
+                              onClick={() => {
+                                stopVoice();
+                                setHold(null);
+                              }}
+                            >
+                              やめる
+                            </button>
+                          </div>
+                        ) : (
+                          e.reps &&
+                          done < sets && (
+                            <button
+                              type="button"
+                              className="btn-primary"
+                              disabled={hold !== null}
+                              onClick={() =>
+                                startHold(repsFor(i, done + 1, e.reps!, e.note, howTo?.steps))
+                              }
+                            >
+                              {e.sets ? `${done + 1}セット目を数える` : "数える"}
+                            </button>
+                          )
                         )}
-                        <Stepper
-                          label="回数"
-                          value={e.reps ?? null}
-                          step={1}
-                          min={1}
-                          max={1000}
-                          onChange={(reps) => update(i, { reps: reps && Math.round(reps) })}
-                        />
-                      </div>
+                      </>
                     )}
                     <div className="flex flex-wrap gap-2">
                       {Array.from({ length: sets }, (_, k) => k + 1).map((set) => (
