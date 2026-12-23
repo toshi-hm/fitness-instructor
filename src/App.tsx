@@ -6,7 +6,7 @@ import { ErrorText } from "./ErrorText.tsx";
 import { navigate, setPrefs, usePrefs } from "./prefs.ts";
 import { Records } from "./Records.tsx";
 import { Settings } from "./Settings.tsx";
-import { useDrag, useSwipe } from "./swipe.ts";
+import { showUnsaved, useDrag, useSwipe } from "./swipe.ts";
 import { Today } from "./Today.tsx";
 import { Icon, Modal, RadioList, Slider, Switch } from "./ui.tsx";
 
@@ -177,7 +177,7 @@ export const App = () => {
     (e, _, done) => {
       setSlide(null);
       const target = TABS[Math.round(tabAt(e))];
-      if (done && target) select(target.id);
+      if (done && target && target.id !== tab && !showUnsaved()) select(target.id);
     },
   );
   if (session.error instanceof ApiError && session.error.status === 401) return <Login />;

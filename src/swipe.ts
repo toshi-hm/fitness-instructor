@@ -56,6 +56,13 @@ export const useDrag = (
   };
 };
 
+/** 保存していない入力があれば、そのフォームを見せて true を返す */
+export const showUnsaved = () => {
+  const form = document.querySelector("[data-unsaved]");
+  form?.scrollIntoView({ block: "center" });
+  return form !== null;
+};
+
 /** 左右のスワイプで前後へ切り替える。行き先がない向きは、少しだけ動いて戻る */
 export const useSwipe = (previous?: () => void, next?: () => void) => {
   const leaving = useRef(false);
@@ -70,10 +77,8 @@ export const useSwipe = (previous?: () => void, next?: () => void) => {
       const from = el.style.transform;
       el.style.transform = "";
       const go = done ? (x > 0 ? previous : next) : undefined;
-      const unsaved = document.querySelector("[data-unsaved]");
-      if (!go || unsaved) {
+      if (!go || showUnsaved()) {
         if (motionOn()) el.animate({ transform: [from, "none"] }, 250);
-        if (go) unsaved?.scrollIntoView({ block: "center" });
         return;
       }
       if (!motionOn()) {
