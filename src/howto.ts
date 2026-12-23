@@ -852,7 +852,7 @@ export const HOW_TO: HowTo[] = [
     tips: ["手で頭を引っぱらない。", "腰は床につけたままにする。"],
     poses: [
       { ...ON_BACK, arm: [-55, 40] },
-      { ...ON_BACK, torso: -24, arm: [-85, 15] },
+      { ...ON_BACK, torso: -24, curve: -4, arm: [-85, 15] },
     ],
   },
   {
@@ -1103,6 +1103,7 @@ export const HOW_TO: HowTo[] = [
         arm: { to: [51, 53], bend: 1 },
         arm2: [5, -5],
         toe: -150,
+        toe2: 10,
       },
     ],
   },
@@ -1229,16 +1230,18 @@ export const HOW_TO: HowTo[] = [
     poses: [
       {
         hip: [48, 71],
-        torso: -8,
+        torso: -4,
+        curve: 7,
         leg: [90, 180],
-        arm: { to: [74, 90], bend: 1 },
+        arm: { to: [72, 90], bend: 1 },
         toe: 178,
       },
       {
-        hip: [46, 75],
-        torso: -26,
-        leg: [128, 180],
-        arm: { to: [74, 90], bend: 1 },
+        hip: [48, 71],
+        torso: -16,
+        curve: -6,
+        leg: [90, 180],
+        arm: { to: [72, 90], bend: 1 },
         toe: 178,
       },
     ],
@@ -1266,6 +1269,7 @@ export const HOW_TO: HowTo[] = [
       {
         hip: [36, 80],
         torso: -12,
+        curve: 4,
         leg: [32, 180],
         arm: { to: [81, 89], bend: -1 },
         toe: 178,
@@ -1299,6 +1303,7 @@ export const HOW_TO: HowTo[] = [
       {
         hip: [52, 88],
         torso: -42,
+        curve: -4,
         leg: [176, 178],
         arm: { to: [74, 90], bend: 1 },
         toe: 175,
