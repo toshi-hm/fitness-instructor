@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { COOLDOWN_BY_GROUP, selectCooldown, STRETCH_NAMES } from "./cooldown.ts";
+import { COOLDOWN_BY_GROUP, isStretch, selectCooldown, STRETCH_NAMES } from "./cooldown.ts";
 import { HOW_TO } from "./howto.ts";
 
 test("クールダウン: 対応づけた種目名がすべて howto にあり、ストレッチである", () => {
@@ -62,4 +62,17 @@ test("クールダウン: ストレッチだけ・知らない種目名・空の
   ).toEqual([]);
   expect(selectCooldown([{ name: "水泳", sets: 1 }])).toEqual([]);
   expect(selectCooldown([])).toEqual([]);
+});
+
+test("isStretch: ストレッチと別名だけを true にし、筋トレ・知らない種目・近いだけの名前は false", () => {
+  expect(isStretch("太もも裏のストレッチ")).toBe(true);
+  expect(isStretch("猫と牛のポーズ")).toBe(true);
+  expect(isStretch("長座前屈")).toBe(true);
+  expect(isStretch("キャットカウ")).toBe(true);
+  expect(isStretch("スクワット")).toBe(false);
+  expect(isStretch("プランク")).toBe(false);
+  expect(isStretch("水泳")).toBe(false);
+  expect(isStretch("")).toBe(false);
+  expect(isStretch("重い太もも裏のストレッチ")).toBe(false);
+  expect(isStretch("猫と牛のポーズ風")).toBe(false);
 });
