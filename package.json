@@ -15,24 +15,24 @@
     "secrets:push": "bun scripts/secrets.ts push"
   },
   "dependencies": {
-    "@tanstack/react-query": "^5.108.9",
+    "@tanstack/react-query": "^5.108.10",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^2.2.2",
-    "@cloudflare/workers-types": "^5.20261217.1",
+    "@cloudflare/vite-plugin": "^2.2.3",
+    "@cloudflare/workers-types": "^5.20261223.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/bun": "^1.5.0",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.1",
-    "cf": "^1.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "cf": "^1.4.0",
     "eslint-plugin-simple-import-sort": "^14.0.0",
     "tailwindcss": "^4.3.5",
-    "typescript": "~6.0.3",
-    "vite": "^8.4.5"
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
   },
   "config": {
     "d1_database_id": "f64eaed7-c728-4e41-bcb7-14fde9f56ef8"
