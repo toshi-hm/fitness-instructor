@@ -125,7 +125,7 @@ const readAmount = (
     if (Number.isNaN(time)) return skip("日付が時刻を含む ISO 8601 でない", dates[i]);
     const day = dates.length > 0 ? dayOf(time) : today;
     if (day < from || day > today) continue;
-    const value = Number(/^[\d.]+/.exec(text.replaceAll(",", ""))?.[0]);
+    const value = Number(/^[\d.]+(?:e[+-]?\d+)?/i.exec(text.replaceAll(",", ""))?.[0]);
     if (value === 0) continue;
     if (!(value >= min && value <= max)) return skip(`${min}〜${max} の数値でない`, text);
     const other = found.get(day);

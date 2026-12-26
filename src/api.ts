@@ -23,7 +23,8 @@ import type {
 import { clearDays, clearedMark, loadDays, saveDays, type StoredDays } from "./stored.ts";
 
 /** Google の認可画面から戻ったときの結果。再読み込みで古い結果を出さないよう URL からは消す */
-export const GOOGLE_RESULT = new URLSearchParams(location.search).get("google");
+export const GOOGLE_RESULT =
+  typeof location === "undefined" ? null : new URLSearchParams(location.search).get("google");
 if (GOOGLE_RESULT) history.replaceState(null, "", "/");
 
 export class ApiError extends Error {

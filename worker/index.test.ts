@@ -429,6 +429,17 @@ test("ヘルスケア: 読めない値だけを飛ばして知らせ、残りは
   });
 });
 
+test("ヘルスケア: 指数表記の数値を途中で切り取らずに保存する", async () => {
+  await call("health", "POST", "healthkit", { date: DATE, active_kcal: 410 });
+  const { status } = await call("health", "POST", "healthkit", {
+    date: DATE,
+    steps: "8e3",
+    active_kcal: 1e-7,
+  });
+  expect(status).toBe(200);
+  expect((await getDay()).health).toMatchObject({ steps: 8000, active_kcal: 410 });
+});
+
 test("ヘルスケア: days を付けると抜けた日も埋め、範囲の端の日は変えない", async () => {
   const past = async (date: string) =>
     (await call<DaysResponse>("app", "GET", `days?from=${date}&to=${date}`)).body.days[0]?.health;
