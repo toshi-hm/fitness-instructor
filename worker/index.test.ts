@@ -550,6 +550,29 @@ test("ヘルスケア: 睡眠は重なりと覚醒を除き、前日 18 時か�
   expect((await sleep([["2099/01/10 1:00", "2099/01/10 6:00", "コア"]])).status).toBe(400);
 });
 
+test("ヘルスケア: 睡眠の開始・終了・種類が別行にある場合は組み合わせない", async () => {
+  await call("app", "PUT", `health/${DATE}`, { sleep_hours: 6 });
+  const { status } = await call("health", "POST", "healthkit", {
+    date: DATE,
+    sleep_start: ["2099-01-09T23:00:00+09:00", ""],
+    sleep_end: ["", "2099-01-10T07:00:00+09:00"],
+    sleep_value: ["睡眠", ""],
+  });
+  expect(status).toBe(400);
+  expect((await getDay()).health?.sleep_hours).toBe(6);
+});
+
+test("ヘルスケア: 睡眠の対応する空行と余分な末尾改行は無視する", async () => {
+  const { status } = await call("health", "POST", "healthkit", {
+    date: DATE,
+    sleep_start: "2099-01-09T23:00:00+09:00\n\n2099-01-10T04:00:00+09:00\n",
+    sleep_end: ["2099-01-10T02:00:00+09:00", "", "2099-01-10T07:00:00+09:00"],
+    sleep_value: ["睡眠", "", "コア"],
+  });
+  expect(status).toBe(200);
+  expect((await getDay()).health?.sleep_hours).toBe(6);
+});
+
 test("カレンダー: 日付をまたぐ終了時刻で登録し、再登録は更新になる", async () => {
   await connectGoogle();
   const id = await addWorkout();

@@ -6,7 +6,7 @@ const DAY = 86_400_000;
 const JST = 9 * 3_600_000;
 
 /** ショートカットは値を「数値・文字列・改行区切り・配列」のどれでも送りうるので、行の配列にそろえる */
-const amountLines = z
+const rawLines = z
   .union([z.string(), z.number(), z.array(z.union([z.string(), z.number()])).max(2000)])
   .nullish()
   .transform((value) =>
@@ -16,31 +16,29 @@ const amountLines = z
       .map((v) => v.trim()),
   );
 
-const lines = amountLines.transform((values) => values.filter(Boolean));
-
 export const healthkitSchema = z.strictObject({
   date: z.iso.date().optional(),
   /** 検索した日数。指定すると、抜けた過去の日もまとめて埋める */
   days: z.coerce.number().int().min(2).max(31).optional(),
-  weight_kg: amountLines,
-  weight_date: amountLines,
-  body_fat_pct: amountLines,
-  body_fat_date: amountLines,
-  bmi: amountLines,
-  bmi_date: amountLines,
-  lean_mass_kg: amountLines,
-  lean_mass_date: amountLines,
-  heart_rate: amountLines,
-  heart_rate_date: amountLines,
-  bmr_kcal: amountLines,
-  bmr_date: amountLines,
-  steps: amountLines,
-  steps_date: amountLines,
-  active_kcal: amountLines,
-  active_date: amountLines,
-  sleep_start: lines,
-  sleep_end: lines,
-  sleep_value: lines,
+  weight_kg: rawLines,
+  weight_date: rawLines,
+  body_fat_pct: rawLines,
+  body_fat_date: rawLines,
+  bmi: rawLines,
+  bmi_date: rawLines,
+  lean_mass_kg: rawLines,
+  lean_mass_date: rawLines,
+  heart_rate: rawLines,
+  heart_rate_date: rawLines,
+  bmr_kcal: rawLines,
+  bmr_date: rawLines,
+  steps: rawLines,
+  steps_date: rawLines,
+  active_kcal: rawLines,
+  active_date: rawLines,
+  sleep_start: rawLines,
+  sleep_end: rawLines,
+  sleep_value: rawLines,
 });
 
 const AWAKE = /bed|awake|ベッド|就寝|覚/i;
@@ -100,6 +98,14 @@ const AMOUNTS = [
   },
 ] as const;
 
+/** 対応する行の位置は維持し、短い列より後にある余分な空行だけを取り除く */
+const trimTrailingPadding = (...columns: string[][]) => {
+  const length = Math.min(...columns.map((column) => column.length));
+  for (const column of columns) {
+    while (column.length > length && column.at(-1) === "") column.pop();
+  }
+};
+
 /**
  * 日ごとの値を取り出す。データが無い日は空か 0 が届くので、手入力の値を消さないよう未指定として扱う。
  * 読めない値は、ほかの保存を止めずに、届いた値を添えて知らせる
@@ -114,8 +120,7 @@ const readAmount = (
   const dates = [...input[datesKey]];
   const values = dates.some(Boolean) ? [...input[key]] : input[key].filter(Boolean);
   if (dates.some(Boolean)) {
-    while (values.length > dates.length && values.at(-1) === "") values.pop();
-    while (dates.length > values.length && dates.at(-1) === "") dates.pop();
+    trimTrailingPadding(values, dates);
   } else {
     dates.length = 0;
   }
@@ -145,13 +150,21 @@ const readAmount = (
   return { found, skipped: undefined };
 };
 
-const readSleep = ({ sleep_start: starts, sleep_end: ends, sleep_value: values }: Input) => {
+const readSleep = (input: Input) => {
+  const starts = [...input.sleep_start];
+  const ends = [...input.sleep_end];
+  const values = [...input.sleep_value];
+  trimTrailingPadding(starts, ends, values);
   if (starts.length !== ends.length || starts.length !== values.length) {
     throw new HttpError(400, "睡眠の開始・終了・種類の件数が一致しません");
   }
   const unknown = new Set<string>();
   const spans: [number, number][] = [];
   values.forEach((value, i) => {
+    if (!value && !starts[i] && !ends[i]) return;
+    if (!value || !starts[i] || !ends[i]) {
+      throw new HttpError(400, "睡眠の開始・終了・種類の件数が一致しません");
+    }
     if (AWAKE.test(value)) return;
     if (!ASLEEP.test(value)) {
       unknown.add(value);
