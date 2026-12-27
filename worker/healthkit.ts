@@ -6,37 +6,38 @@ const DAY = 86_400_000;
 const JST = 9 * 3_600_000;
 
 /** ショートカットは値を「数値・文字列・改行区切り・配列」のどれでも送りうるので、行の配列にそろえる */
-const lines = z
+const amountLines = z
   .union([z.string(), z.number(), z.array(z.union([z.string(), z.number()])).max(2000)])
   .nullish()
   .transform((value) =>
     [value ?? []]
       .flat()
       .flatMap((v) => String(v).split("\n"))
-      .map((v) => v.trim())
-      .filter(Boolean),
+      .map((v) => v.trim()),
   );
+
+const lines = amountLines.transform((values) => values.filter(Boolean));
 
 export const healthkitSchema = z.strictObject({
   date: z.iso.date().optional(),
   /** 検索した日数。指定すると、抜けた過去の日もまとめて埋める */
   days: z.coerce.number().int().min(2).max(31).optional(),
-  weight_kg: lines,
-  weight_date: lines,
-  body_fat_pct: lines,
-  body_fat_date: lines,
-  bmi: lines,
-  bmi_date: lines,
-  lean_mass_kg: lines,
-  lean_mass_date: lines,
-  heart_rate: lines,
-  heart_rate_date: lines,
-  bmr_kcal: lines,
-  bmr_date: lines,
-  steps: lines,
-  steps_date: lines,
-  active_kcal: lines,
-  active_date: lines,
+  weight_kg: amountLines,
+  weight_date: amountLines,
+  body_fat_pct: amountLines,
+  body_fat_date: amountLines,
+  bmi: amountLines,
+  bmi_date: amountLines,
+  lean_mass_kg: amountLines,
+  lean_mass_date: amountLines,
+  heart_rate: amountLines,
+  heart_rate_date: amountLines,
+  bmr_kcal: amountLines,
+  bmr_date: amountLines,
+  steps: amountLines,
+  steps_date: amountLines,
+  active_kcal: amountLines,
+  active_date: amountLines,
   sleep_start: lines,
   sleep_end: lines,
   sleep_value: lines,
@@ -109,8 +110,12 @@ const readAmount = (
   from: string,
   today: string,
 ) => {
-  const values = input[key];
-  const dates = input[datesKey];
+  const rawValues = input[key];
+  const rawDates = input[datesKey];
+  // 日付付きの値は空の行も位置を合わせてから無視する
+  const paired = rawDates.some(Boolean) && rawDates.length === rawValues.length;
+  const values = paired ? rawValues : rawValues.filter(Boolean);
+  const dates = paired ? rawDates : rawDates.filter(Boolean);
   const found = new Map<string, { time: number; value: number }>();
   const skip = (reason: string, shown = values.join("、")) => ({
     found: new Map<string, { time: number; value: number }>(),
@@ -121,6 +126,7 @@ const readAmount = (
     return skip(`値 ${values.length} 件に日付 ${dates.length} 件`);
   }
   for (const [i, text] of values.entries()) {
+    if (!text) continue;
     const time = dates.length > 0 ? parseTime(dates[i]) : 0;
     if (Number.isNaN(time)) return skip("日付が時刻を含む ISO 8601 でない", dates[i]);
     const day = dates.length > 0 ? dayOf(time) : today;

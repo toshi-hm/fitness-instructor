@@ -440,6 +440,35 @@ test("ヘルスケア: 指数表記の数値を途中で切り取らずに保存
   expect((await getDay()).health).toMatchObject({ steps: 8000, active_kcal: 410 });
 });
 
+test("ヘルスケア: 日付付きの空の行を無視し、残りの行を対応する日付に保存する", async () => {
+  await call("health", "POST", "healthkit", { date: "2099-01-09", steps: 7000 });
+  await call("health", "POST", "healthkit", { date: DATE, steps: 5500 });
+  const { status, body } = await call("health", "POST", "healthkit", {
+    date: DATE,
+    days: 3,
+    steps: ["", 8000],
+    steps_date: ["2099-01-09T00:00:00+09:00", "2099-01-10T00:00:00+09:00"],
+  });
+  expect(status).toBe(200);
+  expect(body.message).toContain("歩数 8000");
+  expect((await getDay()).health?.steps).toBe(8000);
+  const prior = await call<DaysResponse>("app", "GET", "days?from=2099-01-09&to=2099-01-09");
+  expect(prior.body.days[0]?.health?.steps).toBe(7000);
+});
+
+test("ヘルスケア: 空欄の位置がずれている日付付きの値を別の日に保存しない", async () => {
+  await call("health", "POST", "healthkit", { date: DATE, steps: 5500 });
+  const { status, body } = await call("health", "POST", "healthkit", {
+    date: DATE,
+    days: 3,
+    steps: "8000\n",
+    steps_date: "\n2099-01-10T00:00:00+09:00",
+  });
+  expect(status).toBe(200);
+  expect(body.message).toContain("ISO 8601");
+  expect((await getDay()).health?.steps).toBe(5500);
+});
+
 test("ヘルスケア: days を付けると抜けた日も埋め、範囲の端の日は変えない", async () => {
   const past = async (date: string) =>
     (await call<DaysResponse>("app", "GET", `days?from=${date}&to=${date}`)).body.days[0]?.health;
