@@ -110,12 +110,15 @@ const readAmount = (
   from: string,
   today: string,
 ) => {
-  const rawValues = input[key];
-  const rawDates = input[datesKey];
-  // 日付付きの値は空の行も位置を合わせてから無視する
-  const paired = rawDates.some(Boolean) && rawDates.length === rawValues.length;
-  const values = paired ? rawValues : rawValues.filter(Boolean);
-  const dates = paired ? rawDates : rawDates.filter(Boolean);
+  // 日付付きの値は空の行も位置を合わせてから無視する。余分な末尾の改行だけを許す
+  const dates = [...input[datesKey]];
+  const values = dates.some(Boolean) ? [...input[key]] : input[key].filter(Boolean);
+  if (dates.some(Boolean)) {
+    while (values.length > dates.length && values.at(-1) === "") values.pop();
+    while (dates.length > values.length && dates.at(-1) === "") dates.pop();
+  } else {
+    dates.length = 0;
+  }
   const found = new Map<string, { time: number; value: number }>();
   const skip = (reason: string, shown = values.join("、")) => ({
     found: new Map<string, { time: number; value: number }>(),

@@ -469,6 +469,21 @@ test("ヘルスケア: 空欄の位置がずれている日付付きの値を別
   expect((await getDay()).health?.steps).toBe(5500);
 });
 
+test("ヘルスケア: 行数が異なっても日付の空欄を詰めず、余分な末尾の改行は許す", async () => {
+  await call("health", "POST", "healthkit", { date: DATE, steps: 5500 });
+  const send = (body: object) =>
+    call("health", "POST", "healthkit", { date: DATE, days: 3, ...body });
+  const past = "2099-01-09T00:00:00+09:00";
+  const now = "2099-01-10T00:00:00+09:00";
+  const rejected = await send({ steps: ["8000", "", "9000"], steps_date: ["", past, now, ""] });
+  expect(rejected.status).toBe(200);
+  expect(rejected.body.message).toContain("ISO 8601");
+  expect((await getDay()).health?.steps).toBe(5500);
+  const accepted = await send({ steps: "8000\n9000\n", steps_date: [past, now] });
+  expect(accepted.body.message).toContain("歩数 9000");
+  expect((await getDay()).health?.steps).toBe(9000);
+});
+
 test("ヘルスケア: days を付けると抜けた日も埋め、範囲の端の日は変えない", async () => {
   const past = async (date: string) =>
     (await call<DaysResponse>("app", "GET", `days?from=${date}&to=${date}`)).body.days[0]?.health;
