@@ -35,8 +35,10 @@ const createDb = (): Env["DB"] => {
   });
   const batch = async (statements: ReturnType<typeof prepare>[]) => {
     db.exec("BEGIN");
-    for (const s of statements) await s.run();
+    const results = [];
+    for (const s of statements) results.push(await s.run());
     db.exec("COMMIT");
+    return results;
   };
   return { prepare, batch } as unknown as Env["DB"];
 };
@@ -657,7 +659,8 @@ test("カレンダー: Google 側の変更と削除を取り込む", async () =>
   expect((await getDay()).workouts[0]).toMatchObject({ start_time: "08:00", minutes: 45 });
   google = (_method, url) =>
     url.pathname.endsWith("/events") ? Response.json({}) : Response.json({ status: "cancelled" });
-  await call("app", "GET", `calendar/${DATE}`);
+  const deleted = await call<CalendarResponse>("app", "GET", `calendar/${DATE}`);
+  expect(deleted.body.changed).toBe(true);
   expect((await getDay()).workouts[0]).toMatchObject({ status: "planned", on_calendar: false });
 });
 
@@ -701,7 +704,8 @@ test("カレンダー: 取り込み中にアプリで変えた時刻は上書き
       end: { dateTime: "2099-01-10T10:30:00+09:00" },
     });
   };
-  await call("app", "GET", `calendar/${DATE}`);
+  const { body } = await call<CalendarResponse>("app", "GET", `calendar/${DATE}`);
+  expect(body.changed).toBe(false);
   expect((await getDay()).workouts[0]?.start_time).toBe("11:00");
 });
 
@@ -718,7 +722,8 @@ test("カレンダー: 取り込み中に記録した実施は古い予定の日
       end: { dateTime: "2099-01-10T10:45:00+09:00" },
     });
   };
-  await call("app", "GET", `calendar/${DATE}`);
+  const { body } = await call<CalendarResponse>("app", "GET", `calendar/${DATE}`);
+  expect(body.changed).toBe(false);
   expect((await getDay()).workouts[0]).toMatchObject({
     status: "done",
     start_time: "07:00",
@@ -739,7 +744,8 @@ test("カレンダー: 取り込み中に接続を解除した運動は変更し
       end: { dateTime: "2099-01-10T10:45:00+09:00" },
     });
   };
-  await call("app", "GET", `calendar/${DATE}`);
+  const { body } = await call<CalendarResponse>("app", "GET", `calendar/${DATE}`);
+  expect(body.changed).toBe(false);
   expect((await getDay()).workouts[0]).toMatchObject({
     on_calendar: false,
     start_time: "07:00",
@@ -759,7 +765,8 @@ test("カレンダー: 運動の入力範囲外の時間は取り込まない", 
           start: { dateTime: "2099-01-10T07:00:00+09:00" },
           end: { dateTime: "2099-01-10T20:00:00+09:00" },
         });
-  expect((await call<CalendarResponse>("app", "GET", `calendar/${DATE}`)).body.status).toBe("ok");
+  const { body } = await call<CalendarResponse>("app", "GET", `calendar/${DATE}`);
+  expect(body).toMatchObject({ status: "ok", changed: false });
   expect((await getDay()).workouts[0]).toMatchObject({ start_time: "07:00", minutes: 30 });
 });
 
@@ -786,7 +793,8 @@ test("カレンダー: 削除の取り込み中に予定し直した運動は、
     await call("app", "PUT", `workouts/${id}/schedule`, { ...at, start_time: "11:00" });
     return Response.json({ status: "cancelled" });
   };
-  await call("app", "GET", `calendar/${DATE}`);
+  const { body } = await call<CalendarResponse>("app", "GET", `calendar/${DATE}`);
+  expect(body.changed).toBe(false);
   expect((await getDay()).workouts[0]).toMatchObject({ start_time: "11:00", on_calendar: true });
 });
 

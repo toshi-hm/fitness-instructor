@@ -233,8 +233,9 @@ const pullChanges = async (env: Env, token: string): Promise<boolean> => {
     }),
   );
   const statements = updates.filter((s) => s !== null);
-  if (statements.length > 0) await env.DB.batch(statements);
-  return statements.length > 0;
+  if (statements.length === 0) return false;
+  const applied = await env.DB.batch(statements);
+  return applied.some((result) => result.meta.changes > 0);
 };
 
 /** その日の他の予定を返し、ついでに Google 側の変更を取り込む。 */
