@@ -1,5 +1,10 @@
 import { EVENT_COLORS } from "../shared/colors.ts";
-import type { CalendarResponse, Schedule, Workout } from "../shared/schema.ts";
+import {
+  type CalendarResponse,
+  type Schedule,
+  scheduleSchema,
+  type Workout,
+} from "../shared/schema.ts";
 import { readCookie } from "./auth.ts";
 import { type Env, HttpError } from "./env.ts";
 
@@ -200,8 +205,9 @@ const pullChanges = async (env: Env, token: string): Promise<boolean> => {
     .all<Schedule & { id: string }>();
   const updates = await Promise.all(
     results.map(async (w) => {
-      // 確認中にアプリで時刻が変わっていたら WHERE が外れ、新しい方が残る
-      const unchanged = "WHERE id = ? AND date = ? AND start_time = ? AND minutes = ?";
+      // 確認中に実施・見送り・接続解除・時刻変更がされたら、新しい方が残る
+      const unchanged =
+        "WHERE id = ? AND date = ? AND start_time = ? AND minutes = ? AND status = 'planned' AND on_calendar = 1";
       const original = [w.id, w.date, w.start_time, w.minutes];
       const res = await api(token, `/${eventId(w.id)}`);
       const event = res.ok ? ((await res.json()) as GoogleEvent) : null;
@@ -214,8 +220,12 @@ const pullChanges = async (env: Env, token: string): Promise<boolean> => {
       // 終日予定に変えられた場合は時刻が無いので取り込まない
       if (!event.start?.dateTime || !event.end?.dateTime) return null;
       const start = Date.parse(event.start.dateTime);
+      const end = Date.parse(event.end.dateTime);
+      if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
       const [date, time] = toJst(start).split("T");
-      const minutes = Math.round((Date.parse(event.end.dateTime) - start) / 60_000);
+      const minutes = Math.round((end - start) / 60_000);
+      // 外部カレンダーの変更もアプリで登録できる日時・運動時間の範囲に限る
+      if (!scheduleSchema.safeParse({ date, start_time: time, minutes }).success) return null;
       if (date === w.date && time === w.start_time && minutes === w.minutes) return null;
       return env.DB.prepare(
         `UPDATE workouts SET date = ?, start_time = ?, minutes = ? ${unchanged}`,
@@ -223,8 +233,9 @@ const pullChanges = async (env: Env, token: string): Promise<boolean> => {
     }),
   );
   const statements = updates.filter((s) => s !== null);
-  if (statements.length > 0) await env.DB.batch(statements);
-  return statements.length > 0;
+  if (statements.length === 0) return false;
+  const applied = await env.DB.batch(statements);
+  return applied.some((result) => result.meta.changes > 0);
 };
 
 /** その日の他の予定を返し、ついでに Google 側の変更を取り込む。 */
