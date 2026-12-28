@@ -705,6 +705,64 @@ test("カレンダー: 取り込み中にアプリで変えた時刻は上書き
   expect((await getDay()).workouts[0]?.start_time).toBe("11:00");
 });
 
+test("カレンダー: 取り込み中に記録した実施は古い予定の日時で上書きしない", async () => {
+  await connectGoogle();
+  const id = await addWorkout();
+  const at = { date: DATE, start_time: "07:00", minutes: 30 };
+  await call("app", "PUT", `workouts/${id}/schedule`, at);
+  google = async (method, url) => {
+    if (method !== "GET" || url.pathname.endsWith("/events")) return Response.json({});
+    await call("muse", "PATCH", `workouts/${id}`, { status: "done" });
+    return Response.json({
+      start: { dateTime: "2099-01-10T10:00:00+09:00" },
+      end: { dateTime: "2099-01-10T10:45:00+09:00" },
+    });
+  };
+  await call("app", "GET", `calendar/${DATE}`);
+  expect((await getDay()).workouts[0]).toMatchObject({
+    status: "done",
+    start_time: "07:00",
+    minutes: 30,
+  });
+});
+
+test("カレンダー: 取り込み中に接続を解除した運動は変更しない", async () => {
+  await connectGoogle();
+  const id = await addWorkout();
+  const at = { date: DATE, start_time: "07:00", minutes: 30 };
+  await call("app", "PUT", `workouts/${id}/schedule`, at);
+  google = async (method, url) => {
+    if (method !== "GET" || url.pathname.endsWith("/events")) return Response.json({});
+    await call("app", "DELETE", "google");
+    return Response.json({
+      start: { dateTime: "2099-01-10T10:00:00+09:00" },
+      end: { dateTime: "2099-01-10T10:45:00+09:00" },
+    });
+  };
+  await call("app", "GET", `calendar/${DATE}`);
+  expect((await getDay()).workouts[0]).toMatchObject({
+    on_calendar: false,
+    start_time: "07:00",
+    minutes: 30,
+  });
+});
+
+test("カレンダー: 運動の入力範囲外の時間は取り込まない", async () => {
+  await connectGoogle();
+  const id = await addWorkout();
+  const at = { date: DATE, start_time: "07:00", minutes: 30 };
+  await call("app", "PUT", `workouts/${id}/schedule`, at);
+  google = (_method, url) =>
+    url.pathname.endsWith("/events")
+      ? Response.json({ items: [{ summary: "会議" }] })
+      : Response.json({
+          start: { dateTime: "2099-01-10T07:00:00+09:00" },
+          end: { dateTime: "2099-01-10T20:00:00+09:00" },
+        });
+  expect((await call<CalendarResponse>("app", "GET", `calendar/${DATE}`)).body.status).toBe("ok");
+  expect((await getDay()).workouts[0]).toMatchObject({ start_time: "07:00", minutes: 30 });
+});
+
 test("カレンダー: 時刻の更新中に Muse が記録した実施は、予定に戻らない", async () => {
   await connectGoogle();
   const id = await addWorkout();
