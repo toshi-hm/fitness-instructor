@@ -19,12 +19,14 @@ const exerciseSchema = z.strictObject({
   note: z.string().trim().max(200).nullish(),
 });
 
+const exercises = z.array(exerciseSchema).max(30);
+
 const workoutInputSchema = z.strictObject({
   title: z.string().trim().min(1).max(100),
   start_time: time.nullish(),
   minutes,
   kcal: kcal.nullish(),
-  exercises: z.array(exerciseSchema).max(30).default([]),
+  exercises: exercises.default([]),
   reason: note.nullish(),
 });
 
@@ -67,10 +69,13 @@ export const workoutPatchSchema = z
     effort: z.number().int().min(1).max(3).nullable(),
     note: note.nullable(),
     /** 実際に行った重量・回数・セット数。提案の内容を置き換える */
-    exercises: z.array(exerciseSchema).max(30),
+    exercises,
   })
   .partial()
   .refine(...notEmpty);
+
+/** 始める前の予定の種目を置き換える */
+export const planExercisesSchema = z.strictObject({ exercises });
 
 export const mealPatchSchema = z
   .strictObject({
@@ -131,6 +136,7 @@ export type Exercise = z.infer<typeof exerciseSchema>;
 export type NewWorkout = z.input<typeof newWorkoutSchema>;
 export type Schedule = z.infer<typeof scheduleSchema>;
 export type WorkoutPatch = z.infer<typeof workoutPatchSchema>;
+export type PlanExercises = z.infer<typeof planExercisesSchema>;
 export type MealPatch = z.infer<typeof mealPatchSchema>;
 export type HealthPatch = z.infer<typeof healthPatchSchema>;
 

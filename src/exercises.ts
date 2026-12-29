@@ -68,6 +68,9 @@ export const toActual = (exercises: Exercise[], done: number[]): Exercise[] =>
 /** 運動モードの途中経過を端末に残すときのキー */
 export const sessionKey = (workoutId: string) => `session:${workoutId}`;
 
+/** 始める前の予定だけ種目を直せる。途中の記録（saved）があると、そちらが優先されて直した内容が使われない */
+export const canEditPlan = (w: Workout, saved: boolean) => w.status === "planned" && !saved;
+
 /** ExerciseRows の入力を読む。空欄と 0 は「なし」 */
 export const readExercises = (form: FormData): Exercise[] => {
   const column = (name: string) => form.getAll(name).map((v) => Number(v) || null);
