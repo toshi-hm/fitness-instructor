@@ -151,11 +151,11 @@ export const App = () => {
   const session = useGoogle();
   const client = useQueryClient();
   const index = TABS.findIndex((t) => t.id === tab);
-  // 「今日」に来たときは、いつも今日の日付から始める
+  // 「今日」に来たときは、いつも今日の日付から始める。「記録」で日付を押したときだけ、その日を開く
   const [date, setDate] = useState(today);
-  const show = (next: Tab) => {
+  const show = (next: Tab, day = today()) => {
     setTab(next);
-    if (next === "today") setDate(today());
+    if (next === "today") setDate(day);
     scrollTo(0, 0);
   };
   // 閉じずに日をまたいだら、開き直したときに新しい今日へ移る。過去の日を見ていたときと、入力中は動かさない
@@ -172,6 +172,11 @@ export const App = () => {
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, []);
+  const openDay = (day: string) => {
+    // 日をまたいだあとに前の日を開いても、上の onVisible が今日へ動かさないようにする
+    lastToday.current = today();
+    navigate(() => show("today", day), "back");
+  };
   // 「今日」の中のスワイプは日付の移動に使う（Today.tsx）
   const neighbor = (step: number) => {
     const next = tab === "today" ? undefined : TABS[index + step];
@@ -275,7 +280,7 @@ export const App = () => {
             style={{ viewTransitionName: "page" }}
             {...swipe}
           >
-            {View ? <View /> : <Today date={date} onSelect={setDate} />}
+            {View ? <View onOpenDay={openDay} /> : <Today date={date} onSelect={setDate} />}
           </main>
         </div>
       </div>
