@@ -8,6 +8,7 @@ import { Chart } from "./Chart.tsx";
 import { ErrorText } from "./ErrorText.tsx";
 import { muscleBalance } from "./muscleBalance.ts";
 import { CountUp, Icon, Modal, Segmented, Skeleton, Tile } from "./ui.tsx";
+import { WeekCompareTile } from "./WeekCompareTile.tsx";
 
 interface OpenDay {
   onOpenDay: (date: string) => void;
@@ -504,6 +505,7 @@ export const Records = ({ onOpenDay }: OpenDay) => {
             <ExerciseProgress />
             <MuscleTile days={days} length={length} />
             <ActivityTile onOpenDay={onOpenDay} />
+            <WeekCompareTile />
           </div>
           <Modal title="日ごとの表" open={table} onClose={() => setTable(false)}>
             {table && (
