@@ -238,11 +238,34 @@ const pullChanges = async (env: Env, token: string): Promise<boolean> => {
   return applied.some((result) => result.meta.changes > 0);
 };
 
+/** Google は空のページにも nextPageToken を返すことがある。外部通信の上限内で全ページを読む。 */
+const listEvents = async (token: string, query: URLSearchParams): Promise<GoogleEvent[]> => {
+  const events: GoogleEvent[] = [];
+  const seen = new Set<string>();
+  // トークン取得1回、pullChanges 最大20回と合わせても Workers の50回を超えない
+  for (let page = 0; page < 20; page++) {
+    const res = await api(token, `?${query}`);
+    if (!res.ok) throw new Error(`google list: HTTP ${res.status}`);
+    const { items = [], nextPageToken } = (await res.json()) as {
+      items?: GoogleEvent[];
+      nextPageToken?: string;
+    };
+    events.push(...items);
+    if (!nextPageToken) return events;
+    if (seen.has(nextPageToken)) throw new Error("google list: repeated page token");
+    seen.add(nextPageToken);
+    query.set("pageToken", nextPageToken);
+  }
+  // 一部しか取れていない予定一覧を「空いている」と見なさない
+  throw new Error("google list: page limit exceeded");
+};
+
 /** その日の他の予定を返し、ついでに Google 側の変更を取り込む。 */
 export const readCalendar = async (env: Env, date: string): Promise<CalendarResponse> => {
   if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) {
     return { status: "unconfigured", changed: false, events: [] };
   }
+  let changed = false;
   try {
     const token = await getAccessToken(env);
     if (!token) return { status: "disconnected", changed: false, events: [] };
@@ -254,9 +277,14 @@ export const readCalendar = async (env: Env, date: string): Promise<CalendarResp
       orderBy: "startTime",
       timeZone: TIME_ZONE,
     });
-    const [changed, res] = await Promise.all([pullChanges(env, token), api(token, `?${query}`)]);
-    if (!res.ok) throw new Error(`google list: HTTP ${res.status}`);
-    const { items = [] } = (await res.json()) as { items?: GoogleEvent[] };
+    const [pulled, listed] = await Promise.allSettled([
+      pullChanges(env, token),
+      listEvents(token, query),
+    ]);
+    if (pulled.status === "rejected") throw pulled.reason;
+    changed = pulled.value;
+    if (listed.status === "rejected") throw listed.reason;
+    const items = listed.value;
     const time = (value?: string) => (value ? toJst(Date.parse(value)).slice(11) : null);
     return {
       status: "ok",
@@ -271,6 +299,6 @@ export const readCalendar = async (env: Env, date: string): Promise<CalendarResp
     };
   } catch (error) {
     console.error("[google] calendar", error);
-    return { status: "error", changed: false, events: [] };
+    return { status: "error", changed, events: [] };
   }
 };
