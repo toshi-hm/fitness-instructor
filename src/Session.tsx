@@ -4,6 +4,7 @@ import type { Exercise, Workout } from "../shared/schema.ts";
 import { formatDate, useAction, useHistory } from "./api.ts";
 import { type GuideItem, isStretch, selectCooldown } from "./cooldown.ts";
 import { distanceOf, retitle, usesDistance, withDistance } from "./distance.ts";
+import { DistanceSlider } from "./DistanceSlider.tsx";
 import { ErrorText } from "./ErrorText.tsx";
 import { ExercisePicker } from "./ExercisePicker.tsx";
 import {
@@ -817,14 +818,20 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                       <p className="text-sm text-sub">前回は楽でした。次は{next}も試せます</p>
                     )}
                     {distance && (
-                      <Stepper
-                        label="距離 km"
-                        value={distanceOf(e.note)}
-                        step={0.5}
-                        min={0.1}
-                        max={500}
-                        onChange={(km) => update(i, { note: withDistance(e.note, km) })}
-                      />
+                      <div className="grid gap-2">
+                        <Stepper
+                          label="距離 km"
+                          value={distanceOf(e.note)}
+                          step={0.5}
+                          min={0.1}
+                          max={500}
+                          onChange={(km) => update(i, { note: withDistance(e.note, km) })}
+                        />
+                        <DistanceSlider
+                          value={distanceOf(e.note)}
+                          onChange={(km) => update(i, { note: withDistance(e.note, km) })}
+                        />
+                      </div>
                     )}
                     {e.minutes ? (
                       hold?.index === i ? (
