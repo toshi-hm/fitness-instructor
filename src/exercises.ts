@@ -1,4 +1,4 @@
-import type { Exercise, Schedule, Workout } from "../shared/schema.ts";
+import type { Exercise, Workout } from "../shared/schema.ts";
 
 export const EFFORTS = ["楽だった", "ちょうどよい", "きつかった"];
 
@@ -70,16 +70,6 @@ export const sessionKey = (workoutId: string) => `session:${workoutId}`;
 
 /** 始める前の予定だけ種目を直せる。途中の記録（saved）があると、そちらが優先されて直した内容が使われない */
 export const canEditPlan = (w: Workout, saved: boolean) => w.status === "planned" && !saved;
-
-/** カレンダーの説明文を種目にそろえるために送る、今と同じ日時。色・通知・場所は送らず、今の設定のままにする */
-export const calendarSync = ({
-  id,
-  date,
-  start_time,
-  minutes,
-  on_calendar,
-}: Workout): (Schedule & { id: string }) | null =>
-  on_calendar && start_time ? { id, date, start_time, minutes } : null;
 
 /** ExerciseRows の入力を読む。空欄と 0 は「なし」 */
 export const readExercises = (form: FormData): Exercise[] => {

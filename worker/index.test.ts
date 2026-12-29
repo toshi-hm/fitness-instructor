@@ -4,7 +4,7 @@ import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 
 import { BODY_FIELDS, type BodyKey } from "../shared/body.ts";
-import type { CalendarResponse, DaysResponse } from "../shared/schema.ts";
+import type { CalendarResponse, DaysResponse, Workout } from "../shared/schema.ts";
 import type { Env } from "./env.ts";
 import worker from "./index.ts";
 
@@ -634,42 +634,96 @@ test("カレンダー: 失敗時、未登録なら予定を残し、登録済み
   expect((await getDay()).workouts).toHaveLength(1);
 });
 
-test("カレンダー: 種目を直したら同じ日時の再登録で説明文だけがそろい、失敗しても種目は残りやり直せる", async () => {
+const EXERCISES = [{ name: "スクワット", reps: 12, sets: 3 }];
+
+test("予定の種目を直す: 種目だけを変え、本人だけが使え、カレンダー未登録なら Google に送らない", async () => {
+  await connectGoogle();
+  const id = await addWorkout();
+  const path = `workouts/${id}/exercises`;
+  expect((await call("muse", "PUT", path, { exercises: EXERCISES })).status).toBe(403);
+  expect((await call("app", "PUT", path, {})).status).toBe(400);
+  expect((await call("app", "PUT", path, { exercises: EXERCISES, minutes: 5 })).status).toBe(400);
+  const before = (await getDay()).workouts[0];
+  calls = [];
+  expect((await call("app", "PUT", path, { exercises: EXERCISES })).body).toEqual({
+    calendar: "disconnected",
+  });
+  expect(calls).toEqual([]);
+  expect((await getDay()).workouts).toEqual([{ ...before, exercises: EXERCISES } as Workout]);
+  const missing = `workouts/${crypto.randomUUID()}/exercises`;
+  expect((await call("app", "PUT", missing, { exercises: EXERCISES })).status).toBe(404);
+});
+
+test("予定の種目を直す: 別の操作で実施済み・見送りになっていたら 409 で、記録を変えない", async () => {
+  await connectGoogle();
+  const id = await addWorkout();
+  await call("app", "PUT", `workouts/${id}/schedule`, {
+    date: DATE,
+    start_time: "07:00",
+    minutes: 30,
+  });
+  for (const status of ["done", "skipped"]) {
+    const actual = { status, effort: 3, exercises: [{ name: "スクワット", reps: 4, sets: 1 }] };
+    await call("muse", "PATCH", `workouts/${id}`, actual);
+    calls = [];
+    const saved = await call("app", "PUT", `workouts/${id}/exercises`, { exercises: EXERCISES });
+    expect(saved.status).toBe(409);
+    expect(saved.body.error).toContain("予定ではなくなっている");
+    expect(calls).toEqual([]);
+    expect((await getDay()).workouts[0]).toMatchObject(actual);
+  }
+  // 実施済みの記録の編集は今までどおり
+  await call("app", "PATCH", `workouts/${id}`, { status: "done", exercises: EXERCISES });
+  expect((await getDay()).workouts[0]).toMatchObject({ status: "done", exercises: EXERCISES });
+});
+
+test("予定の種目を直す: カレンダーには説明文だけを送り、日時を戻さず、失敗してもやり直せる", async () => {
   await connectGoogle();
   const id = await addWorkout();
   const at = { date: DATE, start_time: "07:00", minutes: 30 };
-  await call("app", "PUT", `workouts/${id}/schedule`, { ...at, color: "tomato" });
-  const exercises = [{ name: "スクワット", reps: 12, sets: 3 }];
-  await call("app", "PATCH", `workouts/${id}`, { exercises });
-  const saved = {
-    ...at,
-    status: "planned",
-    effort: null,
-    note: null,
-    exercises,
-    on_calendar: true,
-  };
+  await call("app", "PUT", `workouts/${id}/schedule`, at);
+  // 編集画面を開いたあとに、別の場所で日時を変えた
+  const moved = { ...at, start_time: "10:00", minutes: 60 };
+  await call("muse", "PUT", `workouts/${id}/schedule`, moved);
+  const save = () => call("app", "PUT", `workouts/${id}/exercises`, { exercises: EXERCISES });
+  const saved = { ...moved, status: "planned", exercises: EXERCISES, on_calendar: true };
 
   google = () => new Response("", { status: 500 });
-  expect((await call("app", "PUT", `workouts/${id}/schedule`, at)).status).toBe(502);
+  expect((await save()).body).toEqual({ calendar: "error" });
   expect((await getDay()).workouts[0]).toMatchObject(saved);
 
-  google = (method) => new Response("{}", { status: method === "POST" ? 409 : 200 });
-  for (let i = 0; i < 2; i++) {
-    await call("app", "PATCH", `workouts/${id}`, { exercises });
-    expect((await call("app", "PUT", `workouts/${id}/schedule`, at)).body).toEqual({
-      calendar: "ok",
-    });
-    const event = JSON.parse(calls.at(-1)?.body ?? "");
-    expect(calls.at(-1)?.method).toBe("PATCH");
-    expect(event).toMatchObject({
-      description: "・スクワット 12回 3セット",
-      start: { dateTime: "2099-01-10T07:00:00+09:00" },
-      end: { dateTime: "2099-01-10T07:30:00+09:00" },
-    });
-    for (const key of ["colorId", "reminders", "location"]) expect(event).not.toHaveProperty(key);
-  }
+  google = () => Response.json({ status: "confirmed" });
+  calls = [];
+  expect((await save()).body).toEqual({ calendar: "ok" });
+  const sent = calls.filter((c) => c.url.includes("/calendar/v3/"));
+  expect(sent.map((c) => c.method)).toEqual(["PATCH"]);
+  expect(JSON.parse(sent[0]?.body ?? "")).toEqual({ description: "・スクワット 12回 3セット" });
   expect((await getDay()).workouts).toEqual([expect.objectContaining(saved)]);
+});
+
+test("予定の種目を直す: Google 側で消された予定は復活させず、登録済みの印を外す", async () => {
+  await connectGoogle();
+  const at = { date: DATE, start_time: "07:00", minutes: 30 };
+  const id = await addWorkout();
+  for (const gone of [
+    () => new Response("", { status: 404 }),
+    () => new Response("", { status: 410 }),
+    () => Response.json({ status: "cancelled" }),
+  ]) {
+    google = () => Response.json({});
+    await call("app", "PUT", `workouts/${id}/schedule`, at);
+    google = gone;
+    calls = [];
+    const saved = await call("app", "PUT", `workouts/${id}/exercises`, { exercises: EXERCISES });
+    expect(saved.body).toEqual({ calendar: "disconnected" });
+    expect(calls.filter((c) => c.method === "POST" && c.url.includes("/calendar/v3/"))).toEqual([]);
+    expect((await getDay()).workouts[0]).toMatchObject({
+      ...at,
+      status: "planned",
+      exercises: EXERCISES,
+      on_calendar: false,
+    });
+  }
 });
 
 test("カレンダー: Google 側の変更と削除を取り込む", async () => {

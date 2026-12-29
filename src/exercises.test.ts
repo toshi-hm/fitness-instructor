@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 
 import type { Workout } from "../shared/schema.ts";
 import {
-  calendarSync,
   canEditPlan,
   describe,
   formatDuration,
@@ -102,15 +101,4 @@ test("予定の種目を直す: 途中の記録が無い予定だけ。提案や
   for (const status of ["proposed", "done", "skipped"] as const) {
     expect(canEditPlan(at(status), false)).toBe(false);
   }
-});
-
-test("カレンダーの説明文の更新: 登録済みの予定だけ、今と同じ日時を送る", () => {
-  const w = { id: "a", date: "2026-12-29", start_time: "07:00", minutes: 30, title: "ラン" };
-  expect(calendarSync({ ...w, on_calendar: true } as Workout)).toEqual({
-    id: "a",
-    date: "2026-12-29",
-    start_time: "07:00",
-    minutes: 30,
-  });
-  expect(calendarSync({ ...w, on_calendar: false } as Workout)).toBeNull();
 });
