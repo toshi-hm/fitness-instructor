@@ -664,6 +664,84 @@ test("カレンダー: Google 側の変更と削除を取り込む", async () =>
   expect((await getDay()).workouts[0]).toMatchObject({ status: "planned", on_calendar: false });
 });
 
+test("カレンダー: 空のページも含めて次のページから他の予定を読む", async () => {
+  await connectGoogle();
+  const pages: (string | null)[] = [];
+  google = (_method, url) => {
+    const token = url.searchParams.get("pageToken");
+    pages.push(token);
+    expect(url.searchParams.get("timeZone")).toBe("Asia/Tokyo");
+    expect(url.searchParams.get("singleEvents")).toBe("true");
+    if (token === null) return Response.json({ items: [], nextPageToken: "page-2" });
+    if (token === "page-2")
+      return Response.json({
+        items: [
+          { summary: "運動", extendedProperties: { private: { app: "fitness-instructor" } } },
+        ],
+        nextPageToken: "page-3",
+      });
+    return Response.json({ items: [{ summary: "会議" }] });
+  };
+  const { body } = await call<CalendarResponse>("app", "GET", `calendar/${DATE}`);
+  expect(body).toEqual({
+    status: "ok",
+    changed: false,
+    events: [{ title: "会議", start: null, end: null }],
+  });
+  expect(pages).toEqual([null, "page-2", "page-3"]);
+});
+
+test("カレンダー: 一覧の取得に失敗しても取り込んだ運動の変更を通知する", async () => {
+  await connectGoogle();
+  const id = await addWorkout();
+  await call("app", "PUT", `workouts/${id}/schedule`, {
+    date: DATE,
+    start_time: "07:00",
+    minutes: 30,
+  });
+  google = (_method, url) =>
+    url.pathname.endsWith("/events")
+      ? new Response("", { status: 500 })
+      : Response.json({
+          start: { dateTime: "2099-01-10T08:00:00+09:00" },
+          end: { dateTime: "2099-01-10T08:45:00+09:00" },
+        });
+  const { body } = await call<CalendarResponse>("app", "GET", `calendar/${DATE}`);
+  expect(body).toEqual({ status: "error", changed: true, events: [] });
+  expect((await getDay()).workouts[0]).toMatchObject({ start_time: "08:00", minutes: 45 });
+});
+
+test("カレンダー: 途中のページ取得に失敗したら不完全な予定一覧を返さない", async () => {
+  await connectGoogle();
+  google = (_method, url) =>
+    url.searchParams.get("pageToken") === null
+      ? Response.json({ items: [{ summary: "一部の予定" }], nextPageToken: "page-2" })
+      : new Response("", { status: 500 });
+  const { body } = await call<CalendarResponse>("app", "GET", `calendar/${DATE}`);
+  expect(body).toEqual({ status: "error", changed: false, events: [] });
+});
+
+test("カレンダー: 次のページトークンが繰り返されたら読み取りを止める", async () => {
+  await connectGoogle();
+  let requests = 0;
+  google = () => {
+    requests++;
+    return Response.json({ items: [], nextPageToken: "repeat" });
+  };
+  const { body } = await call<CalendarResponse>("app", "GET", `calendar/${DATE}`);
+  expect(body).toEqual({ status: "error", changed: false, events: [] });
+  expect(requests).toBe(2);
+});
+
+test("カレンダー: 多すぎるページは通信上限の前にエラーにする", async () => {
+  await connectGoogle();
+  let requests = 0;
+  google = () => Response.json({ items: [], nextPageToken: String(++requests) });
+  const { body } = await call<CalendarResponse>("app", "GET", `calendar/${DATE}`);
+  expect(body).toEqual({ status: "error", changed: false, events: [] });
+  expect(requests).toBe(20);
+});
+
 test("Google OAuth: state が一致したときだけトークンを保存する", async () => {
   const { res } = await call("app", "GET", "google/start");
   const state = new URL(res.headers.get("Location") ?? "").searchParams.get("state");
