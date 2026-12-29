@@ -2,11 +2,18 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { EVENT_COLORS } from "../shared/colors.ts";
-import type { NewWorkout, Workout } from "../shared/schema.ts";
+import type { Exercise, NewWorkout, Workout } from "../shared/schema.ts";
 import { today, useAction, useHistory } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
 import { ExerciseRows } from "./ExerciseRows.tsx";
-import { describe, EFFORTS, readExercises, sessionKey } from "./exercises.ts";
+import {
+  calendarSync,
+  canEditPlan,
+  describe,
+  EFFORTS,
+  readExercises,
+  sessionKey,
+} from "./exercises.ts";
 import { ExerciseName } from "./HowTo.tsx";
 import { BODYWEIGHT_MENUS, type Menu, MENU_SECTIONS, recommendMenu } from "./menus.ts";
 import { usePrefs } from "./prefs.ts";
@@ -58,15 +65,20 @@ const copyOf = ({ title, minutes, kcal, exercises }: Workout) => ({
 export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boolean }) => {
   const client = useQueryClient();
   const schedule = useAction("schedule");
+  // 種目を直したあとのカレンダー更新。日時の変更とは失敗したときの文が違うので分ける
+  const sync = useAction("schedule");
   const patch = useAction("patchWorkout");
   const remove = useAction("deleteWorkout");
   const add = useAction("addWorkout");
-  const [dialog, setDialog] = useState<"detail" | "schedule" | "result" | "delete" | null>(null);
+  const [dialog, setDialog] = useState<
+    "detail" | "schedule" | "exercises" | "result" | "delete" | null
+  >(null);
   const close = () => setDialog(null);
   const [running, setRunning] = useState(false);
   const [saved, setSaved] = useState(() => localStorage.getItem(sessionKey(w.id)) !== null);
   const open = w.status === "proposed" || w.status === "planned";
-  const busy = schedule.isPending || patch.isPending || remove.isPending;
+  const editable = canEditPlan(w, saved);
+  const busy = schedule.isPending || sync.isPending || patch.isPending || remove.isPending;
   const startable = open && w.exercises.length > 0 && (saved || w.date <= today());
 
   const start = () => {
@@ -94,6 +106,26 @@ export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boole
     label: "予定に戻す",
     run: () => patch.mutateAsync({ id: w.id, status: "planned" }),
   };
+
+  const saveExercises = async (exercises: Exercise[]) => {
+    sync.reset();
+    try {
+      await patch.mutateAsync({ id: w.id, exercises });
+      const at = calendarSync(w);
+      if (at && (await sync.mutateAsync(at)).calendar === "error") return;
+    } catch {
+      // 理由は patch.error と syncError で見せる。シートは開いたままにして入力を残す
+      return;
+    }
+    close();
+    showToast("種目を直しました");
+  };
+  const syncError = editable && (sync.isError || sync.data?.calendar === "error") && (
+    <p role="alert" className="text-sm text-alert">
+      種目は保存しましたが、Google
+      カレンダーの説明は更新できませんでした。「種目を直す」からもう一度保存してください。
+    </p>
+  );
 
   const calendarError = schedule.data?.calendar === "error" && (
     <p role="alert" className="text-sm text-alert">
@@ -150,6 +182,7 @@ export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boole
         )}
       </div>
       {dialog === null && calendarError}
+      {dialog === null && syncError}
       {dialog === null && <ErrorText error={error} />}
 
       <Modal title={w.title} open={dialog === "detail"} onClose={close}>
@@ -179,6 +212,15 @@ export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boole
           {startable && (
             <button className="btn-primary col-span-2" disabled={busy} onClick={start}>
               {saved ? "運動を再開する" : "運動をはじめる"}
+            </button>
+          )}
+          {editable && (
+            <button
+              className="btn col-span-2"
+              disabled={busy}
+              onClick={() => setDialog("exercises")}
+            >
+              種目を直す
             </button>
           )}
           {open && (
@@ -282,6 +324,8 @@ export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boole
               {
                 onSuccess: ({ calendar }) => {
                   void client.invalidateQueries({ queryKey: ["calendar"] });
+                  // 日時の更新で説明文もそろう
+                  if (calendar === "ok") sync.reset();
                   if (calendar !== "error") close();
                 },
               },
@@ -360,6 +404,23 @@ export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boole
         </form>
         {dialog === "schedule" && calendarError}
         <ErrorText error={schedule.error} />
+      </Modal>
+      <Modal title={`${w.title}の種目`} open={dialog === "exercises"} onClose={close}>
+        <form
+          key={JSON.stringify(w.exercises)}
+          className="grid gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void saveExercises(readExercises(new FormData(e.currentTarget)));
+          }}
+        >
+          <ExerciseRows initial={w.exercises} />
+          <button className="btn-primary" disabled={busy}>
+            この内容に直す
+          </button>
+          {dialog === "exercises" && syncError}
+          <ErrorText error={patch.error} />
+        </form>
       </Modal>
       <Modal title={`${w.title}の結果`} open={dialog === "result"} onClose={close}>
         <form

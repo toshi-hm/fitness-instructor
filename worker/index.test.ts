@@ -634,6 +634,44 @@ test("カレンダー: 失敗時、未登録なら予定を残し、登録済み
   expect((await getDay()).workouts).toHaveLength(1);
 });
 
+test("カレンダー: 種目を直したら同じ日時の再登録で説明文だけがそろい、失敗しても種目は残りやり直せる", async () => {
+  await connectGoogle();
+  const id = await addWorkout();
+  const at = { date: DATE, start_time: "07:00", minutes: 30 };
+  await call("app", "PUT", `workouts/${id}/schedule`, { ...at, color: "tomato" });
+  const exercises = [{ name: "スクワット", reps: 12, sets: 3 }];
+  await call("app", "PATCH", `workouts/${id}`, { exercises });
+  const saved = {
+    ...at,
+    status: "planned",
+    effort: null,
+    note: null,
+    exercises,
+    on_calendar: true,
+  };
+
+  google = () => new Response("", { status: 500 });
+  expect((await call("app", "PUT", `workouts/${id}/schedule`, at)).status).toBe(502);
+  expect((await getDay()).workouts[0]).toMatchObject(saved);
+
+  google = (method) => new Response("{}", { status: method === "POST" ? 409 : 200 });
+  for (let i = 0; i < 2; i++) {
+    await call("app", "PATCH", `workouts/${id}`, { exercises });
+    expect((await call("app", "PUT", `workouts/${id}/schedule`, at)).body).toEqual({
+      calendar: "ok",
+    });
+    const event = JSON.parse(calls.at(-1)?.body ?? "");
+    expect(calls.at(-1)?.method).toBe("PATCH");
+    expect(event).toMatchObject({
+      description: "・スクワット 12回 3セット",
+      start: { dateTime: "2099-01-10T07:00:00+09:00" },
+      end: { dateTime: "2099-01-10T07:30:00+09:00" },
+    });
+    for (const key of ["colorId", "reminders", "location"]) expect(event).not.toHaveProperty(key);
+  }
+  expect((await getDay()).workouts).toEqual([expect.objectContaining(saved)]);
+});
+
 test("カレンダー: Google 側の変更と削除を取り込む", async () => {
   await connectGoogle();
   const id = await addWorkout();
