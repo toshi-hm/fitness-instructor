@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { type PointerEvent, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { ApiError, GOOGLE_RESULT, today, useAction, useGoogle } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
@@ -172,10 +173,15 @@ export const App = () => {
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, []);
+  const dayHeading = useRef<HTMLHeadingElement>(null);
   const openDay = (day: string) => {
     // 日をまたいだあとに前の日を開いても、上の onVisible が今日へ動かさないようにする
     lastToday.current = today();
-    navigate(() => show("today", day), "back");
+    navigate(() => {
+      flushSync(() => show("today", day));
+      // 押した日付はシートごと消えるので、キーボードと読み上げの位置を開いた日へ移す
+      dayHeading.current?.focus({ preventScroll: true });
+    }, "back");
   };
   // 「今日」の中のスワイプは日付の移動に使う（Today.tsx）
   const neighbor = (step: number) => {
@@ -272,7 +278,7 @@ export const App = () => {
                 {label}
               </h1>
             ) : (
-              <DayHeader date={date} onSelect={setDate} />
+              <DayHeader date={date} onSelect={setDate} headingRef={dayHeading} />
             )}
           </header>
           <main
