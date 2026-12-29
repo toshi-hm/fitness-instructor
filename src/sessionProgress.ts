@@ -18,16 +18,24 @@ export const pickedAfterAppend = (progress: Progress, picked: number | null, mea
     ? progress.exercises.length
     : picked;
 
-/** インターバル（休憩の指定がある回）を除いた最新の記録。重りを付けた回はそのまま引き継ぐ */
-export const lastNonIntervalExercise = (history: Workout[], name: string): Exercise | null =>
-  history.flatMap((w) => w.exercises).find((e) => e.name === name && !parseRestSeconds(e.note)) ??
-  null;
+/** 前回の記録は、休憩の指定が無い回か重りを付けた回の最新を使う。目安も無ければ休憩指定付きの最新を使う */
+export const lastExerciseForAppend = (
+  history: Workout[],
+  name: string,
+  hasHowTo: boolean,
+): Exercise | null => {
+  const past = history.flatMap((w) => w.exercises).filter((e) => e.name === name);
+  const preferred = past.find((e) => Boolean(e.weight_kg) || !parseRestSeconds(e.note));
+  if (preferred) return preferred;
+  return hasHowTo ? null : (past[0] ?? null);
+};
 
 export const appendExercise = (progress: Progress, name: string, history: Workout[]): Progress => {
   if (progress.exercises.length >= 30) return progress;
-  const previous = lastNonIntervalExercise(history, name);
   const found = findHowTo(name);
-  if (!previous && !found?.exact) return progress;
+  const hasHowTo = Boolean(found?.exact);
+  const previous = lastExerciseForAppend(history, name, hasHowTo);
+  if (!previous && !hasHowTo) return progress;
   const exercise = previous ?? { name, ...parseDose(found!.howTo.dose) };
   return {
     ...progress,
@@ -45,9 +53,12 @@ export const canRemoveExercise = (progress: Progress, index: number, holdingInde
   (progress.done[index] ?? 0) === 0 &&
   holdingIndex !== index;
 
-const shiftIndex = (target: number | null, removed: number) => {
-  if (target === null || target === removed) return null;
-  return target > removed ? target - 1 : target;
+const nextUnfinishedFrom = (exercises: Exercise[], done: number[], start: number) => {
+  for (let offset = 0; offset < exercises.length; offset++) {
+    const j = (start + offset) % exercises.length;
+    if ((done[j] ?? 0) < (exercises[j]!.sets ?? 1)) return j;
+  }
+  return null;
 };
 
 export const removeExercise = <TSwapped extends { index: number }, THold extends { index: number }>(
@@ -63,6 +74,16 @@ export const removeExercise = <TSwapped extends { index: number }, THold extends
   hold: THold | null;
 } | null => {
   if (!canRemoveExercise(progress, index, hold?.index ?? null)) return null;
+  const exercises = progress.exercises.filter((_, j) => j !== index);
+  const done = progress.done.filter((_, j) => j !== index);
+  const nextPicked =
+    picked === null
+      ? null
+      : picked === index
+        ? nextUnfinishedFrom(exercises, done, index)
+        : picked > index
+          ? picked - 1
+          : picked;
   const nextSwapped =
     swapped === null || swapped.index === index
       ? null
@@ -72,12 +93,8 @@ export const removeExercise = <TSwapped extends { index: number }, THold extends
   const nextHold =
     hold === null ? null : hold.index > index ? { ...hold, index: hold.index - 1 } : hold;
   return {
-    progress: {
-      ...progress,
-      exercises: progress.exercises.filter((_, j) => j !== index),
-      done: progress.done.filter((_, j) => j !== index),
-    },
-    picked: shiftIndex(picked, index),
+    progress: { ...progress, exercises, done },
+    picked: nextPicked,
     swapped: nextSwapped,
     hold: nextHold,
   };

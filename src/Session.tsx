@@ -278,6 +278,7 @@ const Stepper = ({
 export const Session = ({ workout, onClose }: { workout: Workout; onClose: () => void }) => {
   const dialog = useRef<HTMLDialogElement>(null);
   const pickerRef = useRef<HTMLSelectElement>(null);
+  const pickerAreaRef = useRef<HTMLDivElement>(null);
   const patch = useAction("patchWorkout");
   const { data: history = [] } = useHistory();
   const [progress, setProgress] = useState<Progress>(
@@ -559,7 +560,15 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
     setPicked(next.picked);
     setSwapped(next.swapped);
     setHold(next.hold);
+    const remaining = next.progress.exercises.some(
+      (e, j) => (next.progress.done[j] ?? 0) < (e.sets ?? 1),
+    );
+    if (!remaining) setRest(null);
     if (name) announce(`${name}を外しました`);
+    requestAnimationFrame(() => {
+      pickerRef.current?.focus();
+      pickerAreaRef.current?.scrollIntoView({ block: "nearest" });
+    });
   };
 
   const close = () => {
@@ -988,7 +997,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                 );
               })}
             </ol>
-            <div>
+            <div ref={pickerAreaRef}>
               {progress.exercises.length < 30 && (
                 <ExercisePicker
                   selectRef={pickerRef}
@@ -1008,7 +1017,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                     setProgress(next);
                     announce(`${name}を足しました`);
                     requestAnimationFrame(() =>
-                      pickerRef.current?.scrollIntoView({ block: "nearest" }),
+                      pickerAreaRef.current?.scrollIntoView({ block: "nearest" }),
                     );
                   }}
                 />

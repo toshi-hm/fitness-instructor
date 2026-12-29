@@ -8,7 +8,7 @@ import { currentExerciseIndex, nextAutoStart, nextExerciseAfterSet } from "./ses
 import {
   appendExercise,
   canRemoveExercise,
-  lastNonIntervalExercise,
+  lastExerciseForAppend,
   pickedAfterAppend,
   type Progress,
   removeExercise,
@@ -29,22 +29,41 @@ test("追加: 全種目を終えた後だけ追加先を開き、計測中や選
   expect(pickedAfterAppend(finished, 0, true)).toBe(0);
 });
 
-test("追加: 前回の記録を使い、インターバルの回は飛ばして重量付きは引き継ぎ、なければ目安を使う", () => {
+test("追加: 重り付きや休憩指定なしの最新記録を使い、自重インターバルは目安、目安も無ければ休憩指定付きを使う", () => {
   const interval = { name: "スクワット", reps: 15, sets: 2, note: "休憩15秒" };
   const weighted = { name: "スクワット", reps: 17, sets: 3, weight_kg: 2.25, note: "ゆっくり" };
   const history = [{ exercises: [interval] }, { exercises: [weighted] }] as Workout[];
-  expect(lastNonIntervalExercise(history, "スクワット")).toEqual(weighted);
+  expect(lastExerciseForAppend(history, "スクワット", true)).toEqual(weighted);
   expect(appendExercise(progress, "スクワット", history).exercises[1]).toEqual(weighted);
 
+  // 重りを付けた回は、休憩の指定があってもそのまま使う（やり方に無い種目・ある種目の両方）
+  const cableFly = { name: "ケーブルフライ", weight_kg: 15, reps: 12, sets: 3, note: "休憩90秒" };
+  const benchPress = { name: "ベンチプレス", weight_kg: 40, reps: 8, sets: 3, note: "休憩120秒" };
+  const weightedRestHistory = [{ exercises: [cableFly, benchPress] }] as Workout[];
+  expect(appendExercise(progress, "ケーブルフライ", weightedRestHistory).exercises[1]).toEqual(
+    cableFly,
+  );
+  expect(appendExercise(progress, "ベンチプレス", weightedRestHistory).exercises[1]).toEqual(
+    benchPress,
+  );
+
+  // 自重のインターバルは目安を使う
   const intervalOnly = [
     { exercises: [{ name: "プランク", minutes: 0.5, sets: 2, note: "休憩15秒" }] },
   ] as Workout[];
-  expect(lastNonIntervalExercise(intervalOnly, "プランク")).toBeNull();
+  expect(lastExerciseForAppend(intervalOnly, "プランク", true)).toBeNull();
   const plankHowTo = HOW_TO.find((h) => h.name === "プランク")!;
   expect(appendExercise(progress, "プランク", intervalOnly).exercises[1]).toEqual({
     name: "プランク",
     ...parseDose(plankHowTo.dose),
   });
+
+  // やり方に無い自重種目で休憩指定付きしかないときも、最新の記録で足せる
+  const customInterval = { name: "オリジナル種目", reps: 10, sets: 3, note: "休憩20秒" };
+  expect(
+    appendExercise(progress, "オリジナル種目", [{ exercises: [customInterval] }] as Workout[])
+      .exercises[1],
+  ).toEqual(customInterval);
 
   for (const howTo of HOW_TO) {
     const next = appendExercise(progress, howTo.name, []);
@@ -129,7 +148,7 @@ test("外す: 後から足した未実施・非計測の種目だけ外せ、添
     { index: 1, before: added.exercises[1]! },
     null,
   )!;
-  expect(removedPicked.picked).toBeNull();
+  expect(removedPicked.picked).toBe(1);
   expect(removedPicked.swapped).toBeNull();
   expect(
     nextAutoStart(
@@ -141,6 +160,23 @@ test("外す: 後から足した未実施・非計測の種目だけ外せ、添
     index: 1,
     set: 1,
     kind: "hold",
+  });
+
+  // 1セットずつ順番に回す休憩中に次の種目（添字1=スクワット）を外すと、先頭に戻らず後ろの未完了（添字1=ヒップリフト）を開く
+  const circuit = appendExercise(appendExercise(progress, "スクワット", []), "ヒップリフト", []);
+  const circuitResting = { ...circuit, done: [1, 0, 0] };
+  const removedCircuitNext = removeExercise(circuitResting, 1, 1, null, null)!;
+  expect(removedCircuitNext.picked).toBe(1);
+  expect(
+    nextAutoStart(
+      removedCircuitNext.progress.exercises,
+      removedCircuitNext.progress.done,
+      removedCircuitNext.picked,
+    ),
+  ).toMatchObject({
+    index: 1,
+    set: 1,
+    name: "ヒップリフト",
   });
 
   // 元からある種目は外せない
