@@ -4,6 +4,7 @@ import type { Exercise, Workout } from "../shared/schema.ts";
 import { formatDate, useAction, useHistory } from "./api.ts";
 import { type GuideItem, isStretch, selectCooldown } from "./cooldown.ts";
 import { ErrorText } from "./ErrorText.tsx";
+import { ExercisePicker } from "./ExercisePicker.tsx";
 import {
   describe,
   EFFORTS,
@@ -24,6 +25,7 @@ import {
   nextAutoStart,
   nextExerciseAfterSet,
 } from "./sessionOrder.ts";
+import { appendExercise, pickedAfterAppend, type Progress } from "./sessionProgress.ts";
 import { exerciseRestSeconds } from "./shorten.ts";
 import { buildSwappedExercise, swapCandidates } from "./swapExercise.ts";
 import { showToast } from "./toast.ts";
@@ -42,13 +44,6 @@ import {
   stopVoice,
 } from "./voice.ts";
 import { selectWarmup } from "./warmup.ts";
-
-interface Progress {
-  startedAt: number;
-  exercises: Exercise[];
-  /** 種目ごとの、終えたセット数 */
-  done: number[];
-}
 
 /** 途中でアプリが閉じられても続きから再開できるよう、端末に残す */
 const load = (id: string): Progress | null => {
@@ -551,7 +546,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
     }
   };
 
-  const actual = toActual(progress.exercises, progress.done);
+  const actual = toActual(progress.exercises, progress.done, progress.plannedCount);
   const dropped = progress.exercises.filter(
     (e, i) => progress.done[i] === 0 && !actual.includes(e),
   );
@@ -583,7 +578,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
       }}
     >
       <div
-        className={`mx-auto grid min-h-full max-w-xl gap-4 px-4 pt-[max(16px,env(safe-area-inset-top))] ${warmup.length > 0 ? "grid-rows-[auto_auto_1fr_auto]" : "grid-rows-[auto_1fr_auto]"}`}
+        className={`mx-auto grid min-h-full max-w-xl gap-4 px-4 pb-4 pt-[max(16px,env(safe-area-inset-top))] ${warmup.length > 0 ? "grid-rows-[auto_auto_1fr_auto]" : "grid-rows-[auto_1fr_auto]"}`}
       >
         <header className="flex items-center gap-4">
           <div className="grid min-w-0 flex-1 gap-2">
@@ -944,6 +939,20 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                 );
               })}
             </ol>
+            {progress.exercises.length < 30 && (
+              <ExercisePicker
+                history={history}
+                onSelect={(name) => {
+                  const before = progressRef.current;
+                  const next = appendExercise(before, name, history);
+                  if (next === before) return;
+                  setPicked(pickedAfterAppend(before, pickedRef.current, holdRef.current !== null));
+                  progressRef.current = next;
+                  setProgress(next);
+                  showToast(`${name}を足しました`);
+                }}
+              />
+            )}
             <footer className="glass-float sticky bottom-[max(16px,env(safe-area-inset-bottom))] rounded-4xl p-4">
               {rest ? (
                 <div className="flex animate-pop items-center gap-4">
