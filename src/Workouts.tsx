@@ -110,7 +110,14 @@ export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boole
   };
   const saveExercises = (exercises: Exercise[]) =>
     edit.mutate(
-      { id: w.id, exercises, title: retitle(w.title, w.exercises, exercises) },
+      {
+        id: w.id,
+        exercises,
+        // カレンダーだけ失敗したあとは、題名が保存済みで変わらないので、前に送った題名をもう一度送る
+        title:
+          retitle(w.title, w.exercises, exercises) ??
+          (edit.data?.calendar === "error" ? edit.variables?.title : undefined),
+      },
       {
         onSuccess: ({ calendar }) => {
           // カレンダーだけ失敗したら、シートを開いたままにして入力を残す
