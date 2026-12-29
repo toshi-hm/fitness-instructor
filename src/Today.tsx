@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useRef, useState } from "react";
 
 import { BODY_FIELDS } from "../shared/body.ts";
 import type { Day, DaysResponse, Goals, Meal, Workout } from "../shared/schema.ts";
@@ -357,7 +357,11 @@ interface DateProps {
 }
 
 /** 「今日」の見出し。日付が変わっても、ボタンの位置は動かさない */
-export const DayHeader = ({ date, onSelect }: DateProps) => {
+export const DayHeader = ({
+  date,
+  onSelect,
+  headingRef,
+}: DateProps & { headingRef: RefObject<HTMLHeadingElement | null> }) => {
   const { data } = useDays(date);
   const day = data?.days.find((d) => d.date === date);
   const isToday = date === today();
@@ -372,7 +376,7 @@ export const DayHeader = ({ date, onSelect }: DateProps) => {
         <Icon path="M15 6l-6 6 6 6" />
       </button>
       <div className="min-w-0 flex-1 text-center">
-        <h1 className="font-bold">
+        <h1 ref={headingRef} tabIndex={-1} className="rounded-2xl font-bold">
           {isToday ? (
             title
           ) : (

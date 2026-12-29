@@ -16,6 +16,7 @@ import type {
   LoginInput,
   MealPatch,
   NewWorkout,
+  PlanExercises,
   Schedule,
   Workout,
   WorkoutPatch,
@@ -179,6 +180,8 @@ const actions = {
   addWorkout: (workout: NewWorkout) => request<{ id: string }>("POST", "workouts", workout),
   patchWorkout: ({ id, ...patch }: WorkoutPatch & { id: string }) =>
     request("PATCH", `workouts/${id}`, patch),
+  putExercises: ({ id, ...body }: PlanExercises & { id: string }) =>
+    request<{ calendar: "ok" | "error" | "disconnected" }>("PUT", `workouts/${id}/exercises`, body),
   schedule: ({ id, ...at }: Schedule & { id: string }) =>
     request<{ calendar: "ok" | "error" | "disconnected" }>("PUT", `workouts/${id}/schedule`, at),
   deleteWorkout: (id: string) => request("DELETE", `workouts/${id}`),
@@ -209,6 +212,11 @@ export const useAction = <K extends keyof Actions>(name: K) => {
     ) => Promise<Awaited<ReturnType<Actions[K]>>>,
     onSuccess: () => refresh(client),
     // 保存されたのに応答だけ届かないことがある。読み直してから押せるようにし、二重に入れない
-    onError: () => (name === "addWorkout" ? refresh(client) : undefined),
+    // 予定でなくなっていて種目を直せなかったとき（409）も、最新の状態を見せる
+    onError: (error) =>
+      name === "addWorkout" ||
+      (name === "putExercises" && error instanceof ApiError && error.status === 409)
+        ? refresh(client)
+        : undefined,
   });
 };
