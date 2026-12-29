@@ -3,6 +3,8 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { Exercise, Workout } from "../shared/schema.ts";
 import { formatDate, useAction, useHistory } from "./api.ts";
 import { type GuideItem, isStretch, selectCooldown } from "./cooldown.ts";
+import { distanceOf, retitle, usesDistance, withDistance } from "./distance.ts";
+import { DistanceSlider } from "./DistanceSlider.tsx";
 import { ErrorText } from "./ErrorText.tsx";
 import { ExercisePicker } from "./ExercisePicker.tsx";
 import {
@@ -656,6 +658,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                   effort: Number(form.get("effort")),
                   note: String(form.get("note")).trim() || null,
                   exercises: actual,
+                  title: retitle(workout.title, workout.exercises, actual),
                 },
                 {
                   onSuccess: () => {
@@ -772,10 +775,13 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                   { label: "きつくする", name: swap?.next },
                 ].filter((s) => s.name && s.name !== original?.name);
                 const removable = canRemoveExercise(progress, i, hold?.index ?? null);
+                // 入力を消して打ち直す間も、欄を残す
+                const planned = workout.exercises[i];
+                const distance =
+                  usesDistance(e) || (planned?.name === e.name && usesDistance(planned));
                 // 自重の種目は回数だけでよい。重りを付けた記録があれば重量も出す
                 const weighted =
-                  !howTo ||
-                  howTo.gear ||
+                  (!distance && (!howTo || howTo.gear)) ||
                   e.weight_kg ||
                   (workout.exercises[i]?.name === e.name && workout.exercises[i]?.weight_kg) ||
                   last?.exercise.weight_kg;
@@ -810,6 +816,22 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                     </div>
                     {next && (
                       <p className="text-sm text-sub">前回は楽でした。次は{next}も試せます</p>
+                    )}
+                    {distance && (
+                      <div className="grid gap-2">
+                        <Stepper
+                          label="距離 km"
+                          value={distanceOf(e.note)}
+                          step={0.5}
+                          min={0.1}
+                          max={500}
+                          onChange={(km) => update(i, { note: withDistance(e.note, km) })}
+                        />
+                        <DistanceSlider
+                          value={distanceOf(e.note)}
+                          onChange={(km) => update(i, { note: withDistance(e.note, km) })}
+                        />
+                      </div>
                     )}
                     {e.minutes ? (
                       hold?.index === i ? (
@@ -868,15 +890,17 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                               onChange={(weight_kg) => update(i, { weight_kg })}
                             />
                           )}
-                          <Stepper
-                            label="回数"
-                            value={e.reps ?? null}
-                            step={1}
-                            min={1}
-                            max={1000}
-                            disabled={hold?.index === i}
-                            onChange={(reps) => update(i, { reps: reps && Math.round(reps) })}
-                          />
+                          {(!distance || e.reps) && (
+                            <Stepper
+                              label="回数"
+                              value={e.reps ?? null}
+                              step={1}
+                              min={1}
+                              max={1000}
+                              disabled={hold?.index === i}
+                              onChange={(reps) => update(i, { reps: reps && Math.round(reps) })}
+                            />
+                          )}
                         </div>
                         {hold?.index === i ? (
                           <div className="flex animate-pop items-center gap-4">

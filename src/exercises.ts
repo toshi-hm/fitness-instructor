@@ -1,4 +1,5 @@
 import type { Exercise, Workout } from "../shared/schema.ts";
+import { withDistance } from "./distance.ts";
 
 export const EFFORTS = ["楽だった", "ちょうどよい", "きつかった"];
 
@@ -85,12 +86,13 @@ export const readExercises = (form: FormData): Exercise[] => {
     column("ex_minutes"),
   ];
   const notes = form.getAll("ex_note").map(String);
+  const distances = column("ex_distance");
   return form.getAll("ex_name").map((name, i) => ({
     name: String(name),
     reps: reps[i],
     sets: sets[i],
     weight_kg: weights[i],
     minutes: minutes[i],
-    note: notes[i] || null,
+    note: withDistance(notes[i], distances[i] ?? null),
   }));
 };
