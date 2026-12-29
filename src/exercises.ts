@@ -59,10 +59,10 @@ export const newBests = (history: Workout[], actual: Exercise[]) => {
 export const toActual = (
   exercises: Exercise[],
   done: number[],
-  plannedCount = exercises.length,
+  plannedCount: number | undefined,
 ): Exercise[] =>
   done.every((n) => n === 0)
-    ? exercises.slice(0, plannedCount)
+    ? exercises.slice(0, plannedCount ?? exercises.length)
     : exercises.flatMap((e, i) => {
         const sets = done[i] ?? 0;
         if (sets === 0) return [];

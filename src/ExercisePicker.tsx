@@ -1,3 +1,5 @@
+import type { Ref } from "react";
+
 import type { Workout } from "../shared/schema.ts";
 import { GROUPS, HOW_TO } from "./howto.ts";
 
@@ -7,14 +9,17 @@ export const ExercisePicker = ({
   history,
   onSelect,
   allowCustom = false,
+  selectRef,
 }: {
   history: Workout[];
   onSelect: (name: string) => void;
   allowCustom?: boolean;
+  selectRef?: Ref<HTMLSelectElement>;
 }) => {
   const used = [...new Set(history.flatMap((w) => w.exercises.map((e) => e.name)))];
   return (
     <select
+      ref={selectRef}
       className="field"
       aria-label="種目を足す"
       value=""
