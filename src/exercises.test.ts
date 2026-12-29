@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 
 import type { Workout } from "../shared/schema.ts";
 import {
+  canEditPlan,
   describe,
   formatDuration,
   holdSeconds,
@@ -91,4 +92,13 @@ test("最高の更新: 重量・回数・時間の順に比べ、同じ種目は
     { name: "腕立て伏せ", now: "15回", best: "12回" },
     { name: "プランク", now: "45秒", best: "30秒" },
   ]);
+});
+
+test("予定の種目を直す: 途中の記録が無い予定だけ。提案や終えた運動では出さない", () => {
+  const at = (status: Workout["status"]) => ({ status, exercises: [] }) as unknown as Workout;
+  expect(canEditPlan(at("planned"), false)).toBe(true);
+  expect(canEditPlan(at("planned"), true)).toBe(false);
+  for (const status of ["proposed", "done", "skipped"] as const) {
+    expect(canEditPlan(at(status), false)).toBe(false);
+  }
 });

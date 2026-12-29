@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 
 import type { Day, Workout } from "../shared/schema.ts";
-import { pickLeftover, shortDate } from "./leftover.ts";
+import { canEditPlan, sessionKey } from "./exercises.ts";
+import { hasSessionProgress, pickLeftover, shortDate } from "./leftover.ts";
 
 const workout = (overrides: Partial<Workout> = {}): Workout => ({
   id: "w1",
@@ -100,4 +101,22 @@ test("運動モードの途中経過がある予定は対象外", () => {
 test("shortDate はゼロ埋めなしの M/D を返す", () => {
   expect(shortDate("2026-04-05")).toBe("4/5");
   expect(shortDate("2026-12-23")).toBe("12/23");
+});
+
+test("予定の種目を直す: 表示したあとに別のタブで途中の記録ができたら、読み直して直せなくする", () => {
+  const before = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const items = new Map<string, string>();
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: { getItem: (key: string) => items.get(key) ?? null },
+  });
+  try {
+    const w = workout();
+    expect(canEditPlan(w, hasSessionProgress(w.id))).toBe(true);
+    items.set(sessionKey(w.id), "{}");
+    expect(canEditPlan(w, hasSessionProgress(w.id))).toBe(false);
+  } finally {
+    if (before) Object.defineProperty(globalThis, "localStorage", before);
+    else Reflect.deleteProperty(globalThis, "localStorage");
+  }
 });

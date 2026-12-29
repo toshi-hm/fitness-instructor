@@ -10,6 +10,10 @@ import { muscleBalance } from "./muscleBalance.ts";
 import { CountUp, Icon, Modal, Segmented, Skeleton, Tile } from "./ui.tsx";
 import { WeekCompareTile } from "./WeekCompareTile.tsx";
 
+interface OpenDay {
+  onOpenDay: (date: string) => void;
+}
+
 const PERIODS = [7, 30, 90] as const;
 
 const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
@@ -64,7 +68,22 @@ const ActivityGrid = ({
   </span>
 );
 
-const ActivityTile = () => {
+/** 押すと、その日を「今日」タブで開く */
+const DateButton = ({
+  date,
+  children,
+  onOpenDay,
+}: { date: string; children: ReactNode } & OpenDay) => (
+  <button
+    type="button"
+    className="min-h-12 min-w-12 text-left font-semibold underline decoration-accent decoration-dotted decoration-2 underline-offset-4"
+    onClick={() => onOpenDay(date)}
+  >
+    {children}
+  </button>
+);
+
+const ActivityTile = ({ onOpenDay }: OpenDay) => {
   const { data: history, error } = useHistory();
   const end = today();
   const result = activity(history ?? [], end);
@@ -124,11 +143,14 @@ const ActivityTile = () => {
           {activeDays.length > 0 && (
             <section className="grid gap-2">
               <h3 className="text-sm font-bold">日ごとの運動時間</h3>
+              <p className="text-xs text-sub">日付を押すと、その日の内容を開きます。</p>
               <dl className="divide-y divide-line">
                 {activeDays.toReversed().map((d) => (
-                  <div key={d.date} className="flex justify-between gap-2 py-2 text-sm">
+                  <div key={d.date} className="flex items-center justify-between gap-2 text-sm">
                     <dt>
-                      <time dateTime={d.date}>{d.date}</time>
+                      <DateButton date={d.date} onOpenDay={onOpenDay}>
+                        <time dateTime={d.date}>{d.date}</time>
+                      </DateButton>
                       {d.date === end ? " 今日" : ""}
                     </dt>
                     <dd className="num">{d.minutes}分</dd>
@@ -368,7 +390,7 @@ const BodyTile = ({ days, weight }: { days: Day[]; weight: ComponentProps<typeof
   );
 };
 
-export const Records = () => {
+export const Records = ({ onOpenDay }: OpenDay) => {
   const [length, setLength] = useState<(typeof PERIODS)[number]>(30);
   const { days, goals, mealsFailed, error } = useRecentDays(length);
   const [table, setTable] = useState(false);
@@ -482,7 +504,7 @@ export const Records = () => {
             />
             <ExerciseProgress />
             <MuscleTile days={days} length={length} />
-            <ActivityTile />
+            <ActivityTile onOpenDay={onOpenDay} />
             <WeekCompareTile />
           </div>
           <Modal title="日ごとの表" open={table} onClose={() => setTable(false)}>
@@ -496,6 +518,9 @@ export const Records = () => {
                 aria-label="日ごとの表"
               >
                 <table className="w-full text-right text-sm whitespace-nowrap tabular-nums">
+                  <caption className="pb-2 text-left text-xs text-sub">
+                    日付を押すと、その日の内容を開きます。
+                  </caption>
                   <thead className="text-xs text-sub">
                     <tr>
                       {[
@@ -522,8 +547,10 @@ export const Records = () => {
                   <tbody className="divide-y divide-line">
                     {days.toReversed().map((d) => (
                       <tr key={d.date}>
-                        <th scope="row" className="px-2 py-2 text-left font-semibold">
-                          {formatDate(d.date)}
+                        <th scope="row" className="px-2 text-left font-semibold">
+                          <DateButton date={d.date} onOpenDay={onOpenDay}>
+                            {formatDate(d.date)}
+                          </DateButton>
                         </th>
                         <td className="px-2">{d.health?.weight_kg?.toFixed(1) ?? "—"}</td>
                         <td className="px-2">{d.health?.body_fat_pct ?? "—"}</td>

@@ -185,6 +185,22 @@ export const upsertEvent = async (env: Env, w: Workout, at: Schedule): Promise<b
   return true;
 };
 
+/** 説明文だけを種目にそろえる。日時などは送らず、Google 側で消された予定（gone）も復活させない。 */
+export const updateDescription = async (
+  env: Env,
+  w: Workout,
+): Promise<"ok" | "gone" | "disconnected"> => {
+  const token = await getAccessToken(env);
+  if (!token) return "disconnected";
+  const res = await api(token, `/${eventId(w.id)}`, {
+    method: "PATCH",
+    body: { description: describe(w) },
+  });
+  if (res.status === 404 || res.status === 410) return "gone";
+  if (!res.ok) throw new Error(`google description: HTTP ${res.status}`);
+  return ((await res.json()) as GoogleEvent).status === "cancelled" ? "gone" : "ok";
+};
+
 export const deleteEvent = async (env: Env, workoutId: string): Promise<void> => {
   const token = await getAccessToken(env);
   if (!token) return;

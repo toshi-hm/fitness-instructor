@@ -10,6 +10,8 @@ import {
   loginSchema,
   mealPatchSchema,
   newWorkoutSchema,
+  type PlanExercises,
+  planExercisesSchema,
   planSchema,
   profileSchema,
   rangeSchema,
@@ -27,6 +29,7 @@ import {
   isConnected,
   readCalendar,
   startOAuth,
+  updateDescription,
   upsertEvent,
 } from "./google.ts";
 import { healthkitSchema, readHealthkit } from "./healthkit.ts";
@@ -226,6 +229,34 @@ const schedule = async (env: Env, id: string, at: Schedule) => {
   return { calendar: "ok" };
 };
 
+/** 始める前の予定の種目だけを直す。別の操作で実施・見送りになっていたら、その記録を上書きしない。 */
+const putExercises = async (env: Env, id: string, { exercises }: PlanExercises) => {
+  const { meta } = await env.DB.prepare(
+    "UPDATE workouts SET exercises = ? WHERE id = ? AND status = 'planned'",
+  )
+    .bind(JSON.stringify(exercises), id)
+    .run();
+  const workout = await getWorkout(env, id);
+  if (meta.changes === 0) {
+    throw new HttpError(409, "この運動は予定ではなくなっているため、種目は変えていません");
+  }
+  if (!workout.on_calendar) return { calendar: "disconnected" };
+  try {
+    const result = await updateDescription(env, workout);
+    if (result !== "gone") return { calendar: result };
+  } catch (error) {
+    console.error("[google] description", error);
+    return { calendar: "error" };
+  }
+  // 確認中に日時を決め直して登録された予定の印は外さない
+  await env.DB.prepare(
+    "UPDATE workouts SET on_calendar = 0 WHERE id = ? AND date = ? AND start_time = ? AND minutes = ?",
+  )
+    .bind(id, workout.date, workout.start_time, workout.minutes)
+    .run();
+  return { calendar: "disconnected" };
+};
+
 const route = async (req: Request, env: Env, url: URL, role: Role): Promise<Response> => {
   const [resource, id, action, extra] = url.pathname.split("/").slice(2);
   if (extra !== undefined) throw new HttpError(404, "Not found");
@@ -308,6 +339,8 @@ const route = async (req: Request, env: Env, url: URL, role: Role): Promise<Resp
         .run();
       return json({ id: newId }, 201);
     }
+    case "PUT workouts :id exercises":
+      return json(await putExercises(env, id ?? "", await readBody(req, planExercisesSchema)));
     case "DELETE workouts :id": {
       const workout = await getWorkout(env, id ?? "");
       if (workout.on_calendar) {
