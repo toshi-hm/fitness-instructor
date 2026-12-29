@@ -55,10 +55,14 @@ export const newBests = (history: Workout[], actual: Exercise[]) => {
   });
 };
 
-/** チェックしたセット数を実績にする。1 つもチェックしていなければ、予定どおり行ったとみなす */
-export const toActual = (exercises: Exercise[], done: number[]): Exercise[] =>
+/** チェックしたセット数を実績にする。チェックが無ければ、最初からあった予定だけを実績にする */
+export const toActual = (
+  exercises: Exercise[],
+  done: number[],
+  plannedCount: number | undefined,
+): Exercise[] =>
   done.every((n) => n === 0)
-    ? exercises
+    ? exercises.slice(0, plannedCount ?? exercises.length)
     : exercises.flatMap((e, i) => {
         const sets = done[i] ?? 0;
         if (sets === 0) return [];

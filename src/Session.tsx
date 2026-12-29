@@ -4,6 +4,7 @@ import type { Exercise, Workout } from "../shared/schema.ts";
 import { formatDate, useAction, useHistory } from "./api.ts";
 import { type GuideItem, isStretch, selectCooldown } from "./cooldown.ts";
 import { ErrorText } from "./ErrorText.tsx";
+import { ExercisePicker } from "./ExercisePicker.tsx";
 import {
   describe,
   EFFORTS,
@@ -24,6 +25,13 @@ import {
   nextAutoStart,
   nextExerciseAfterSet,
 } from "./sessionOrder.ts";
+import {
+  appendExercise,
+  canRemoveExercise,
+  pickedAfterAppend,
+  type Progress,
+  removeExercise,
+} from "./sessionProgress.ts";
 import { exerciseRestSeconds } from "./shorten.ts";
 import { buildSwappedExercise, swapCandidates } from "./swapExercise.ts";
 import { showToast } from "./toast.ts";
@@ -42,13 +50,6 @@ import {
   stopVoice,
 } from "./voice.ts";
 import { selectWarmup } from "./warmup.ts";
-
-interface Progress {
-  startedAt: number;
-  exercises: Exercise[];
-  /** 種目ごとの、終えたセット数 */
-  done: number[];
-}
 
 /** 途中でアプリが閉じられても続きから再開できるよう、端末に残す */
 const load = (id: string): Progress | null => {
@@ -276,6 +277,8 @@ const Stepper = ({
 
 export const Session = ({ workout, onClose }: { workout: Workout; onClose: () => void }) => {
   const dialog = useRef<HTMLDialogElement>(null);
+  const pickerRef = useRef<HTMLSelectElement>(null);
+  const pickerAreaRef = useRef<HTMLDivElement>(null);
   const patch = useAction("patchWorkout");
   const { data: history = [] } = useHistory();
   const [progress, setProgress] = useState<Progress>(
@@ -293,6 +296,8 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
   const [picked, setPicked] = useState<number | null>(null);
   const [finishing, setFinishing] = useState(false);
   const [swapped, setSwapped] = useState<{ index: number; before: Exercise } | null>(null);
+  const [notice, setNotice] = useState<{ id: number; text: string } | null>(null);
+  const noticeIdRef = useRef(0);
   const progressRef = useRef(progress);
   const restSecondsRef = useRef(restSeconds);
   const autoNextRef = useRef(autoNext);
@@ -326,6 +331,13 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
   useEffect(() => {
     holdRef.current = hold;
   }, [hold]);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), 3500);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  const announce = (text: string) => setNotice({ id: ++noticeIdRef.current, text });
 
   useEffect(() => {
     dialog.current?.showModal();
@@ -531,6 +543,34 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
     setSwapped({ index: i, before });
   };
 
+  const remove = (i: number) => {
+    const name = progressRef.current.exercises[i]?.name;
+    const next = removeExercise(
+      progressRef.current,
+      i,
+      pickedRef.current,
+      swapped,
+      holdRef.current,
+    );
+    if (!next) return;
+    progressRef.current = next.progress;
+    pickedRef.current = next.picked;
+    holdRef.current = next.hold;
+    setProgress(next.progress);
+    setPicked(next.picked);
+    setSwapped(next.swapped);
+    setHold(next.hold);
+    const remaining = next.progress.exercises.some(
+      (e, j) => (next.progress.done[j] ?? 0) < (e.sets ?? 1),
+    );
+    if (!remaining) setRest(null);
+    if (name) announce(`${name}を外しました`);
+    requestAnimationFrame(() => {
+      pickerRef.current?.focus();
+      pickerAreaRef.current?.scrollIntoView({ block: "nearest" });
+    });
+  };
+
   const close = () => {
     stopVoice();
     onClose();
@@ -551,7 +591,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
     }
   };
 
-  const actual = toActual(progress.exercises, progress.done);
+  const actual = toActual(progress.exercises, progress.done, progress.plannedCount);
   const dropped = progress.exercises.filter(
     (e, i) => progress.done[i] === 0 && !actual.includes(e),
   );
@@ -574,7 +614,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
     <dialog
       ref={dialog}
       aria-label={`${workout.title}の運動モード`}
-      className="m-0 h-dvh max-h-none w-screen max-w-none bg-page text-ink"
+      className="m-0 h-dvh max-h-none w-screen max-w-none scroll-pb-[calc(11rem+env(safe-area-inset-bottom))] bg-page text-ink"
       onCancel={(e) => {
         // 中で開いた「やり方」を閉じただけのとき
         if (e.target !== e.currentTarget) return;
@@ -583,7 +623,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
       }}
     >
       <div
-        className={`mx-auto grid min-h-full max-w-xl gap-4 px-4 pt-[max(16px,env(safe-area-inset-top))] ${warmup.length > 0 ? "grid-rows-[auto_auto_1fr_auto]" : "grid-rows-[auto_1fr_auto]"}`}
+        className={`mx-auto grid min-h-full max-w-xl gap-4 px-4 pb-4 pt-[max(16px,env(safe-area-inset-top))] ${warmup.length > 0 ? "grid-rows-[auto_auto_1fr_auto]" : "grid-rows-[auto_1fr_auto]"}`}
       >
         <header className="flex items-center gap-4">
           <div className="grid min-w-0 flex-1 gap-2">
@@ -662,7 +702,10 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
             </ul>
             {dropped.length > 0 && (
               <p className="text-sm text-alert">
-                チェックしていない種目は記録に残りません: {dropped.map((e) => e.name).join("、")}
+                {doneSets === 0
+                  ? "足した種目は、チェックしていないので記録に残りません: "
+                  : "チェックしていない種目は記録に残りません: "}
+                {dropped.map((e) => e.name).join("、")}
               </p>
             )}
             <EffortChoice />
@@ -728,6 +771,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                   { label: "やさしくする", name: swap?.previous },
                   { label: "きつくする", name: swap?.next },
                 ].filter((s) => s.name && s.name !== original?.name);
+                const removable = canRemoveExercise(progress, i, hold?.index ?? null);
                 // 自重の種目は回数だけでよい。重りを付けた記録があれば重量も出す
                 const weighted =
                   !howTo ||
@@ -914,7 +958,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                         </button>
                       ))}
                     </div>
-                    {(original || swaps.length > 0) && (
+                    {(original || swaps.length > 0 || removable) && (
                       <div className="flex flex-wrap gap-2">
                         {original && (
                           <button
@@ -938,12 +982,54 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                             {label}（{name}）
                           </button>
                         ))}
+                        {removable && (
+                          <button
+                            type="button"
+                            className="btn text-xs text-sub"
+                            onClick={() => remove(i)}
+                          >
+                            外す
+                          </button>
+                        )}
                       </div>
                     )}
                   </li>
                 );
               })}
             </ol>
+            <div ref={pickerAreaRef}>
+              {progress.exercises.length < 30 && (
+                <ExercisePicker
+                  selectRef={pickerRef}
+                  history={history}
+                  onSelect={(name) => {
+                    const before = progressRef.current;
+                    const next = appendExercise(before, name, history);
+                    if (next === before) return;
+                    const nextPicked = pickedAfterAppend(
+                      before,
+                      pickedRef.current,
+                      holdRef.current !== null,
+                    );
+                    pickedRef.current = nextPicked;
+                    setPicked(nextPicked);
+                    progressRef.current = next;
+                    setProgress(next);
+                    announce(`${name}を足しました`);
+                    requestAnimationFrame(() =>
+                      pickerAreaRef.current?.scrollIntoView({ block: "nearest" }),
+                    );
+                  }}
+                />
+              )}
+              <div role="status" aria-atomic="true">
+                {notice && (
+                  <p key={notice.id} className="mt-2 text-sm text-accent">
+                    {notice.text}
+                  </p>
+                )}
+              </div>
+            </div>
             <footer className="glass-float sticky bottom-[max(16px,env(safe-area-inset-bottom))] rounded-4xl p-4">
               {rest ? (
                 <div className="flex animate-pop items-center gap-4">

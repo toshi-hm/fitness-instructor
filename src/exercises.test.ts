@@ -34,11 +34,11 @@ test("前回の記録: 同じ種目を最後に行った運動のきつさも返
 });
 
 test("実績: チェックしたセット数だけを残し、チェックが無ければ予定どおりとみなす", () => {
-  expect(toActual(plan, [2, 0, 1])).toEqual([
+  expect(toActual(plan, [2, 0, 1], undefined)).toEqual([
     { name: "スクワット", sets: 2, reps: 12 },
     { name: "ストレッチ", minutes: 5 },
   ]);
-  expect(toActual(plan, [0, 0, 0])).toEqual(plan);
+  expect(toActual(plan, [0, 0, 0], undefined)).toEqual(plan);
 });
 
 test("種目の入力: 種目ごとに値を読み、空欄は「なし」にする", () => {
