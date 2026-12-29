@@ -10,6 +10,9 @@ interface CompareDay {
   health: Pick<NonNullable<Day["health"]>, "steps" | "sleep_hours" | "weight_kg"> | null;
 }
 
+const round = (value: number | null | undefined, digits: number) =>
+  typeof value === "number" ? Math.round(value * 10 ** digits) / 10 ** digits : null;
+
 /** 月曜から同じ曜日まで。途中の歩数を比べないよう、歩数だけは前日までにする。 */
 export const weekCompare = (days: CompareDay[], end: string) => {
   const start = weekOf(end)[0] ?? end;
@@ -41,13 +44,14 @@ export const weekCompare = (days: CompareDay[], end: string) => {
     previousStart,
     previousEnd,
     rows: metrics.map((metric, i) => {
-      const now = current[i] ?? null;
-      const before = previous[i] ?? null;
+      // 表の数字どうしが合うよう、表示の桁に丸めてから差を取る。
+      const now = round(current[i], metric.digits);
+      const before = round(previous[i], metric.digits);
       return {
         ...metric,
         current: now,
         previous: before,
-        difference: now === null || before === null ? null : now - before,
+        difference: now === null || before === null ? null : round(now - before, metric.digits),
       };
     }),
   };

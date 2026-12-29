@@ -77,6 +77,23 @@ test("平均は記録のある日だけ。0を残し、完了以外の運動は�
   expect(rows.map((r) => r.difference)).toEqual([2, 30, -1000, -8, null]);
 });
 
+test("表示の桁に丸めてから差を取り、小数の誤差も残さない", () => {
+  const compare = (now: number[], before: number[]) =>
+    weekCompare(
+      [
+        ...before.map((kg, i) => day(addDays("2026-12-21", i), null, null, kg)),
+        ...now.map((kg, i) => day(addDays("2026-12-28", i), null, null, kg)),
+      ],
+      "2026-12-30",
+    ).rows[4];
+  expect(compare([62, 62, 62.1], [62, 61.9, 62])).toMatchObject({
+    current: 62,
+    previous: 62,
+    difference: 0,
+  });
+  expect(compare([62.1], [62])?.difference).toBe(0.1);
+});
+
 test("記録なしと片方だけの記録では差を出さない", () => {
   for (const days of [[], [day("2026-12-21", 0, 0, 60)], [day("2026-12-28", 0, 0, 60)]]) {
     expect(weekCompare(days, "2026-12-29").rows.every((r) => r.difference === null)).toBe(true);
