@@ -699,6 +699,17 @@ test("予定の種目を直す: カレンダーには説明文だけを送り、
   expect(sent.map((c) => c.method)).toEqual(["PATCH"]);
   expect(JSON.parse(sent[0]?.body ?? "")).toEqual({ description: "・スクワット 12回 3セット" });
   expect((await getDay()).workouts).toEqual([expect.objectContaining(saved)]);
+
+  // 距離を直して題名が変わったときは、題名も送る
+  calls = [];
+  const run = { title: "ランニング2km", exercises: [{ name: "ランニング", note: "2km" }] };
+  await call("app", "PUT", `workouts/${id}/exercises`, run);
+  const event = calls.find((c) => c.url.includes("/calendar/v3/"));
+  expect(JSON.parse(event?.body ?? "")).toEqual({
+    summary: "🏃 ランニング2km",
+    description: "・ランニング 2km",
+  });
+  expect((await getDay()).workouts[0]).toMatchObject({ ...moved, ...run });
 });
 
 test("予定の種目を直す: Google 側で消された予定は復活させず、登録済みの印を外す", async () => {

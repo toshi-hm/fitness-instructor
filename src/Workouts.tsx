@@ -4,6 +4,7 @@ import { useState } from "react";
 import { EVENT_COLORS } from "../shared/colors.ts";
 import type { Exercise, NewWorkout, Workout } from "../shared/schema.ts";
 import { ApiError, today, useAction, useHistory } from "./api.ts";
+import { retitle } from "./distance.ts";
 import { ErrorText } from "./ErrorText.tsx";
 import { ExerciseRows } from "./ExerciseRows.tsx";
 import { canEditPlan, describe, EFFORTS, readExercises, sessionKey } from "./exercises.ts";
@@ -109,7 +110,7 @@ export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boole
   };
   const saveExercises = (exercises: Exercise[]) =>
     edit.mutate(
-      { id: w.id, exercises },
+      { id: w.id, exercises, title: retitle(w.title, w.exercises, exercises) },
       {
         onSuccess: ({ calendar }) => {
           // カレンダーだけ失敗したら、シートを開いたままにして入力を残す
@@ -445,13 +446,15 @@ export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boole
           onSubmit={(e) => {
             e.preventDefault();
             const form = new FormData(e.currentTarget);
+            const exercises = readExercises(form);
             patch.mutate(
               {
                 id: w.id,
                 status: "done",
                 effort: Number(form.get("effort")),
                 note: String(form.get("note")).trim() || null,
-                exercises: readExercises(form),
+                exercises,
+                title: retitle(w.title, w.exercises, exercises),
               },
               {
                 onSuccess: () => {

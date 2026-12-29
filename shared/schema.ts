@@ -20,9 +20,10 @@ const exerciseSchema = z.strictObject({
 });
 
 const exercises = z.array(exerciseSchema).max(30);
+const title = z.string().trim().min(1).max(100);
 
 const workoutInputSchema = z.strictObject({
-  title: z.string().trim().min(1).max(100),
+  title,
   start_time: time.nullish(),
   minutes,
   kcal: kcal.nullish(),
@@ -70,12 +71,14 @@ export const workoutPatchSchema = z
     note: note.nullable(),
     /** 実際に行った重量・回数・セット数。提案の内容を置き換える */
     exercises,
+    /** 距離を直したとき、「ランニング3km」のような題名もそろえる */
+    title,
   })
   .partial()
   .refine(...notEmpty);
 
 /** 始める前の予定の種目を置き換える */
-export const planExercisesSchema = z.strictObject({ exercises });
+export const planExercisesSchema = z.strictObject({ exercises, title: title.optional() });
 
 export const mealPatchSchema = z
   .strictObject({

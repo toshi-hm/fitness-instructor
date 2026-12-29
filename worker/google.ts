@@ -137,6 +137,8 @@ const eventId = (workoutId: string) => workoutId.replaceAll("-", "");
 /** JST の "YYYY-MM-DDTHH:MM" */
 const toJst = (instant: number) => new Date(instant + 9 * 3_600_000).toISOString().slice(0, 16);
 
+const summary = (w: Workout) => `🏃 ${w.title}`;
+
 const describe = (w: Workout) =>
   [
     ...w.exercises.map((e) =>
@@ -162,7 +164,7 @@ export const upsertEvent = async (env: Env, w: Workout, at: Schedule): Promise<b
   if (!token) return false;
   const start = Date.parse(`${at.date}T${at.start_time}:00+09:00`);
   const body = {
-    summary: `🏃 ${w.title}`,
+    summary: summary(w),
     description: describe(w),
     status: "confirmed",
     start: { dateTime: `${toJst(start)}:00+09:00`, timeZone: TIME_ZONE },
@@ -185,16 +187,17 @@ export const upsertEvent = async (env: Env, w: Workout, at: Schedule): Promise<b
   return true;
 };
 
-/** 説明文だけを種目にそろえる。日時などは送らず、Google 側で消された予定（gone）も復活させない。 */
+/** 説明文を種目にそろえる。題名は変えたときだけ送る。日時などは送らず、Google 側で消された予定（gone）も復活させない。 */
 export const updateDescription = async (
   env: Env,
   w: Workout,
+  retitled: boolean,
 ): Promise<"ok" | "gone" | "disconnected"> => {
   const token = await getAccessToken(env);
   if (!token) return "disconnected";
   const res = await api(token, `/${eventId(w.id)}`, {
     method: "PATCH",
-    body: { description: describe(w) },
+    body: { description: describe(w), ...(retitled && { summary: summary(w) }) },
   });
   if (res.status === 404 || res.status === 410) return "gone";
   if (!res.ok) throw new Error(`google description: HTTP ${res.status}`);

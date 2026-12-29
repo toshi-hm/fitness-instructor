@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import type { Exercise } from "../shared/schema.ts";
 import { useHistory } from "./api.ts";
+import { distanceOf, usesDistance, withDistance } from "./distance.ts";
 import { ExercisePicker } from "./ExercisePicker.tsx";
 import { lastTime } from "./exercises.ts";
 
@@ -44,6 +45,23 @@ export const ExerciseRows = ({ initial = [] }: { initial?: Exercise[] }) => {
             </button>
           </div>
           <div className="grid grid-cols-4 gap-2">
+            {usesDistance(exercise) ? (
+              <label className="grid gap-2 text-xs text-sub">
+                距離 km
+                <input
+                  className="field px-2 text-center text-ink"
+                  name="ex_distance"
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  max="500"
+                  step="any"
+                  defaultValue={distanceOf(exercise.note) ?? ""}
+                />
+              </label>
+            ) : (
+              <input type="hidden" name="ex_distance" value="" />
+            )}
             {NUMBERS.map((n) => (
               <label key={n.name} className="grid gap-2 text-xs text-sub">
                 {n.label}
@@ -62,7 +80,7 @@ export const ExerciseRows = ({ initial = [] }: { initial?: Exercise[] }) => {
             ))}
           </div>
           <input type="hidden" name="ex_note" value={exercise.note ?? ""} />
-          {exercise.note && <p className="text-xs text-sub">{exercise.note}</p>}
+          {withDistance(exercise.note, null) && <p className="text-xs text-sub">{exercise.note}</p>}
         </fieldset>
       ))}
       {rows.length < 30 && (

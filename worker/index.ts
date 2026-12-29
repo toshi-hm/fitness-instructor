@@ -230,11 +230,11 @@ const schedule = async (env: Env, id: string, at: Schedule) => {
 };
 
 /** 始める前の予定の種目だけを直す。別の操作で実施・見送りになっていたら、その記録を上書きしない。 */
-const putExercises = async (env: Env, id: string, { exercises }: PlanExercises) => {
+const putExercises = async (env: Env, id: string, { exercises, title }: PlanExercises) => {
   const { meta } = await env.DB.prepare(
-    "UPDATE workouts SET exercises = ? WHERE id = ? AND status = 'planned'",
+    "UPDATE workouts SET exercises = ?, title = COALESCE(?, title) WHERE id = ? AND status = 'planned'",
   )
-    .bind(JSON.stringify(exercises), id)
+    .bind(JSON.stringify(exercises), title ?? null, id)
     .run();
   const workout = await getWorkout(env, id);
   if (meta.changes === 0) {
@@ -242,7 +242,7 @@ const putExercises = async (env: Env, id: string, { exercises }: PlanExercises) 
   }
   if (!workout.on_calendar) return { calendar: "disconnected" };
   try {
-    const result = await updateDescription(env, workout);
+    const result = await updateDescription(env, workout, title !== undefined);
     if (result !== "gone") return { calendar: result };
   } catch (error) {
     console.error("[google] description", error);
