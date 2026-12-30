@@ -553,6 +553,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
       pickedRef.current,
       swapped,
       holdRef.current,
+      orderRef.current,
     );
     if (!next) return;
     progressRef.current = next.progress;

@@ -1,6 +1,7 @@
 import type { Exercise, Workout } from "../shared/schema.ts";
 import { parseDose } from "./dose.ts";
 import { findHowTo } from "./howto.ts";
+import type { SessionOrder } from "./prefs.ts";
 import { currentExerciseIndex } from "./sessionOrder.ts";
 import { parseRestSeconds } from "./shorten.ts";
 
@@ -67,6 +68,7 @@ export const removeExercise = <TSwapped extends { index: number }, THold extends
   picked: number | null,
   swapped: TSwapped | null,
   hold: THold | null,
+  order: SessionOrder,
 ): {
   progress: Progress;
   picked: number | null;
@@ -80,7 +82,9 @@ export const removeExercise = <TSwapped extends { index: number }, THold extends
     picked === null
       ? null
       : picked === index
-        ? nextUnfinishedFrom(exercises, done, index)
+        ? order === "straight"
+          ? currentExerciseIndex(exercises, done, null)
+          : nextUnfinishedFrom(exercises, done, index)
         : picked > index
           ? picked - 1
           : picked;

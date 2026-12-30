@@ -131,6 +131,7 @@ test("外す: 後から足した未実施・非計測の種目だけ外せ、添
     2,
     { index: 2, before: added.exercises[2]! },
     { index: 2 },
+    "straight",
   )!;
   expect(removedMid.progress.exercises.map((e) => e.name)).toEqual(["腕立て伏せ", "プランク"]);
   expect(removedMid.progress.done).toEqual([0, 0]);
@@ -147,6 +148,7 @@ test("外す: 後から足した未実施・非計測の種目だけ外せ、添
     1,
     { index: 1, before: added.exercises[1]! },
     null,
+    "straight",
   )!;
   expect(removedPicked.picked).toBe(1);
   expect(removedPicked.swapped).toBeNull();
@@ -165,7 +167,7 @@ test("外す: 後から足した未実施・非計測の種目だけ外せ、添
   // 1セットずつ順番に回す休憩中に次の種目（添字1=スクワット）を外すと、先頭に戻らず後ろの未完了（添字1=ヒップリフト）を開く
   const circuit = appendExercise(appendExercise(progress, "スクワット", []), "ヒップリフト", []);
   const circuitResting = { ...circuit, done: [1, 0, 0] };
-  const removedCircuitNext = removeExercise(circuitResting, 1, 1, null, null)!;
+  const removedCircuitNext = removeExercise(circuitResting, 1, 1, null, null, "circuit")!;
   expect(removedCircuitNext.picked).toBe(1);
   expect(
     nextAutoStart(
@@ -180,5 +182,18 @@ test("外す: 後から足した未実施・非計測の種目だけ外せ、添
   });
 
   // 元からある種目は外せない
-  expect(removeExercise(added, 0, 0, null, null)).toBeNull();
+  expect(removeExercise(added, 0, 0, null, null, "straight")).toBeNull();
+});
+
+test("外す: 同じ種目を続ける休憩中は未完了の先頭の種目に戻る (#102)", () => {
+  const added = appendExercise(appendExercise(progress, "スクワット", []), "ヒップリフト", []);
+  const resting = { ...added, done: [1, 0, 0] };
+  const next = removeExercise(resting, 1, 1, null, null, "straight")!;
+  expect(next.progress.done).toEqual([1, 0]);
+  expect(next.picked).toBe(0);
+  expect(nextAutoStart(next.progress.exercises, next.progress.done, next.picked)).toMatchObject({
+    index: 0,
+    set: 2,
+    name: "腕立て伏せ",
+  });
 });
