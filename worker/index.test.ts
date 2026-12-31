@@ -156,6 +156,65 @@ afterEach(() => {
   globalThis.fetch = realFetch;
 });
 
+test("リクエスト: 日本語を含む本文もバイト数の上限を認証前に適用する", async () => {
+  const before = calls.length;
+  const { status, body } = await call("none", "POST", "session", {
+    ...LOGIN,
+    extra: "あ".repeat(170_000),
+  });
+  expect(status).toBe(413);
+  expect(body).toEqual({ error: "Payload too large" });
+  expect(calls.length).toBe(before);
+});
+
+test("リクエスト: 長いストリームは上限を超えた時点で読み取りを中止する", async () => {
+  let reads = 0;
+  let cancelled = false;
+  const stream = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      reads++;
+      controller.enqueue(new Uint8Array(200_000).fill(32));
+      if (reads === 10) controller.close();
+    },
+    cancel() {
+      cancelled = true;
+    },
+  });
+  const res = await worker.fetch(
+    new Request("https://fit.test/api/session", { method: "POST", body: stream }),
+    env,
+  );
+  expect(res.status).toBe(413);
+  expect(cancelled).toBe(true);
+  expect(reads).toBeLessThan(10);
+});
+
+test("リクエスト: 上限ちょうどのUTF-8本文を分割しても読み取れる", async () => {
+  const text = new TextEncoder().encode(JSON.stringify({ profile: "日本語" }));
+  const padded = new Uint8Array(500_000).fill(32);
+  padded.set(text);
+  const split = text.indexOf(0xe6) + 1;
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(padded.slice(0, split));
+      controller.enqueue(padded.slice(split));
+      controller.close();
+    },
+  });
+  const res = await worker.fetch(
+    new Request("https://fit.test/api/profile", {
+      method: "PUT",
+      headers: { Cookie: cookie },
+      body: stream,
+    }),
+    env,
+  );
+  expect(res.status).toBe(200);
+  expect(
+    (await call<DaysResponse>("app", "GET", `days?from=${DATE}&to=${DATE}`)).body.profile,
+  ).toBe("日本語");
+});
+
 test("認証: 未ログイン・誤ったトークン・短い秘密値を拒否する", async () => {
   expect((await call("none", "GET", `days?from=${DATE}&to=${DATE}`)).status).toBe(401);
   env.APP_TOKEN = "short";
