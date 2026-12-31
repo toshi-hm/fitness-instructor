@@ -1,4 +1,5 @@
 import type { Exercise } from "../shared/schema.ts";
+import { findHowTo } from "./howto.ts";
 
 /** 「3km」「5.5キロ」など。時速・ペース・幅のある書き方は、直す対象にしない */
 const DISTANCE =
@@ -19,9 +20,12 @@ export const withDistance = (text: string | null | undefined, km: number | null)
 };
 
 /** 距離の入力欄を出す種目 */
-export const usesDistance = (e: Exercise | undefined) =>
-  e !== undefined &&
-  (["ランニング", "ウォーキング"].includes(e.name) || distanceOf(e.note) !== null);
+export const usesDistance = (e: Exercise | undefined) => {
+  if (!e) return false;
+  if (distanceOf(e.note) !== null) return true;
+  const found = findHowTo(e.name);
+  return Boolean(found?.exact && ["ランニング", "ウォーキング"].includes(found.howTo.name));
+};
 
 /** 「ランニング3km」のような題名を、直した距離にそろえる。変わらなければ undefined */
 export const retitle = (

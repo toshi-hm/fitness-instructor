@@ -596,8 +596,42 @@ export const AddWorkout = ({
   const menuList = MENU_SECTIONS.map(({ title, ids }) =>
     menuButtons(title, others.filter((m) => ids.includes(m.id)).map(fitMenu)),
   );
-  return (
-    <Modal title={done ? "した運動を記録" : "運動の予定を追加"} open={open} onClose={onClose}>
+  const titleField = (
+    <label className="col-span-2 grid gap-2 text-xs text-sub">
+      {done ? "題名（空なら種目名）" : "内容（種目を選べば、空でもかまいません）"}
+      <input className="field text-ink" name="title" maxLength={100} aria-invalid={missing} />
+    </label>
+  );
+  const minutesField = (
+    <label className={`grid gap-2 text-xs text-sub ${done ? "col-span-2" : ""}`}>
+      {done ? "かかった時間（分）" : "分"}
+      <input
+        className="field text-ink"
+        name="minutes"
+        type="number"
+        inputMode="numeric"
+        min="1"
+        max="600"
+        required
+        defaultValue="30"
+      />
+    </label>
+  );
+  const kcalField = (
+    <label className="grid gap-2 text-xs text-sub">
+      消費 kcal（任意）
+      <input
+        className="field text-ink"
+        name="kcal"
+        type="number"
+        inputMode="numeric"
+        min="0"
+        max="5000"
+      />
+    </label>
+  );
+  const templates = (
+    <>
       <div className="grid gap-2">
         <h3 className="text-xs text-sub">
           器具なしのメニュー（押すと、そのまま{done ? "記録します" : "予定に入ります"}）
@@ -659,79 +693,95 @@ export const AddWorkout = ({
           </div>
         </div>
       )}
-      <form
-        className="grid grid-cols-2 gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          const target = e.currentTarget;
-          const form = new FormData(target);
-          const exercises = readExercises(form);
-          const title =
-            String(form.get("title")).trim() ||
-            exercises
-              .map((x) => x.name)
-              .join("・")
-              .slice(0, 100);
-          if (!title) {
-            setMissing(true);
-            return;
+    </>
+  );
+  const form = (
+    <form
+      className="grid grid-cols-2 gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const target = e.currentTarget;
+        const form = new FormData(target);
+        const exercises = readExercises(form);
+        const title =
+          String(form.get("title")).trim() ||
+          exercises
+            .map((x) => x.name)
+            .join("・")
+            .slice(0, 100);
+        if (!title) {
+          setMissing(true);
+          return;
+        }
+        setMissing(false);
+        save(
+          {
+            title,
+            minutes: Number(form.get("minutes")),
+            kcal: form.get("kcal") ? Number(form.get("kcal")) : null,
+            exercises,
+          },
+          () => {
+            target.reset();
+            setAdded(added + 1);
+          },
+        );
+      }}
+    >
+      {done ? (
+        <>
+          <div className="col-span-2 grid gap-2">
+            <h3 className="text-sm font-bold">何をしましたか</h3>
+            <ExerciseRows key={added} record />
+          </div>
+          {minutesField}
+          <Accordion title="題名・消費 kcal（任意）" className="col-span-2">
+            <div className="grid grid-cols-2 gap-2">
+              {titleField}
+              {kcalField}
+            </div>
+          </Accordion>
+        </>
+      ) : (
+        <>
+          {titleField}
+          {minutesField}
+          {kcalField}
+          <div className="col-span-2">
+            <p className="text-xs text-sub">種目（選ぶと、その種目に合う欄が出ます）</p>
+            <ExerciseRows key={added} />
+          </div>
+        </>
+      )}
+      <button className="btn-primary col-span-2" disabled={busy}>
+        {done ? "記録する" : "予定に入れる"}
+      </button>
+      <div className="col-span-2">
+        <ErrorText
+          error={
+            missing
+              ? new Error(done ? "種目を選んでください" : "内容を入れるか、種目を選んでください")
+              : add.error
           }
-          setMissing(false);
-          save(
-            {
-              title,
-              minutes: Number(form.get("minutes")),
-              kcal: form.get("kcal") ? Number(form.get("kcal")) : null,
-              exercises,
-            },
-            () => {
-              target.reset();
-              setAdded(added + 1);
-            },
-          );
-        }}
-      >
-        <label className="col-span-2 grid gap-2 text-xs text-sub">
-          内容（種目を選べば、空でもかまいません）
-          <input className="field text-ink" name="title" maxLength={100} aria-invalid={missing} />
-        </label>
-        <label className="grid gap-2 text-xs text-sub">
-          分
-          <input
-            className="field text-ink"
-            name="minutes"
-            type="number"
-            inputMode="numeric"
-            min="1"
-            max="600"
-            required
-            defaultValue="30"
-          />
-        </label>
-        <label className="grid gap-2 text-xs text-sub">
-          消費 kcal（任意）
-          <input
-            className="field text-ink"
-            name="kcal"
-            type="number"
-            inputMode="numeric"
-            min="0"
-            max="5000"
-          />
-        </label>
-        <div className="col-span-2">
-          <p className="text-xs text-sub">種目（筋トレは、種目ごとに回数とセットを入れる）</p>
-          <ExerciseRows key={added} />
-        </div>
-        <button className="btn-primary col-span-2" disabled={busy}>
-          {done ? "記録する" : "予定に入れる"}
-        </button>
-        <div className="col-span-2">
-          <ErrorText
-            error={missing ? new Error("内容を入れるか、種目を選んでください") : add.error}
-          />
-        </div>
-      </form>
+        />
+      </div>
+    </form>
+  );
+  return (
+    <Modal title={done ? "した運動を記録" : "運動の予定を追加"} open={open} onClose={onClose}>
+      {done ? (
+        <>
+          {form}
+          <Accordion title="メニューや前にした運動から記録する">
+            <div className="grid gap-4">{templates}</div>
+          </Accordion>
+        </>
+      ) : (
+        <>
+          {templates}
+          {form}
+        </>
+      )}
     </Modal>
   );
 };

@@ -1,5 +1,6 @@
 import type { Exercise, Workout } from "../shared/schema.ts";
-import { withDistance } from "./distance.ts";
+import { usesDistance, withDistance } from "./distance.ts";
+import { findHowTo } from "./howto.ts";
 
 export const EFFORTS = ["楽だった", "ちょうどよい", "きつかった"];
 
@@ -76,6 +77,14 @@ export const sessionKey = (workoutId: string) => `session:${workoutId}`;
 /** 始める前の予定だけ種目を直せる。途中の記録（saved）があると、そちらが優先されて直した内容が使われない */
 export const canEditPlan = (w: Workout, saved: boolean) => w.status === "planned" && !saved;
 
+/** 種目の数え方。知らない種目は null（どの欄も出す） */
+export const unitOf = (e: Exercise): "distance" | "seconds" | "reps" | null => {
+  if (usesDistance(e)) return "distance";
+  const dose = findHowTo(e.name)?.howTo.dose;
+  if (dose?.includes("秒") || (e.minutes && e.minutes < 1)) return "seconds";
+  return dose?.includes("回") ? "reps" : null;
+};
+
 /** ExerciseRows の入力を読む。空欄と 0 は「なし」 */
 export const readExercises = (form: FormData): Exercise[] => {
   const column = (name: string) => form.getAll(name).map((v) => Number(v) || null);
@@ -87,12 +96,13 @@ export const readExercises = (form: FormData): Exercise[] => {
   ];
   const notes = form.getAll("ex_note").map(String);
   const distances = column("ex_distance");
+  const seconds = column("ex_seconds");
   return form.getAll("ex_name").map((name, i) => ({
     name: String(name),
     reps: reps[i],
     sets: sets[i],
     weight_kg: weights[i],
-    minutes: minutes[i],
+    minutes: seconds[i] ? seconds[i] / 60 : minutes[i],
     note: withDistance(notes[i], distances[i] ?? null),
   }));
 };
