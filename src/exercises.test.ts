@@ -107,6 +107,7 @@ test("予定の種目を直す: 途中の記録が無い予定だけ。提案や
 test("数え方: 走る種目は距離、プランクなどは秒数、筋トレは回数、知らない種目は決めない", () => {
   expect(unitOf({ name: "ランニング", minutes: 0.5 })).toBe("distance");
   expect(unitOf({ name: "ジョギング" })).toBe("distance");
+  expect(unitOf({ name: "サイクリング" })).toBe("distance");
   expect(unitOf({ name: "プランク" })).toBe("seconds");
   expect(unitOf({ name: "腕立て伏せ" })).toBe("reps");
   expect(unitOf({ name: "懸垂" })).toBe("reps");

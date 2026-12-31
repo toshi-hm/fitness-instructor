@@ -19,12 +19,14 @@ export const withDistance = (text: string | null | undefined, km: number | null)
   return after.trim() || null;
 };
 
+const NAMES = ["ランニング", "ウォーキング", "サイクリング", "ハイキング", "水泳"];
+
 /** 距離の入力欄を出す種目 */
 export const usesDistance = (e: Exercise | undefined) => {
   if (!e) return false;
   if (distanceOf(e.note) !== null) return true;
   const found = findHowTo(e.name);
-  return Boolean(found?.exact && ["ランニング", "ウォーキング"].includes(found.howTo.name));
+  return NAMES.includes(found?.exact ? found.howTo.name : e.name);
 };
 
 /** 「ランニング3km」のような題名を、直した距離にそろえる。変わらなければ undefined */

@@ -991,3 +991,69 @@ test("カレンダー: 接続を解除すると登録済みの印も外れる", 
   expect((await getDay()).workouts[0]).toMatchObject({ status: "planned", on_calendar: false });
   expect((await call("app", "DELETE", `workouts/${id}`)).status).toBe(200);
 });
+
+const RUN = {
+  id: "AAAAAAAA-1111-4111-8111-111111111111",
+  type: "running",
+  start: `${DATE}T07:05:30+09:00`,
+  minutes: 31.6,
+  distance_km: 6.018,
+  kcal: 402.4,
+};
+const sendRuns = (...workouts: object[]) =>
+  call("health", "POST", "healthkit", { date: DATE, steps: 100, workouts });
+
+test("ワークアウト: 実施済みの運動になり、送り直しても編集や削除を戻さない", async () => {
+  expect((await sendRuns(RUN)).body.message).toContain("ワークアウト 1 件を記録");
+  const [run] = (await getDay()).workouts;
+  expect(run).toMatchObject({
+    title: "ランニング",
+    status: "done",
+    start_time: "07:05",
+    minutes: 32,
+    kcal: 402,
+    exercises: [{ name: "ランニング", note: "6.02km" }],
+  });
+  await call("app", "PATCH", `workouts/${run?.id}`, { title: "朝ラン" });
+  expect((await sendRuns(RUN)).body.message).not.toContain("ワークアウト");
+  expect((await getDay()).workouts.map((w) => w.title)).toEqual(["朝ラン"]);
+  await call("app", "DELETE", `workouts/${run?.id}`);
+  await sendRuns(RUN);
+  expect((await getDay()).workouts).toEqual([]);
+});
+
+test("ワークアウト: 手入力の記録は変えずに重複を防ぎ、同じ日の2本目は追加する", async () => {
+  await call("app", "POST", "workouts", {
+    date: DATE,
+    title: "ランニング",
+    minutes: 30,
+    status: "done",
+    exercises: [{ name: "ランニング", note: "6km" }],
+  });
+  await sendRuns(RUN);
+  const before = (await getDay()).workouts;
+  expect(before).toHaveLength(1);
+  expect(before[0]).toMatchObject({ minutes: 30, exercises: [{ note: "6km" }] });
+  await sendRuns(RUN, { ...RUN, id: RUN.id.replace("A", "B"), distance_km: null, kcal: null });
+  expect((await getDay()).workouts).toHaveLength(2);
+});
+
+test("ワークアウト: 同じ種目だけの予定は実施済みにし、ほかの種目もある予定には触れない", async () => {
+  for (const names of [["ランニング"], ["スクワット", "ランニング"]]) {
+    await call("app", "POST", "workouts", {
+      date: DATE,
+      title: "ランニング3km",
+      minutes: 20,
+      exercises: names.map((name) => ({ name })),
+    });
+  }
+  await sendRuns(RUN, { ...RUN, id: RUN.id.replace("A", "B"), type: "cycling", minutes: 900 });
+  const found = (await getDay()).workouts.map((w) => [w.title, w.status, w.minutes]);
+  expect(found.toSorted()).toEqual(
+    [
+      ["ランニング", "done", 32],
+      ["サイクリング", "done", 600],
+      ["ランニング3km", "planned", 20],
+    ].toSorted(),
+  );
+});

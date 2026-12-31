@@ -16,10 +16,21 @@ enum HealthSync {
   private static let leanMass = HKQuantityType(.leanBodyMass)
   private static let heartRate = HKQuantityType(.heartRate)
   private static let sleep = HKCategoryType(.sleepAnalysis)
+  /// 取り込む運動と、その距離。筋トレは、種目ごとの記録と二重になるので送らない
+  private static let activities:
+    [HKWorkoutActivityType: (name: String, distance: HKQuantityType)] = [
+      .running: ("running", HKQuantityType(.distanceWalkingRunning)),
+      .walking: ("walking", HKQuantityType(.distanceWalkingRunning)),
+      .hiking: ("hiking", HKQuantityType(.distanceWalkingRunning)),
+      .cycling: ("cycling", HKQuantityType(.distanceCycling)),
+      .swimming: ("swimming", HKQuantityType(.distanceSwimming)),
+    ]
 
   static func authorize() async throws {
     try await store.requestAuthorization(toShare: [], read: [
-      steps, active, weight, bodyFat, bmi, leanMass, heartRate, sleep,
+      steps, active, weight, bodyFat, bmi, leanMass, heartRate, sleep, .workoutType(),
+      HKQuantityType(.distanceWalkingRunning), HKQuantityType(.distanceCycling),
+      HKQuantityType(.distanceSwimming),
     ])
   }
 
@@ -64,6 +75,27 @@ enum HealthSync {
       sortDescriptors: []
     ).result(for: store)
     return Set(measured.map(\.sourceRevision.source))
+  }
+
+  /// Apple Watch で記録したワークアウト
+  private static func workouts(from: Date, to: Date) async throws -> [Payload.Source] {
+    try await HKSampleQueryDescriptor(
+      predicates: [
+        .workout(
+          HKQuery.predicateForSamples(withStart: from, end: to, options: .strictStartDate))
+      ],
+      sortDescriptors: [SortDescriptor(\.startDate)]
+    ).result(for: store).compactMap { workout in
+      guard let activity = activities[workout.workoutActivityType],
+        workout.sourceRevision.productType?.hasPrefix("Watch") == true, workout.duration > 0
+      else { return nil }
+      return (
+        workout.uuid, activity.name, workout.startDate, workout.duration / 60,
+        workout.statistics(for: activity.distance)?.sumQuantity()?
+          .doubleValue(for: .meterUnit(with: .kilo)),
+        workout.statistics(for: active)?.sumQuantity()?.doubleValue(for: .kilocalorie())
+      )
+    }
   }
 
   static func dailySteps(days: Int) async throws -> [(day: Date, value: Double)] {
@@ -115,7 +147,8 @@ enum HealthSync {
         ? []
         : try await samples(
           heartRate, .count().unitDivided(by: .minute()), from: from, to: now, sources: scales),
-      sleep: sleeps.map { ($0.startDate, $0.endDate) })
+      sleep: sleeps.map { ($0.startDate, $0.endDate) },
+      workouts: try await workouts(from: from, to: now))
 
     var request = URLRequest(url: url, timeoutInterval: 25)
     request.httpMethod = "POST"

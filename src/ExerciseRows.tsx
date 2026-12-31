@@ -8,7 +8,14 @@ import { ExercisePicker } from "./ExercisePicker.tsx";
 import { holdSeconds, lastTime, unitOf } from "./exercises.ts";
 
 /** 「した運動を記録」で、1回押すだけで選べる種目 */
-const QUICK = ["ランニング", "ウォーキング", "腕立て伏せ", "スクワット", "プランク"];
+const QUICK = [
+  "ランニング",
+  "ウォーキング",
+  "サイクリング",
+  "腕立て伏せ",
+  "スクワット",
+  "プランク",
+];
 
 /** スライダーと数字の欄のどちらでも変えられる距離。フォームでは ex_distance で読む */
 const DistanceField = ({ initial }: { initial: number | null }) => {
