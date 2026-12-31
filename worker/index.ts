@@ -43,8 +43,28 @@ const json = (body: unknown, status = 200, headers: Record<string, string> = {})
   Response.json(body, { status, headers: { "Cache-Control": "no-store", ...headers } });
 
 const readBody = async <T extends z.ZodType>(req: Request, schema: T): Promise<z.output<T>> => {
-  const text = await req.text();
-  if (text.length > MAX_BODY_BYTES) throw new HttpError(413, "Payload too large");
+  // UTF-8 の文字数ではなく受信したバイト数を数え、上限を超える前に全本文を読み込まない。
+  let text = "";
+  const reader = req.body?.getReader();
+  if (reader) {
+    const decoder = new TextDecoder();
+    let bytes = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        bytes += value.byteLength;
+        if (bytes > MAX_BODY_BYTES) {
+          void reader.cancel().catch(() => undefined);
+          throw new HttpError(413, "Payload too large");
+        }
+        text += decoder.decode(value, { stream: true });
+      }
+      text += decoder.decode();
+    } finally {
+      reader.releaseLock();
+    }
+  }
   let value: unknown;
   try {
     value = JSON.parse(text);
