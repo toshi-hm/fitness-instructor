@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { HttpError } from "./env.ts";
+import { watchWorkoutsSchema } from "./watch.ts";
 
 const DAY = 86_400_000;
 const JST = 9 * 3_600_000;
@@ -39,6 +40,7 @@ export const healthkitSchema = z.strictObject({
   sleep_start: rawLines,
   sleep_end: rawLines,
   sleep_value: rawLines,
+  workouts: watchWorkoutsSchema,
 });
 
 const AWAKE = /bed|awake|ベッド|就寝|覚/i;

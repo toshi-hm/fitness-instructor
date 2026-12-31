@@ -25,6 +25,19 @@ struct Payload: Encodable {
   let sleep_start: String
   let sleep_end: String
   let sleep_value: String
+  let workouts: [Workout]
+
+  struct Workout: Encodable {
+    let id: UUID
+    let type: String
+    let start: String
+    let minutes: Double
+    let distance_km: Double?
+    let kcal: Double?
+  }
+  typealias Source = (
+    id: UUID, type: String, start: Date, minutes: Double, km: Double?, kcal: Double?
+  )
 
   init(
     today: Date,
@@ -36,6 +49,7 @@ struct Payload: Encodable {
     leanMass: [(time: Date, value: Double)],
     heartRate: [(time: Date, value: Double)],
     sleep: [(start: Date, end: Date)],
+    workouts: [Source],
     timeZone: TimeZone = .current
   ) {
     // 端末が和暦でも西暦で送る
@@ -72,5 +86,10 @@ struct Payload: Encodable {
     sleep_start = join(sleep.map { time($0.start) })
     sleep_end = join(sleep.map { time($0.end) })
     sleep_value = join(sleep.map { _ in "asleep" })
+    self.workouts = workouts.map {
+      Workout(
+        id: $0.id, type: $0.type, start: time($0.start), minutes: $0.minutes,
+        distance_km: $0.km, kcal: $0.kcal)
+    }
   }
 }

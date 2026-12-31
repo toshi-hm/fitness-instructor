@@ -35,6 +35,7 @@ import {
 import { healthkitSchema, readHealthkit } from "./healthkit.ts";
 import { fetchMenus } from "./housekeeper.ts";
 import { verifyOwner } from "./owner.ts";
+import { importWorkouts } from "./watch.ts";
 
 const MAX_BODY_BYTES = 500_000;
 
@@ -264,11 +265,13 @@ const route = async (req: Request, env: Env, url: URL, role: Role): Promise<Resp
 
   if (role === "health") {
     if (key !== "POST healthkit") throw new HttpError(403, "Not allowed for this token");
-    const { days, message } = readHealthkit(await readBody(req, healthkitSchema));
+    const body = await readBody(req, healthkitSchema);
+    const { days, message } = readHealthkit(body);
     for (const { date, patch } of days) {
       await upsert(env, "health", { column: "date", value: date }, patch);
     }
-    return json({ message });
+    const saved = await importWorkouts(env, body.workouts);
+    return json({ message: saved ? `ワークアウト ${saved} 件を記録\n${message}` : message });
   }
 
   // Muse と本人の両方が使える操作
