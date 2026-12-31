@@ -19,6 +19,7 @@ import {
 } from "./exercises.ts";
 import { findHowTo } from "./howto.ts";
 import { ExerciseName, MovingFigure } from "./HowTo.tsx";
+import { clearSessionProgress } from "./leftover.ts";
 import { exerciseLevel } from "./levels.ts";
 import { type SessionOrder, setPrefs, usePrefs } from "./prefs.ts";
 import {
@@ -663,9 +664,13 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                 },
                 {
                   onSuccess: () => {
-                    localStorage.removeItem(sessionKey(workout.id));
+                    const cleared = clearSessionProgress(workout.id);
                     onClose();
-                    showToast("実施を記録しました");
+                    showToast(
+                      cleared
+                        ? "実施を記録しました"
+                        : "実施を記録しました（端末の途中記録を消せませんでした）",
+                    );
                   },
                 },
               );

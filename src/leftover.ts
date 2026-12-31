@@ -11,6 +11,17 @@ export const hasSessionProgress = (workoutId: string): boolean => {
   }
 };
 
+/** 保存領域が使えないときは、途中経過を消せたことにしない。 */
+export const clearSessionProgress = (workoutId: string): boolean => {
+  try {
+    localStorage.removeItem(sessionKey(workoutId));
+    return true;
+  } catch (error) {
+    console.info("途中経過を端末から消せません", error);
+    return false;
+  }
+};
+
 /** 昨日から 7 日前までに残っている、カレンダー未登録の予定のうちいちばん新しい 1 件 */
 export const pickLeftover = (
   days: readonly Day[],
