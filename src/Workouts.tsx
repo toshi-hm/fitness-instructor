@@ -7,9 +7,9 @@ import { ApiError, today, useAction, useHistory } from "./api.ts";
 import { retitle } from "./distance.ts";
 import { ErrorText } from "./ErrorText.tsx";
 import { ExerciseRows } from "./ExerciseRows.tsx";
-import { canEditPlan, describe, EFFORTS, readExercises, sessionKey } from "./exercises.ts";
+import { canEditPlan, describe, EFFORTS, readExercises } from "./exercises.ts";
 import { ExerciseName } from "./HowTo.tsx";
-import { hasSessionProgress } from "./leftover.ts";
+import { clearSessionProgress, hasSessionProgress } from "./leftover.ts";
 import { BODYWEIGHT_MENUS, type Menu, MENU_SECTIONS, recommendMenu } from "./menus.ts";
 import { usePrefs } from "./prefs.ts";
 import { progressMenu } from "./progressMenu.ts";
@@ -69,7 +69,7 @@ export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boole
   >(null);
   const close = () => setDialog(null);
   const [running, setRunning] = useState(false);
-  const [saved, setSaved] = useState(() => localStorage.getItem(sessionKey(w.id)) !== null);
+  const [saved, setSaved] = useState(() => hasSessionProgress(w.id));
   const open = w.status === "proposed" || w.status === "planned";
   const editable = canEditPlan(w, saved);
   const busy = schedule.isPending || edit.isPending || patch.isPending || remove.isPending;
@@ -261,8 +261,8 @@ export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boole
             <button
               className="btn"
               onClick={() => {
-                localStorage.removeItem(sessionKey(w.id));
-                setSaved(false);
+                if (clearSessionProgress(w.id)) setSaved(false);
+                else showToast("途中の記録を消せませんでした");
               }}
             >
               途中の記録を消す
@@ -318,7 +318,7 @@ export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boole
           workout={w}
           onClose={() => {
             setRunning(false);
-            setSaved(localStorage.getItem(sessionKey(w.id)) !== null);
+            setSaved(hasSessionProgress(w.id));
           }}
         />
       )}

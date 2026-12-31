@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import type { Day, Workout } from "../shared/schema.ts";
 import { canEditPlan, sessionKey } from "./exercises.ts";
-import { hasSessionProgress, pickLeftover, shortDate } from "./leftover.ts";
+import { clearSessionProgress, hasSessionProgress, pickLeftover, shortDate } from "./leftover.ts";
 
 const workout = (overrides: Partial<Workout> = {}): Workout => ({
   id: "w1",
@@ -115,6 +115,36 @@ test("予定の種目を直す: 表示したあとに別のタブで途中の記
     expect(canEditPlan(w, hasSessionProgress(w.id))).toBe(true);
     items.set(sessionKey(w.id), "{}");
     expect(canEditPlan(w, hasSessionProgress(w.id))).toBe(false);
+  } finally {
+    if (before) Object.defineProperty(globalThis, "localStorage", before);
+    else Reflect.deleteProperty(globalThis, "localStorage");
+  }
+});
+
+test("途中の記録: 消去できなければ失敗を返し、正常な記録は指示した運動だけ消す", () => {
+  const before = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const items = new Map([
+    [sessionKey("w1"), "saved"],
+    [sessionKey("w2"), "other"],
+  ]);
+  let deny = true;
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (key: string) => items.get(key) ?? null,
+      removeItem: (key: string) => {
+        if (deny) throw new DOMException("denied", "SecurityError");
+        items.delete(key);
+      },
+    },
+  });
+  try {
+    expect(clearSessionProgress("w1")).toBe(false);
+    expect(hasSessionProgress("w1")).toBe(true);
+    deny = false;
+    expect(clearSessionProgress("w1")).toBe(true);
+    expect(hasSessionProgress("w1")).toBe(false);
+    expect(hasSessionProgress("w2")).toBe(true);
   } finally {
     if (before) Object.defineProperty(globalThis, "localStorage", before);
     else Reflect.deleteProperty(globalThis, "localStorage");
