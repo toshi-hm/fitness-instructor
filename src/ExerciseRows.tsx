@@ -5,21 +5,17 @@ import { useHistory } from "./api.ts";
 import { distanceOf, usesDistance, withDistance } from "./distance.ts";
 import { DistanceSlider } from "./DistanceSlider.tsx";
 import { ExercisePicker } from "./ExercisePicker.tsx";
-import { lastTime } from "./exercises.ts";
+import { holdSeconds, lastTime, unitOf } from "./exercises.ts";
 
-const NUMBERS = [
-  { name: "ex_reps", key: "reps", label: "回数", max: 1000, step: 1 },
-  { name: "ex_sets", key: "sets", label: "セット", max: 50, step: 1 },
-  { name: "ex_weight", key: "weight_kg", label: "重量 kg", max: 500, step: "any" },
-  { name: "ex_minutes", key: "minutes", label: "分", max: 600, step: "any" },
-] as const;
+/** 「した運動を記録」で、1回押すだけで選べる種目 */
+const QUICK = ["ランニング", "ウォーキング", "腕立て伏せ", "スクワット", "プランク"];
 
 /** スライダーと数字の欄のどちらでも変えられる距離。フォームでは ex_distance で読む */
 const DistanceField = ({ initial }: { initial: number | null }) => {
   const [text, setText] = useState(String(initial ?? ""));
   return (
     <>
-      <div className="col-span-4 text-sub">
+      <div className="col-span-3 text-sub">
         <DistanceSlider value={Number(text) || null} onChange={(km) => setText(String(km ?? ""))} />
       </div>
       <label className="grid gap-2 text-xs text-sub">
@@ -40,76 +36,170 @@ const DistanceField = ({ initial }: { initial: number | null }) => {
   );
 };
 
-/** 種目ごとの回数などの入力欄。値は readExercises でフォームから読む */
-export const ExerciseRows = ({ initial = [] }: { initial?: Exercise[] }) => {
-  const { data: history = [] } = useHistory();
-  const [rows, setRows] = useState(() => initial.map((exercise, id) => ({ id, exercise })));
-  const add = (exercise: Exercise) =>
-    setRows([...rows, { id: Math.max(-1, ...rows.map((r) => r.id)) + 1, exercise }]);
+/** その種目の数え方に合う欄だけを出す。値が入っている欄は、数え方が違っても残す */
+const fieldsOf = (e: Exercise, record: boolean) => {
+  const unit = unitOf(e);
+  const timed = unit === "seconds";
+  return [
+    {
+      name: "ex_seconds",
+      label: "秒数",
+      max: 36_000,
+      value: timed && e.minutes ? holdSeconds(e.minutes) : null,
+      show: timed,
+    },
+    {
+      name: "ex_reps",
+      label: "回数",
+      max: 1000,
+      value: e.reps,
+      show: unit === "reps" || unit === null,
+    },
+    {
+      name: "ex_sets",
+      label: timed && !e.reps ? "回数（セット）" : "セット",
+      max: 50,
+      value: e.sets,
+      show: unit !== "distance",
+    },
+    {
+      name: "ex_weight",
+      label: "重量 kg",
+      max: 500,
+      // 記録済みの細かい値（2.25kg など）も、そのまま保存できるようにする
+      step: "any",
+      value: e.weight_kg,
+      show: unit === "reps" || unit === null,
+    },
+    {
+      name: "ex_minutes",
+      label: "分",
+      max: 600,
+      step: "any",
+      value: timed ? null : e.minutes,
+      // 記録のときは、走った時間を「かかった時間」の欄で聞く
+      show: unit === null || (unit === "distance" && !record),
+    },
+  ];
+};
+
+/** 押したボタンは消えるので、足した種目へフォーカスを移す */
+const focusRow = (row: HTMLFieldSetElement | null) => row?.focus();
+
+const Row = ({
+  exercise,
+  label,
+  record,
+  onRemove,
+}: {
+  exercise: Exercise;
+  label: string;
+  record: boolean;
+  onRemove: () => void;
+}) => {
+  // 名前を自分で入力した種目も、名前から数え方を決める
+  const [typed, setTyped] = useState("");
+  const current = exercise.name ? exercise : { ...exercise, name: typed };
   return (
-    <div className="grid gap-4">
-      {rows.map(({ id, exercise }, i) => (
-        <fieldset key={id} className="grid gap-2 border-t border-line pt-4">
-          <legend className="sr-only">種目 {i + 1}</legend>
-          <div className="flex items-end gap-2">
-            <label className="grid grow gap-2 text-xs text-sub">
-              種目名
+    <fieldset
+      ref={record ? focusRow : undefined}
+      tabIndex={-1}
+      className="grid gap-2 border-t border-line pt-4 outline-none"
+    >
+      <legend className="sr-only">{label}</legend>
+      <div className="flex items-end gap-2">
+        <label className="grid grow gap-2 text-xs text-sub">
+          種目名
+          <input
+            className="field text-ink"
+            name="ex_name"
+            required
+            maxLength={100}
+            defaultValue={exercise.name}
+            onChange={(e) => setTyped(e.target.value)}
+          />
+        </label>
+        <button
+          type="button"
+          className="btn shrink-0"
+          aria-label={`${exercise.name || label}を外す`}
+          onClick={onRemove}
+        >
+          外す
+        </button>
+      </div>
+      <div className="grid grid-cols-3 gap-2">
+        {usesDistance(current) ? (
+          <DistanceField initial={distanceOf(exercise.note)} />
+        ) : (
+          <input type="hidden" name="ex_distance" value="" />
+        )}
+        {fieldsOf(current, record).map((f) =>
+          f.show || f.value ? (
+            <label key={f.name} className="grid gap-2 text-xs text-sub">
+              {f.label}
               <input
-                className="field text-ink"
-                name="ex_name"
-                required
-                maxLength={100}
-                defaultValue={exercise.name}
+                className="field px-2 text-center text-ink"
+                name={f.name}
+                type="number"
+                inputMode={f.step ? "decimal" : "numeric"}
+                min="0"
+                max={f.max}
+                step={f.step ?? 1}
+                defaultValue={f.value ?? ""}
               />
             </label>
-            <button
-              type="button"
-              className="btn shrink-0"
-              aria-label={`${exercise.name || `種目 ${i + 1}`}を外す`}
-              onClick={() => setRows(rows.filter((r) => r.id !== id))}
-            >
-              外す
+          ) : (
+            <input key={f.name} type="hidden" name={f.name} value="" />
+          ),
+        )}
+      </div>
+      <input type="hidden" name="ex_note" value={exercise.note ?? ""} />
+      {withDistance(exercise.note, null) && <p className="text-xs text-sub">{exercise.note}</p>}
+    </fieldset>
+  );
+};
+
+/** 種目ごとの回数などの入力欄。値は readExercises でフォームから読む */
+export const ExerciseRows = ({
+  initial = [],
+  record = false,
+}: {
+  initial?: Exercise[];
+  /** 「した運動を記録」で使う。よくする種目のボタンを出す */
+  record?: boolean;
+}) => {
+  const { data: history = [] } = useHistory();
+  const [rows, setRows] = useState(() => initial.map((exercise, id) => ({ id, exercise })));
+  const add = (name: string) => {
+    // 前回走った時間は引き継がない。「かかった時間」と食い違うため
+    const last = record && usesDistance({ name }) ? undefined : lastTime(history, name)?.exercise;
+    setRows([
+      ...rows,
+      { id: Math.max(-1, ...rows.map((r) => r.id)) + 1, exercise: { ...last, name, note: null } },
+    ]);
+  };
+  return (
+    <div className="grid gap-4">
+      {record && rows.length === 0 && (
+        <div className="flex flex-wrap gap-2">
+          {QUICK.map((name) => (
+            <button key={name} type="button" className="btn" onClick={() => add(name)}>
+              {name}
             </button>
-          </div>
-          <div className="grid grid-cols-4 gap-2">
-            {usesDistance(exercise) ? (
-              <DistanceField initial={distanceOf(exercise.note)} />
-            ) : (
-              <input type="hidden" name="ex_distance" value="" />
-            )}
-            {NUMBERS.map((n) =>
-              // 走る・歩く種目に重量は要らない。重りを付けた記録だけは残す
-              n.key === "weight_kg" && !exercise.weight_kg && usesDistance(exercise) ? (
-                <input key={n.name} type="hidden" name={n.name} value="" />
-              ) : (
-                <label key={n.name} className="grid gap-2 text-xs text-sub">
-                  {n.label}
-                  <input
-                    className="field px-2 text-center text-ink"
-                    name={n.name}
-                    type="number"
-                    inputMode={n.step === 1 ? "numeric" : "decimal"}
-                    min="0"
-                    max={n.max}
-                    // 記録済みの細かい値（2.25kg など）も、そのまま保存できるようにする
-                    step={n.step}
-                    defaultValue={exercise[n.key] ?? ""}
-                  />
-                </label>
-              ),
-            )}
-          </div>
-          <input type="hidden" name="ex_note" value={exercise.note ?? ""} />
-          {withDistance(exercise.note, null) && <p className="text-xs text-sub">{exercise.note}</p>}
-        </fieldset>
-      ))}
-      {rows.length < 30 && (
-        <ExercisePicker
-          history={history}
-          allowCustom
-          onSelect={(name) => add({ ...lastTime(history, name)?.exercise, name, note: null })}
-        />
+          ))}
+        </div>
       )}
+      {rows.map(({ id, exercise }, i) => (
+        <Row
+          key={id}
+          exercise={exercise}
+          label={`種目 ${i + 1}`}
+          record={record}
+          onRemove={() => setRows(rows.filter((r) => r.id !== id))}
+        />
+      ))}
+      {rows.length < 30 && <ExercisePicker history={history} allowCustom onSelect={add} />}
     </div>
   );
 };

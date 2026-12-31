@@ -10,6 +10,7 @@ import {
   newBests,
   readExercises,
   toActual,
+  unitOf,
 } from "./exercises.ts";
 
 const plan = [
@@ -101,4 +102,28 @@ test("予定の種目を直す: 途中の記録が無い予定だけ。提案や
   for (const status of ["proposed", "done", "skipped"] as const) {
     expect(canEditPlan(at(status), false)).toBe(false);
   }
+});
+
+test("数え方: 走る種目は距離、プランクなどは秒数、筋トレは回数、知らない種目は決めない", () => {
+  expect(unitOf({ name: "ランニング", minutes: 0.5 })).toBe("distance");
+  expect(unitOf({ name: "ジョギング" })).toBe("distance");
+  expect(unitOf({ name: "プランク" })).toBe("seconds");
+  expect(unitOf({ name: "腕立て伏せ" })).toBe("reps");
+  expect(unitOf({ name: "懸垂" })).toBe("reps");
+  expect(unitOf({ name: "ヨガ" })).toBeNull();
+  expect(unitOf({ name: "" })).toBeNull();
+});
+
+test("入力: 秒数は分に直して読み、空なら分の欄を使う", () => {
+  const form = new FormData();
+  for (const [name, seconds, minutes] of [
+    ["プランク", "45", ""],
+    ["ヨガ", "", "20"],
+  ] as const) {
+    form.append("ex_name", name);
+    form.append("ex_seconds", seconds);
+    form.append("ex_minutes", minutes);
+    form.append("ex_note", "");
+  }
+  expect(readExercises(form).map((e) => e.minutes)).toEqual([0.75, 20]);
 });
