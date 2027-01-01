@@ -1,6 +1,16 @@
 import { expect, test } from "bun:test";
 
-import { animate, directionOf, draw, figureLines, figureScale, lift, rotate } from "./figure.ts";
+import {
+  accentAt,
+  animate,
+  directionOf,
+  draw,
+  faceVisible,
+  figureLines,
+  figureScale,
+  lift,
+  rotate,
+} from "./figure.ts";
 import { findHowTo, HOW_TO, searchHowTo, toReading } from "./howto.ts";
 
 test("やり方: 別の呼び方と、名前に含まれる近い種目で見つかる", () => {
@@ -199,18 +209,85 @@ test("やり方の回転: 全種目の途中の姿勢も、どの向きでも枠
   }
 });
 
-test("やり方の向き: 最初の視点と一周を読み上げ、真横でも正面の図に厚みがある", () => {
-  expect(directionOf(0)).toBe("右側");
-  expect(directionOf(0, true)).toBe("正面");
-  expect(directionOf(45, true)).toBe("右ななめ前");
-  expect(directionOf(360, true)).toBe(directionOf(0, true));
-  expect(directionOf(-90, true)).toBe("左側");
-  expect(directionOf(90, true, true)).toBe("真上・90度");
+test("やり方の向き: つま先が手前を向く視点を正面と呼び、左右も絵に合わせる", () => {
+  for (const name of ["スクワット", "ワイドスクワット"]) {
+    const howTo = findHowTo(name)!.howTo;
+    const { near } = lift(draw(howTo.poses[0]!, howTo.front), howTo.front);
+    const [, , ankle, toe] = near[0]!;
+    if (howTo.front) expect(toe![2]).toBeLessThan(ankle![2]);
+    for (const degrees of [0, 45, 90, 135, 180, 225, 270, 315, 360, -90]) {
+      const a = rotate(ankle!, degrees);
+      const b = rotate(toe!, degrees);
+      const [x, z] = [b[0] - a[0], b[2] - a[2]];
+      expect(faceVisible(degrees, howTo.front)).toBe(z <= 0.000001);
+      const expected =
+        Math.abs(x) < 0.001
+          ? z < 0
+            ? "正面"
+            : "後ろ"
+          : Math.abs(z) < 0.001
+            ? x > 0
+              ? "右側"
+              : "左側"
+            : `${x > 0 ? "右" : "左"}ななめ${z < 0 ? "前" : "後ろ"}`;
+      expect({ name, degrees, direction: directionOf(degrees, howTo.front) }).toEqual({
+        name,
+        degrees,
+        direction: expected,
+      });
+    }
+  }
+  const squat = findHowTo("スクワット")!.howTo;
+  const { head, body } = lift(draw(squat.poses[1]!));
+  expect(rotate(head, 90)[2]).toBeLessThan(rotate(body[0]!, 90)[2]);
+  expect(directionOf(90)).toBe("正面");
+});
+
+test("正面の図: ひざ・ひじ・つま先は手前に出て、真横にも厚みがある", () => {
   for (const howTo of HOW_TO.filter((h) => h.front && h.floor !== false)) {
-    const { near } = lift(draw(howTo.poses[0]!, true), true);
+    const { near, back } = lift(draw(howTo.poses[0]!, true), true);
+    for (const points of [...near, ...back]) {
+      expect(points[1]![2]).toBeLessThan(points[0]![2]);
+      expect(points[2]![2]).toBeLessThan(points[0]![2]);
+      if (points[3]) expect(points[3][2]).toBeLessThan(points[2]![2]);
+    }
     const xs = near.flat().map((p) => rotate(p, 90)[0]);
     expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(4);
   }
+});
+
+test("顔の印: 首に垂直な前側に付き、後ろからは頭の奥に隠れる", () => {
+  for (const howTo of HOW_TO) {
+    for (const pose of howTo.poses) {
+      const shape = draw(pose, howTo.front);
+      const overhead = howTo.floor === false;
+      const { head, nose } = lift(shape, howTo.front, overhead);
+      const neckAngle = ((pose.neck ?? pose.torso) * Math.PI) / 180;
+      const offset = nose.map((v, i) => v - head[i]!);
+      expect(Math.hypot(...offset)).toBeCloseTo(7);
+      if (!howTo.front) expect(nose[0]).toBeGreaterThanOrEqual(head[0] - 0.000001);
+      expect(offset[0]! * Math.cos(neckAngle) + offset[1]! * Math.sin(neckAngle)).toBeCloseTo(0);
+      if (!overhead) {
+        const facing = (Math.atan2(offset[0]!, -offset[2]!) * 180) / Math.PI;
+        expect(rotate(nose, facing)[2]).toBeLessThanOrEqual(rotate(head, facing)[2] + 0.000001);
+        expect(rotate(nose, facing + 180)[2]).toBeGreaterThanOrEqual(
+          rotate(head, facing + 180)[2] - 0.000001,
+        );
+      }
+    }
+  }
+  const bridge = lift(draw(findHowTo("ヒップリフト")!.howTo.poses[0]!));
+  expect(bridge.nose[1]).toBeLessThan(bridge.head[1]);
+  expect(directionOf(90, true, true)).toBe("真上・90度");
+  expect(faceVisible(180, true, true)).toBe(true);
+});
+
+test("図の色: 体と手前は accent、奥だけ連続的に sub になる", () => {
+  expect(accentAt(-7)).toBe(100);
+  expect(accentAt(0)).toBe(100);
+  expect(accentAt(2)).toBe(50);
+  expect(accentAt(4)).toBe(0);
+  expect(accentAt(7)).toBe(0);
 });
 
 test("やり方の図: 背中の曲がりは正で背中側、負で逆側へふくらむ", () => {

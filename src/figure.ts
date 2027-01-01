@@ -118,8 +118,14 @@ export const draw = (pose: Pose, front = false) => {
   const spine = [0, 0.25, 0.5, 0.75, 1].map((t) =>
     move(mixPoint(p.hip, neck, t), p.torso - 90, t * (1 - t) * 4 * p.curve),
   );
+  const head = move(neck, p.neck, 7);
+  const normal = move([0, 0], p.neck + 90, 7);
+  // 横からの図の前は右。首が水平なら顔を上へ向ける
+  const facing =
+    normal[0] < -0.000001 || (Math.abs(normal[0]) < 0.000001 && normal[1] > 0) ? -1 : 1;
   return {
-    head: move(neck, p.neck, 7),
+    head,
+    face: add(head, [normal[0] * facing, normal[1] * facing]),
     body: front
       ? [
           wide(p.hip, -4),
@@ -194,13 +200,14 @@ export interface FigureLine {
   points: Point3[];
   width: number;
   color: "accent" | "ink" | "line";
+  face?: true;
 }
 
 /** 元の姿勢に厚みを付ける。正面の手足は、長さを保って少し前へ曲げる */
-export const lift = (shape: Shape, front = false) => {
+export const lift = (shape: Shape, front = false, overhead = false) => {
   const part = (points: Point[], depth: number): Point3[] => {
     if (!front) return points.map(([x, y]) => [x, y, depth]);
-    const depths = [0, 4, 1, 7];
+    const depths = [0, -4, -1, -7];
     const result: Point3[] = [];
     for (const [i, [x, y]] of points.entries()) {
       const previous = points[i - 1];
@@ -221,8 +228,12 @@ export const lift = (shape: Shape, front = false) => {
     return result;
   };
   return {
-    head: [...shape.head, front ? 2 : 0] as Point3,
-    body: shape.body.map(([x, y], i): Point3 => [x, y, front && i === 3 ? -2 : 0]),
+    head: [...shape.head, front ? -2 : 0] as Point3,
+    nose:
+      front && !overhead
+        ? ([...shape.head, -9] as Point3)
+        : ([...shape.face, front ? -2 : 0] as Point3),
+    body: shape.body.map(([x, y], i): Point3 => [x, y, front && i === 3 ? 2 : 0]),
     near: shape.near.map((points, i) => part(points, i === 0 ? -4 : -7)),
     back: shape.back.map((points, i) => part(points, i === 0 ? 4 : 7)),
   };
@@ -241,7 +252,7 @@ export const figureLines = (
   shape: Shape,
   motion: Motion & { weight?: boolean; bench?: [number, number, number] },
 ): FigureLine[] => {
-  const { head, body, near, back } = lift(shape, motion.front);
+  const { head, nose, body, near, back } = lift(shape, motion.front, motion.floor === false);
   const lines: FigureLine[] = [];
   const line = (points: Point3[], width: number, color: FigureLine["color"] = "accent") =>
     lines.push({ points, width, color });
@@ -258,6 +269,7 @@ export const figureLines = (
     for (const i of [0, 1]) line([back[i]![0]!, near[i]![0]!], 5);
   }
   line([head, head], 12);
+  lines.push({ points: [nose, nose], width: 4, color: "ink", face: true });
   if (motion.weight) {
     for (const parts of motion.poses[0]?.arm2 ? [near] : [back, near]) {
       const hand = parts[1]![2]!;
@@ -325,7 +337,8 @@ export const figureScale = (frames: FigureLine[][], overhead: boolean) => {
 };
 
 export const directionOf = (degrees: number, front = false, overhead = false) => {
-  const angle = (((degrees + (front ? 0 : 90)) % 360) + 360) % 360;
+  const [x, , z] = rotate(front ? [60, 0, -1] : [61, 0, 0], degrees);
+  const angle = ((Math.atan2(x - 60, -z) * 180) / Math.PI + 360) % 360;
   const directions = [
     "正面",
     "右ななめ前",
@@ -340,3 +353,10 @@ export const directionOf = (degrees: number, front = false, overhead = false) =>
     ? `真上・${Math.round(((degrees % 360) + 360) % 360)}度`
     : directions[Math.round(angle / 45) % 8]!;
 };
+
+/** 手前と体は元の色を保ち、腰幅より奥へ行くと sub にする */
+export const accentAt = (depth: number) => Math.max(0, Math.min(100, 100 - depth * 25));
+
+/** 後頭部からは鼻を見せない。真上の図では顔の向きを印で残す */
+export const faceVisible = (degrees: number, front = false, overhead = false) =>
+  overhead || rotate(front ? [60, 0, -1] : [61, 0, 0], degrees)[2] <= 0.000001;

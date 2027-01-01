@@ -4,7 +4,16 @@ import { today, useAction } from "./api.ts";
 import { STRETCH_NAMES } from "./cooldown.ts";
 import { planFromHowTo } from "./dose.ts";
 import { ErrorText } from "./ErrorText.tsx";
-import { animate, directionOf, draw, figureLines, figureScale, rotate } from "./figure.ts";
+import {
+  accentAt,
+  animate,
+  directionOf,
+  draw,
+  faceVisible,
+  figureLines,
+  figureScale,
+  rotate,
+} from "./figure.ts";
 import { findHowTo, GROUPS, HOW_TO, type HowTo, searchHowTo } from "./howto.ts";
 import { exerciseLevel } from "./levels.ts";
 import { useMotionOn } from "./prefs.ts";
@@ -104,11 +113,15 @@ const RotatingFigure = memo(({ howTo, animated }: { howTo: HowTo; animated: bool
         const points = line.points.map((point) => rotate(point, yaw, howTo.floor === false));
         const node = nodes[i]!;
         node.setAttribute(
+          "visibility",
+          line.face && !faceVisible(yaw, howTo.front, howTo.floor === false) ? "hidden" : "visible",
+        );
+        node.setAttribute(
           "points",
           join(points.map(([x, y]) => [60 + (x - 60) * scale, 50 + (y - 50) * scale])),
         );
         const depth = points.reduce((sum, p) => sum + p[2], 0) / points.length;
-        const accent = Math.max(0, Math.min(100, 50 - depth * 6));
+        const accent = accentAt(depth);
         node.setAttribute(
           "stroke",
           line.color === "accent"
