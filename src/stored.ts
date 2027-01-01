@@ -71,14 +71,16 @@ const parseFavorites = (raw: string | null): string[] => {
   }
 };
 
-/** この端末で保存した「やり方」のお気に入り */
-export const loadFavorites = (): string[] => {
+const readFavorites = (): string[] | null => {
   try {
     return parseFavorites(localStorage.getItem(FAVORITES_KEY));
   } catch {
-    return [];
+    return null;
   }
 };
+
+/** この端末で保存した「やり方」のお気に入り */
+export const loadFavorites = (): string[] => readFavorites() ?? [];
 
 let favorites = loadFavorites();
 const favoriteListeners = new Set<() => void>();
@@ -88,9 +90,8 @@ const emitFavorites = () => {
 };
 
 export const toggleFavorite = (name: string) => {
-  favorites = favorites.includes(name)
-    ? favorites.filter((item) => item !== name)
-    : [...favorites, name];
+  const current = readFavorites() ?? favorites;
+  favorites = current.includes(name) ? current.filter((item) => item !== name) : [...current, name];
   emitFavorites();
   try {
     localStorage.setItem(FAVORITES_KEY, JSON.stringify(favorites));
@@ -98,6 +99,16 @@ export const toggleFavorite = (name: string) => {
     console.info("お気に入りを保存できません", error);
   }
 };
+
+export const syncFavorites = (key: string | null, newValue: string | null) => {
+  if (key !== null && key !== FAVORITES_KEY) return;
+  favorites = key === FAVORITES_KEY ? parseFavorites(newValue) : loadFavorites();
+  emitFavorites();
+};
+
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (e) => syncFavorites(e.key, e.newValue));
+}
 
 const subscribeFavorites = (listener: () => void) => {
   favoriteListeners.add(listener);

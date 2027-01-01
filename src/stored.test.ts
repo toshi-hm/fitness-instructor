@@ -10,6 +10,7 @@ import {
   loadFavorites,
   reloadFavorites,
   saveDays,
+  syncFavorites,
   toggleFavorite,
 } from "./stored.ts";
 
@@ -79,6 +80,30 @@ test("お気に入り: 入れる・外す・読み直すことができ、重複
   expect(loadFavorites()).toEqual(["スクワット", "存在しない種目"]);
   items.set("howto-favorites", "{");
   expect(loadFavorites()).toEqual([]);
+});
+
+test("お気に入り: 別タブの変更を上書きせず、storage 同期で最新にそろう", () => {
+  toggleFavorite("スクワット");
+  // 別タブが localStorage を更新した状態を再現
+  items.set("howto-favorites", JSON.stringify(["スクワット", "腕立て伏せ"]));
+  toggleFavorite("プランク");
+  expect(loadFavorites()).toEqual(["スクワット", "腕立て伏せ", "プランク"]);
+
+  // storage イベント相当の同期（別キーは無視）
+  syncFavorites("other-key", JSON.stringify(["無視される"]));
+  expect(loadFavorites()).toEqual(["スクワット", "腕立て伏せ", "プランク"]);
+  syncFavorites("howto-favorites", JSON.stringify(["腕立て伏せ"]));
+  // 読めない端末にフォールバックしても、同期されたメモリ値が使われる
+  const { getItem, setItem } = localStorage;
+  const deny = () => {
+    throw new Error("denied");
+  };
+  Object.assign(localStorage, { getItem: deny, setItem: deny });
+  try {
+    toggleFavorite("プランク");
+  } finally {
+    Object.assign(localStorage, { getItem, setItem });
+  }
 });
 
 test("お気に入り: 保存領域を使えなくても、エラーにしない", () => {

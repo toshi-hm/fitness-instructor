@@ -475,19 +475,20 @@ const Detail = ({
   const favorite = favorites.includes(howTo.name);
   return (
     <>
-      <div className="flex items-start justify-between gap-2">
-        {!exact ? (
-          <p className="text-body text-alert">
-            同じ名前の種目がないため、近い「{howTo.name}」のやり方を表示しています。
-          </p>
-        ) : (
-          <span />
-        )}
+      {!exact && (
+        <p className="text-body text-alert">
+          同じ名前の種目がないため、近い「{howTo.name}」のやり方を表示しています。
+        </p>
+      )}
+      <div className="relative">
+        <div className="mx-auto w-full max-w-56">
+          <RotatingFigure key={howTo.name} howTo={howTo} animated={active && motion} />
+        </div>
         <button
           type="button"
           aria-label="お気に入り"
           aria-pressed={favorite}
-          className={`grid size-12 shrink-0 place-items-center rounded-full border transition duration-300 ease-spring active:scale-95 ${
+          className={`absolute top-0 right-0 z-10 grid size-12 shrink-0 place-items-center rounded-full border transition duration-300 ease-spring active:scale-95 ${
             favorite
               ? "border-accent bg-soft text-accent [&_svg]:fill-current"
               : "border-line bg-panel/70 text-sub hover:bg-panel hover:text-ink"
@@ -496,9 +497,6 @@ const Detail = ({
         >
           <Icon path={ICON.star} />
         </button>
-      </div>
-      <div className="mx-auto w-full max-w-56">
-        <RotatingFigure key={howTo.name} howTo={howTo} animated={active && motion} />
       </div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
         <dt className="with-icon justify-start text-sub">
@@ -651,27 +649,44 @@ export const HowToList = ({ filter }: { filter?: HowToFilter | undefined }) => {
   const search = useRef<HTMLDivElement>(null);
   const [noGear, setNoGear] = useState(true);
   const [onlyFavorites, setOnlyFavorites] = useState(false);
+  const favButton = useRef<HTMLButtonElement>(null);
   const favorites = useFavorites();
   const favoriteSet = useMemo(() => new Set(favorites), [favorites]);
   const favoriteCount = useMemo(
     () => HOW_TO.filter((h) => favoriteSet.has(h.name)).length,
     [favoriteSet],
   );
+  if (onlyFavorites && favoriteCount === 0) setOnlyFavorites(false);
   const [selected, setSelected] = useState("");
   const [open, setOpen] = useState(false);
+  const wasOpen = useRef(false);
   const add = useAction("addWorkout");
   const remove = useAction("deleteWorkout");
   const focusSearch = () => {
     const box = search.current;
     (box?.querySelector<HTMLElement>("input:checked") ?? box?.querySelector("input"))?.focus();
   };
-  const closeModal = () => {
-    if (favoriteCount === 0) setOnlyFavorites(false);
-    setOpen(false);
-    queueMicrotask(() => {
-      if (!document.activeElement || document.activeElement === document.body) focusSearch();
-    });
-  };
+  useEffect(() => {
+    const closed = wasOpen.current && !open;
+    wasOpen.current = open;
+    if (!closed) return;
+    const restore = () => {
+      const active = document.activeElement;
+      if (
+        !active ||
+        active === document.body ||
+        !active.isConnected ||
+        active.closest("dialog:not([open])")
+      ) {
+        if (favButton.current) favButton.current.focus();
+        else focusSearch();
+      }
+    };
+    restore();
+    const frame = requestAnimationFrame(restore);
+    return () => cancelAnimationFrame(frame);
+  }, [open]);
+  const closeModal = () => setOpen(false);
   const select = (name: string) => {
     add.reset();
     setSelected(name);
@@ -713,7 +728,9 @@ export const HowToList = ({ filter }: { filter?: HowToFilter | undefined }) => {
           { title: "ストレッチ", items: stretches },
         ]
       : [{ title: "", items: shown }];
-  const hiddenByGear = shown.length === 0 && matched.length > 0;
+  const hiddenGearCount = noGear && !onlyGear ? matched.length - shown.length : 0;
+  const hiddenByGear = shown.length === 0 && hiddenGearCount > 0;
+  const partialHiddenByGear = activeFavorites && shown.length > 0 && hiddenGearCount > 0;
   const emptyReason =
     shown.length === 0 && !hiddenByGear
       ? activeFavorites
@@ -780,6 +797,7 @@ export const HowToList = ({ filter }: { filter?: HowToFilter | undefined }) => {
       <div className="flex flex-wrap items-center justify-between gap-2">
         {favoriteCount > 0 && (
           <button
+            ref={favButton}
             type="button"
             aria-pressed={activeFavorites}
             className={`with-icon min-h-12 rounded-full border px-4 text-sm font-semibold transition duration-300 ease-spring active:scale-95 ${
@@ -834,6 +852,12 @@ export const HowToList = ({ filter }: { filter?: HowToFilter | undefined }) => {
       {hiddenByGear && (
         <p className="text-body text-sub">
           器具を使う種目が見つかりました。「器具なしの種目だけ」をオフにすると表示されます。
+        </p>
+      )}
+      {partialHiddenByGear && (
+        <p className="text-body text-sub">
+          器具を使うお気に入りが{hiddenGearCount}
+          件隠れています。「器具なしの種目だけ」をオフにすると表示されます。
         </p>
       )}
       {shown.length === 0 && word !== "" && (
