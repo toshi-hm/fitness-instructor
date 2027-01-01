@@ -80,7 +80,7 @@ const Figure = ({
           <path d={FULL_BODY} />
         </clipPath>
       </defs>
-      <path d={FULL_BODY} className="fill-line/25" />
+      <path d={FULL_BODY} className="fill-line/40" />
       <g clipPath={`url(#${clipId})`}>
         {active.map(({ muscle, d, level }) => (
           <g key={muscle} className={FILL[level]}>
@@ -91,7 +91,7 @@ const Figure = ({
       </g>
       <path
         d={FULL_BODY}
-        className="fill-none stroke-line"
+        className="fill-none stroke-sub/60"
         strokeWidth="1.5"
         strokeLinejoin="round"
       />

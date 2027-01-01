@@ -4,14 +4,27 @@ import { BODY_FIELDS } from "../shared/body.ts";
 import type { Day, Exercise } from "../shared/schema.ts";
 import { activity } from "./activity.ts";
 import { addDays, formatDate, today, useHistory, useRecentDays } from "./api.ts";
+import { BestTile } from "./BestTile.tsx";
 import { BodyMap } from "./BodyMap.tsx";
 import { Chart } from "./Chart.tsx";
 import { ErrorText } from "./ErrorText.tsx";
 import { ICON } from "./icons.ts";
 import { muscleBalance } from "./muscleBalance.ts";
 import { musclesFromGroups } from "./muscles.ts";
-import { Accordion, CountUp, Icon, Metric, Modal, Segmented, Skeleton, Tile } from "./ui.tsx";
+import {
+  Accordion,
+  Amount,
+  CountUp,
+  Icon,
+  Metric,
+  Modal,
+  Segmented,
+  Skeleton,
+  Stat,
+  Tile,
+} from "./ui.tsx";
 import { WeekCompareTile } from "./WeekCompareTile.tsx";
+import { type WeightForecast, weightForecast } from "./weightForecast.ts";
 
 interface OpenDay {
   onOpenDay: (date: string) => void;
@@ -224,24 +237,27 @@ const MuscleTile = ({ days, length }: { days: Day[]; length: number }) => {
     <Tile
       lazy
       icon={ICON.person}
-      title="部位ごとの運動"
+      title="鍛えた部位"
       summary={
         <span className="grid w-full gap-2 text-xs">
           <span className="flex items-center gap-2">
-            <BodyMap levels={levels} className="w-16 shrink-0" />
-            <span className="grid grow gap-2">
+            <BodyMap levels={levels} className="w-12 shrink-0" />
+            <span className="grid min-w-0 grow gap-2">
               {rows.slice(0, 4).map((r) => (
                 <span
                   key={r.group}
-                  className={`flex justify-between gap-2 ${r.sets === 0 ? "text-sub" : ""}`}
+                  className={`flex items-baseline justify-between gap-2 whitespace-nowrap ${r.sets === 0 ? "text-sub" : ""}`}
                 >
                   <span>{r.group}</span>
-                  <span className={`num ${r.sets > 0 ? "font-bold" : ""}`}>{r.sets}</span>
+                  <span className={`num ${r.sets > 0 ? "font-bold" : ""}`}>
+                    {r.sets}
+                    <span className="sr-only">セット</span>
+                  </span>
                 </span>
               ))}
             </span>
           </span>
-          <span className="text-sub">直近{length}日</span>
+          <span className="text-sub">直近{length}日・セット数</span>
         </span>
       }
     >
@@ -337,9 +353,48 @@ const ExerciseProgress = () => {
   );
 };
 
+const signed = (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(1)}`;
+
+const forecastSummary = (forecast: WeightForecast): string | null => {
+  switch (forecast.status) {
+    case "no_goal":
+      return null;
+    case "forecast":
+      return `${forecast.periodLabel}（目安）`;
+    case "achieved":
+      return "目標達成";
+    case "insufficient":
+      return "記録がまだ足りません";
+    case "flat":
+      return "ほぼ横ばい";
+    case "opposite":
+      return "目標と逆向きの変化";
+    case "far":
+      return "1年以上先";
+  }
+};
+
 /** 体重の一覧の絵から、体重計で測ったほかの項目もたどれるようにする */
-const BodyTile = ({ days, weight }: { days: Day[]; weight: ComponentProps<typeof Chart> }) => {
+const BodyTile = ({
+  days,
+  weight,
+  goalWeight,
+}: {
+  days: Day[];
+  weight: ComponentProps<typeof Chart>;
+  goalWeight: number | null;
+}) => {
   const [selected, setSelected] = useState("");
+  const recent = useRecentDays(30);
+  const forecast = recent.days ? weightForecast(recent.days, goalWeight, today()) : null;
+  const summaryNote =
+    goalWeight === null
+      ? null
+      : recent.error
+        ? "目安を取得できません"
+        : forecast
+          ? forecastSummary(forecast)
+          : "読み込み中";
   const field = BODY_FIELDS.find((f) => f.key === selected);
   const last = days.findLast((d) => BODY_FIELDS.some((f) => d.health?.[f.key]));
   const { weight_kg, body_fat_pct, lean_mass_kg } = last?.health ?? {};
@@ -351,7 +406,23 @@ const BodyTile = ({ days, weight }: { days: Day[]; weight: ComponentProps<typeof
     { label: "体脂肪量", unit: "kg", value: fat },
   ].filter((v) => v.value !== null);
   return (
-    <Tile lazy title="体重・体組成" icon={ICON.weight} summary={<Chart {...weight} mini />}>
+    <Tile
+      lazy
+      title="体重・体組成"
+      icon={ICON.weight}
+      summary={
+        <span className="grid w-full gap-2">
+          <Chart {...weight} mini />
+          {summaryNote && (
+            <span className="text-note text-sub">
+              <Stat icon={ICON.goal} label="目標体重の目安">
+                {summaryNote}
+              </Stat>
+            </span>
+          )}
+        </span>
+      }
+    >
       <label className="grid gap-2 text-xs text-sub">
         グラフの項目
         <select
@@ -380,6 +451,72 @@ const BodyTile = ({ days, weight }: { days: Day[]; weight: ComponentProps<typeof
         />
       ) : (
         <Chart {...weight} />
+      )}
+      {goalWeight !== null && (
+        <section className="grid gap-2 border-t border-line pt-4">
+          <h3 className="text-xs text-sub">目標体重の目安（{goalWeight.toFixed(1)}kg）</h3>
+          {recent.error ? (
+            <ErrorText error={recent.error} />
+          ) : !forecast ? (
+            <p role="status" className="text-body text-sub">
+              読み込み中
+            </p>
+          ) : (
+            <>
+              {forecast.status === "forecast" && (
+                <>
+                  <p className="text-figure">{forecast.periodLabel}</p>
+                  <p className="text-note text-sub">
+                    直近28日のペース（
+                    <Amount value={signed(forecast.weeklyRate)} unit="kg/週" />
+                    ）からの目安
+                  </p>
+                  {forecast.rapidLoss && (
+                    <p className="text-note text-sub">
+                      減り方が少し急です。体調を見ながら無理のないペースで。
+                    </p>
+                  )}
+                </>
+              )}
+              {forecast.status === "achieved" && (
+                <>
+                  <p className="text-sm font-bold">達成</p>
+                  <p className="text-note text-sub">
+                    直近28日の傾きから見た今の値（
+                    <Amount value={forecast.current.toFixed(1)} unit="kg" />
+                    ）が目標に届いています。
+                  </p>
+                </>
+              )}
+              {forecast.status === "insufficient" && (
+                <p className="text-body text-sub">
+                  記録が足りず、目安を出せません。直近28日に7日以上、最初と最後の間が14日以上の記録があると出ます。
+                </p>
+              )}
+              {forecast.status === "flat" && (
+                <p className="text-body text-sub">
+                  直近28日はほぼ横ばい（
+                  <Amount value={signed(forecast.weeklyRate)} unit="kg/週" />
+                  ）のため、時期は出していません。
+                </p>
+              )}
+              {forecast.status === "opposite" && (
+                <p className="text-body text-sub">
+                  直近28日は目標と逆向き（
+                  <Amount value={signed(forecast.weeklyRate)} unit="kg/週" />
+                  ）のため、時期は出していません。
+                </p>
+              )}
+              {forecast.status === "far" && (
+                <p className="text-body text-sub">
+                  今のペース（
+                  <Amount value={signed(forecast.weeklyRate)} unit="kg/週" />
+                  ）では1年以上先になるため、時期は出していません。
+                </p>
+              )}
+            </>
+          )}
+        </section>
       )}
       {last ? (
         <section className="grid gap-2 border-t border-line pt-4">
@@ -448,6 +585,7 @@ export const Records = ({ onOpenDay }: OpenDay) => {
           <div key={length} className="grid grow grid-cols-2 gap-2 md:gap-4 lg:grid-cols-3">
             <BodyTile
               days={days}
+              goalWeight={goals.weight_kg}
               weight={{
                 title: "体重",
                 unit: "kg",
@@ -521,6 +659,13 @@ export const Records = ({ onOpenDay }: OpenDay) => {
             <ExerciseProgress />
             <MuscleTile days={days} length={length} />
             <ActivityTile onOpenDay={onOpenDay} />
+            <BestTile
+              renderDate={(date) => (
+                <DateButton date={date} onOpenDay={onOpenDay}>
+                  <time dateTime={date}>{date}</time>
+                </DateButton>
+              )}
+            />
             <WeekCompareTile />
           </div>
           <Modal title="日ごとの表" open={table} onClose={() => setTable(false)}>
