@@ -199,7 +199,7 @@ const Gauge = ({
             )}
             <span
               // 5桁になると、スマホの輪からはみ出す。文字を大きくしたときは、輪の幅までにする
-              className={`num block leading-tight font-bold lg:text-[length:min(1.5rem,22cqw)] ${(value ?? 0) >= 10_000 ? "text-[length:min(0.875rem,22cqw)]" : "text-[length:min(1rem,28cqw)]"}`}
+              className={`num block leading-tight font-bold lg:text-[length:min(1.5rem,25cqw)] ${(value ?? 0) >= 10_000 ? "text-[length:min(0.875rem,22cqw)]" : "text-[length:min(1rem,28cqw)]"}`}
             >
               {value === null ? "—" : <CountUp value={value} />}
             </span>

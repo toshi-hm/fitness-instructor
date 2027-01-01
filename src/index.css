@@ -20,7 +20,7 @@
 }
 
 /* 小さい iPhone や、Safari のバーが出ている間 */
-@custom-variant short (@media (height < 44rem));
+@custom-variant short (@media (height < 704px));
 
 /* 文字の大きさに対して幅が足りないとき（幅 390px なら文字 200%）。rem なので、文字を大きくしても効く */
 @custom-variant narrow (@container (width < 13rem));
