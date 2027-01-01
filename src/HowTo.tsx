@@ -659,7 +659,7 @@ export const HowToList = ({ filter }: { filter?: HowToFilter | undefined }) => {
   if (onlyFavorites && favoriteCount === 0) setOnlyFavorites(false);
   const [selected, setSelected] = useState("");
   const [open, setOpen] = useState(false);
-  const wasOpen = useRef(false);
+  const opener = useRef<Element | null>(null);
   const add = useAction("addWorkout");
   const remove = useAction("deleteWorkout");
   const focusSearch = () => {
@@ -667,23 +667,16 @@ export const HowToList = ({ filter }: { filter?: HowToFilter | undefined }) => {
     (box?.querySelector<HTMLElement>("input:checked") ?? box?.querySelector("input"))?.focus();
   };
   useEffect(() => {
-    const closed = wasOpen.current && !open;
-    wasOpen.current = open;
-    if (!closed) return;
-    const restore = () => {
-      const active = document.activeElement;
-      if (
-        !active ||
-        active === document.body ||
-        !active.isConnected ||
-        active.closest("dialog:not([open])")
-      ) {
-        if (favButton.current) favButton.current.focus();
-        else focusSearch();
-      }
-    };
-    restore();
-    const frame = requestAnimationFrame(restore);
+    if (open) return;
+    const from = opener.current;
+    opener.current = null;
+    // Safari は押したボタンにフォーカスを当てない。元の場所がないときは動かさず、一覧の位置を保つ
+    if (!from || from === document.body) return;
+    const frame = requestAnimationFrame(() => {
+      if (from.isConnected) return;
+      if (favButton.current) favButton.current.focus();
+      else focusSearch();
+    });
     return () => cancelAnimationFrame(frame);
   }, [open]);
   const closeModal = () => setOpen(false);
@@ -834,6 +827,7 @@ export const HowToList = ({ filter }: { filter?: HowToFilter | undefined }) => {
                   type="button"
                   className="glass grid animate-appear content-start rounded-3xl p-2 text-center transition duration-300 ease-spring active:scale-95 md:p-4"
                   onClick={() => {
+                    opener.current = document.activeElement;
                     select(h.name);
                     setOpen(true);
                   }}
