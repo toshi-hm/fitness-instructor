@@ -5,6 +5,7 @@ import { flushSync } from "react-dom";
 import { ApiError, GOOGLE_RESULT, today, useAction, useGoogle } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
 import { HowToList } from "./HowTo.tsx";
+import { ICON } from "./icons.ts";
 import { NATIVE, tellShell } from "./native.ts";
 import { navigate, setPrefs, usePrefs } from "./prefs.ts";
 import { Records } from "./Records.tsx";
@@ -15,20 +16,10 @@ import { DayHeader, Today } from "./Today.tsx";
 import { Icon, Modal, RadioList, Slider, Switch } from "./ui.tsx";
 
 const TABS = [
-  { id: "today", label: "今日", view: null, icon: "M5 5h14v15H5zM5 10h14M9 3v4M15 3v4" },
-  { id: "records", label: "記録", view: Records, icon: "M4 20h16M7 20v-6M12 20V5M17 20v-9" },
-  {
-    id: "howto",
-    label: "やり方",
-    view: HowToList,
-    icon: "M12 6c-2-2-5-2-8-2v14c3 0 6 0 8 2 2-2 5-2 8-2V4c-3 0-6 0-8 2zM12 6v14",
-  },
-  {
-    id: "settings",
-    label: "設定",
-    view: Settings,
-    icon: "M4 7h9M17 7h3M4 17h3M11 17h9M13 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M7 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0",
-  },
+  { id: "today", label: "今日", view: null, icon: ICON.today },
+  { id: "records", label: "記録", view: Records, icon: ICON.records },
+  { id: "howto", label: "やり方", view: HowToList, icon: ICON.howto },
+  { id: "settings", label: "設定", view: Settings, icon: ICON.settings },
 ] as const;
 type Tab = (typeof TABS)[number]["id"];
 
@@ -57,7 +48,7 @@ const Login = () => {
         }}
       >
         <h1 className="text-2xl font-bold">fitness-instructor</h1>
-        <p className="text-sm text-sub">housekeeper と同じアカウントでログインします。</p>
+        <p className="text-body text-sub">housekeeper と同じアカウントでログインします。</p>
         <label className="grid gap-2 text-sm">
           メールアドレス
           <input className="field" name="email" type="email" autoComplete="username" required />
@@ -271,7 +262,7 @@ export const App = () => {
               aria-label="メニューを開く"
               onClick={() => setMenuOpen(true)}
             >
-              <Icon path="M4 7h16M4 12h16M4 17h10" />
+              <Icon path={ICON.menu} />
             </button>
             {View ? (
               <h1 key={tab} className="animate-fade pl-2 text-xl font-bold lg:pl-0">

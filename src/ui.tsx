@@ -8,14 +8,16 @@ import {
   useState,
 } from "react";
 
+import { ICON } from "./icons.ts";
 import { motionOn } from "./prefs.ts";
 import { useDrag } from "./swipe.ts";
 import { useSeen } from "./useSeen.ts";
 
-export const Icon = ({ path }: { path: string }) => (
+/** small は文字に添える大きさ。縮めても線が細く見えないよう、太さを足す */
+export const Icon = ({ path, small = false }: { path: string; small?: boolean }) => (
   <svg
     viewBox="0 0 24 24"
-    className="size-6 fill-none stroke-current stroke-2"
+    className={`shrink-0 fill-none stroke-current ${small ? "size-4 stroke-[2.5]" : "size-6 stroke-2"}`}
     strokeLinecap="round"
     strokeLinejoin="round"
     aria-hidden="true"
@@ -23,7 +25,58 @@ export const Icon = ({ path }: { path: string }) => (
     <path d={path} />
   </svg>
 );
-const CLOSE = "M6 6l12 12M18 6L6 18";
+
+/** 数値と、小さく添えた単位 */
+export const Amount = ({ value, unit }: { value: ReactNode; unit: string }) => (
+  <span className="num font-bold whitespace-nowrap">
+    {value}
+    <span className="text-unit text-sub">{unit}</span>
+  </span>
+);
+
+/** 見出しをアイコンにした値。label は読み上げ用 */
+export const Stat = ({
+  icon,
+  label,
+  children,
+}: {
+  icon: string;
+  label: string;
+  children: ReactNode;
+}) => (
+  <span className="with-icon max-w-full justify-start">
+    <span className="text-sub">
+      <Icon small path={icon} />
+    </span>
+    <span className="sr-only">{label}</span>
+    <span className="min-w-0 truncate">{children}</span>
+  </span>
+);
+
+/** アイコン、項目名、大きな数値の組 */
+export const Metric = ({
+  icon,
+  label,
+  value,
+  unit,
+}: {
+  icon: string;
+  label: string;
+  value: ReactNode;
+  unit: string;
+}) => (
+  <span className="flex min-w-0 items-center gap-2">
+    <span className="grid size-8 shrink-0 place-items-center rounded-full bg-soft text-accent">
+      <Icon small path={icon} />
+    </span>
+    <span className="grid min-w-0">
+      <span className="truncate text-note text-sub">{label}</span>
+      <span className="text-xl leading-tight">
+        <Amount value={value} unit={unit} />
+      </span>
+    </span>
+  </span>
+);
 
 /** sheet は確認や入力、drawer は左から出るメニュー */
 export const Modal = ({
@@ -82,11 +135,11 @@ export const Modal = ({
           className={`relative flex items-center justify-between gap-4 ${drawer ? "" : "before:absolute before:-top-2 before:left-1/2 before:h-1 before:w-10 before:-translate-x-1/2 before:rounded-full before:bg-sub/50 md:before:hidden"}`}
           {...(!drawer && drag)}
         >
-          <h2 id={titleId} className="text-lg font-bold">
+          <h2 id={titleId} className="text-head">
             {title}
           </h2>
           <button type="button" className="btn-icon" aria-label="閉じる" onClick={onClose}>
-            <Icon path={CLOSE} />
+            <Icon path={ICON.close} />
           </button>
         </header>
         {children}
@@ -98,11 +151,13 @@ export const Modal = ({
 /** 要点だけを見せるカード。押すと詳しい内容がシートで開く */
 export const Tile = ({
   title,
+  icon,
   summary,
   lazy = false,
   children,
 }: {
   title: string;
+  icon?: string;
   summary: ReactNode;
   /** 開くまで中身を作らない。入力欄があるときは、閉じても入力が残るよう使わない */
   lazy?: boolean;
@@ -116,10 +171,15 @@ export const Tile = ({
         className="panel flex min-w-0 flex-col gap-2 text-left short:py-2 transition duration-300 ease-spring active:scale-95"
         onClick={() => setOpen(true)}
       >
-        <span className="flex w-full items-center justify-between text-sm font-bold">
-          {title}
-          <span className="text-sub *:size-4">
-            <Icon path="M9 6l6 6-6 6" />
+        <span className="flex w-full items-center gap-2 text-sm font-bold">
+          {icon && (
+            <span className="text-accent">
+              <Icon small path={icon} />
+            </span>
+          )}
+          <span className="min-w-0 flex-1">{title}</span>
+          <span className="text-sub">
+            <Icon small path={ICON.right} />
           </span>
         </span>
         {summary}
@@ -153,7 +213,7 @@ export const Accordion = ({
       >
         {title}
         <span className={`transition duration-300 ease-spring ${open ? "rotate-180" : ""}`}>
-          <Icon path="M6 9l6 6 6-6" />
+          <Icon path={ICON.expand} />
         </span>
       </button>
       <div
@@ -179,7 +239,7 @@ export const Menu = ({
 }: {
   label: string;
   icon: string;
-  items: { label: string; danger?: boolean; onSelect: () => void }[];
+  items: { label: string; icon: string; danger?: boolean; onSelect: () => void }[];
 }) => {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -217,17 +277,18 @@ export const Menu = ({
         <Icon path={icon} />
       </button>
       {open && (
-        <ul className="absolute top-14 right-0 z-10 w-48 origin-top-right animate-pop rounded-3xl border border-line bg-panel p-2 shadow-xl">
+        <ul className="absolute top-14 right-0 z-10 w-56 origin-top-right animate-pop rounded-3xl border border-line bg-panel p-2 shadow-xl">
           {items.map((item) => (
             <li key={item.label}>
               <button
                 type="button"
-                className={`min-h-12 w-full rounded-2xl px-4 text-left text-sm font-semibold hover:bg-soft ${item.danger ? "text-alert" : ""}`}
+                className={`flex min-h-12 w-full items-center gap-4 rounded-2xl px-4 text-left text-sm font-semibold hover:bg-soft ${item.danger ? "text-alert" : ""}`}
                 onClick={() => {
                   setOpen(false);
                   item.onSelect();
                 }}
               >
+                <Icon path={item.icon} />
                 {item.label}
               </button>
             </li>
@@ -300,6 +361,8 @@ export const Slider = ({
 interface Option {
   value: string;
   label: string;
+  /** 文字の上に置く */
+  icon?: string | undefined;
 }
 
 /** 横に並べて 1 つ選ぶ。選んだ印がすべって動く。フォームでは name で読める */
@@ -351,18 +414,21 @@ export const Segmented = ({
                 onChange?.(o.value);
               }}
             />
-            <span>
-              {o.label.split("・").map((part, i) => (
-                // 幅が足りなければ「・」のあとで折り返す
-                <Fragment key={part}>
-                  {i > 0 && (
-                    <>
-                      ・<wbr />
-                    </>
-                  )}
-                  {part}
-                </Fragment>
-              ))}
+            <span className="grid justify-items-center">
+              {o.icon && <Icon path={o.icon} />}
+              <span>
+                {o.label.split("・").map((part, i) => (
+                  // 幅が足りなければ「・」のあとで折り返す
+                  <Fragment key={part}>
+                    {i > 0 && (
+                      <>
+                        ・<wbr />
+                      </>
+                    )}
+                    {part}
+                  </Fragment>
+                ))}
+              </span>
             </span>
           </label>
         ))}

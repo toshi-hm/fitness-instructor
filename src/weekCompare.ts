@@ -1,5 +1,6 @@
 import type { Day } from "../shared/schema.ts";
 import { addDays, weekOf } from "./api.ts";
+import { ICON } from "./icons.ts";
 
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
 const mean = (values: number[]) => (values.length ? sum(values) / values.length : null);
@@ -32,11 +33,11 @@ export const weekCompare = (days: CompareDay[], end: string) => {
   const current = totals(start, end);
   const previous = totals(previousStart, previousEnd);
   const metrics = [
-    { label: "運動の回数", unit: "回", digits: 0 },
-    { label: "運動時間", unit: "分", digits: 0 },
-    { label: "平均の歩数", unit: "歩", digits: 0 },
-    { label: "平均の睡眠", unit: "時間", digits: 1 },
-    { label: "平均の体重", unit: "kg", digits: 1 },
+    { icon: ICON.exercise, label: "運動の回数", unit: "回", digits: 0 },
+    { icon: ICON.time, label: "運動時間", unit: "分", digits: 0 },
+    { icon: ICON.steps, label: "平均の歩数", unit: "歩", digits: 0 },
+    { icon: ICON.sleep, label: "平均の睡眠", unit: "時間", digits: 1 },
+    { icon: ICON.weight, label: "平均の体重", unit: "kg", digits: 1 },
   ];
   return {
     start,
@@ -57,9 +58,12 @@ export const weekCompare = (days: CompareDay[], end: string) => {
   };
 };
 
-export const weekDifference = (value: number | null, digits: number, unit: string) => {
-  if (value === null) return "—";
+/** 増減の向きと大きさ。向きは矢印で見せるので、数値に符号は付けない */
+export const weekDifference = (value: number | null, digits: number) => {
+  if (value === null) return null;
   const rounded = Number(value.toFixed(digits));
-  if (rounded === 0) return "±0 変化なし";
-  return `${rounded > 0 ? "+" : "−"}${Math.abs(rounded).toLocaleString("ja-JP", { maximumFractionDigits: digits })}${unit} ${rounded > 0 ? "増加" : "減少"}`;
+  return {
+    trend: rounded > 0 ? "up" : rounded < 0 ? "down" : "same",
+    text: Math.abs(rounded).toLocaleString("ja-JP", { maximumFractionDigits: digits }),
+  } as const;
 };

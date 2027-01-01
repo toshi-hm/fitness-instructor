@@ -9,6 +9,7 @@ import { ErrorText } from "./ErrorText.tsx";
 import { ExerciseRows } from "./ExerciseRows.tsx";
 import { canEditPlan, describe, EFFORTS, readExercises } from "./exercises.ts";
 import { ExerciseName } from "./HowTo.tsx";
+import { ICON } from "./icons.ts";
 import { clearSessionProgress, hasSessionProgress } from "./leftover.ts";
 import { BODYWEIGHT_MENUS, type Menu, MENU_SECTIONS, recommendMenu } from "./menus.ts";
 import { MyMenus } from "./MyMenus.tsx";
@@ -17,7 +18,7 @@ import { progressMenu } from "./progressMenu.ts";
 import { EffortChoice, Session } from "./Session.tsx";
 import { shortenMenu } from "./shorten.ts";
 import { showToast } from "./toast.ts";
-import { Accordion, Modal, Segmented } from "./ui.tsx";
+import { Accordion, Amount, Icon, Modal, Segmented, Stat } from "./ui.tsx";
 import { WeekPlan } from "./WeekPlan.tsx";
 
 const STATUS = {
@@ -48,6 +49,13 @@ const REMINDERS = [
   ["60", "1時間前"],
   ["1440", "1日前"],
 ] as const;
+
+const STATUS_ICON = {
+  proposed: ICON.chat,
+  planned: ICON.today,
+  done: ICON.check,
+  skipped: ICON.skip,
+} as const;
 
 /** 同じ内容でもう 1 件作るときに引き継ぐもの */
 const copyOf = ({ title, minutes, kcal, exercises }: Workout) => ({
@@ -152,19 +160,43 @@ export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boole
 
   const error =
     schedule.error ?? edit.error ?? patch.error ?? remove.error ?? add.error ?? saveMenu.error;
-  const meta = [
-    w.start_time,
-    `${w.minutes}分`,
-    w.kcal !== null && `約${w.kcal}kcal`,
-    w.on_calendar && "カレンダー登録済み",
-  ]
-    .filter(Boolean)
-    .join("・");
+  const meta = (
+    <span className="flex flex-wrap items-center gap-x-4 text-sm short:leading-tight">
+      {w.start_time && (
+        <span className="num font-bold">
+          {w.start_time}
+          <span className="sr-only">から</span>
+        </span>
+      )}
+      <Stat icon={ICON.time} label="時間">
+        <Amount value={w.minutes} unit="分" />
+      </Stat>
+      {w.kcal !== null && (
+        <Stat icon={ICON.burn} label="消費">
+          <span className="text-unit text-sub">約</span>
+          <Amount value={w.kcal} unit="kcal" />
+        </Stat>
+      )}
+      {w.on_calendar && (
+        <span className="with-icon text-note text-sub">
+          <Icon small path={ICON.today} />
+          <span>
+            <span className="sr-only">カレンダー</span>登録済み
+          </span>
+        </span>
+      )}
+    </span>
+  );
   const main = startable
     ? { label: saved ? "再開する" : "はじめる", run: start }
     : w.status === "proposed" || (open && w.date > today())
       ? { label: scheduled ? "日時を変える" : "日時を決める", run: () => setDialog("schedule") }
       : open && { label: "実施した", run: () => setDialog("result") };
+
+  // 途中から再開するときは、はじめからと見分けられるように文字を残す
+  const iconOnly = startable && !saved;
+  // 予定と実施済みは、アイコンとボタンで見分けられる
+  const labeled = w.status === "proposed" || w.status === "skipped";
 
   return (
     <article aria-label={w.title} className={`py-2 ${w.status === "skipped" ? "text-sub" : ""}`}>
@@ -176,26 +208,28 @@ export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boole
         >
           <span className="flex min-w-0 items-center gap-2">
             <span
-              className={`shrink-0 rounded-full px-2 text-xs font-semibold ${w.status === "done" ? "bg-accent text-on-accent" : "bg-soft"}`}
+              className={`with-icon min-h-6 min-w-6 shrink-0 rounded-full text-xs font-semibold ${w.status === "done" ? "bg-accent text-on-accent" : "bg-soft"} ${labeled ? "px-2" : ""}`}
             >
-              {STATUS[w.status]}
+              <Icon small path={STATUS_ICON[w.status]} />
+              <span className={labeled ? "" : "sr-only"}>{STATUS[w.status]}</span>
             </span>
             <span className="truncate font-bold">{w.title}</span>
           </span>
-          <span className="truncate text-xs text-sub tabular-nums">{meta}</span>
+          {meta}
           <span
-            className={`text-xs lg:line-clamp-none ${only ? "line-clamp-3 short:line-clamp-1" : "line-clamp-1"}`}
+            className={`text-note text-sub short:leading-tight lg:line-clamp-none ${only ? "line-clamp-3 short:line-clamp-1" : "line-clamp-1"}`}
           >
             {w.exercises.map((e) => `${e.name} ${describe(e)}`).join("、")}
           </span>
         </button>
         {main && (
           <button
-            className={`shrink-0 ${startable ? "btn-primary" : "btn"}`}
+            className={`with-icon shrink-0 ${startable ? "btn-primary" : "btn"} ${iconOnly ? "size-12 px-0" : ""}`}
             disabled={busy}
             onClick={main.run}
           >
-            {main.label}
+            {startable && <Icon path={ICON.play} small={!iconOnly} />}
+            <span className={iconOnly ? "sr-only" : ""}>{main.label}</span>
           </button>
         )}
       </div>
@@ -213,9 +247,13 @@ export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boole
           close();
         }}
       >
-        <p className="text-sm text-sub tabular-nums">
-          {STATUS[w.status]}・{meta}
-        </p>
+        <div className="grid gap-2">
+          <p className="with-icon justify-start text-sm font-semibold text-accent">
+            <Icon small path={STATUS_ICON[w.status]} />
+            {STATUS[w.status]}
+          </p>
+          {meta}
+        </div>
         {w.exercises.length > 0 && (
           <ul className="grid gap-x-4 text-sm md:grid-cols-2">
             {w.exercises.map((e, i) => (
@@ -227,7 +265,7 @@ export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boole
         )}
         {w.reason && (
           <Accordion title="Muse がすすめる理由">
-            <p className="text-sm text-sub">{w.reason}</p>
+            <p className="text-body text-sub">{w.reason}</p>
           </Accordion>
         )}
         {!open && (w.effort || w.note) && (
@@ -242,27 +280,31 @@ export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boole
         )}
         <div className="grid grid-cols-2 gap-2">
           {startable && (
-            <button className="btn-primary col-span-2" disabled={busy} onClick={start}>
+            <button className="btn-primary with-icon col-span-2" disabled={busy} onClick={start}>
+              <Icon small path={ICON.play} />
               {saved ? "運動を再開する" : "運動をはじめる"}
             </button>
           )}
           {editable && (
             <button
-              className="btn col-span-2"
+              className="btn with-icon col-span-2"
               disabled={busy}
               onClick={() => ifNotStarted(() => setDialog("exercises"))}
             >
+              <Icon small path={ICON.edit} />
               種目を直す
             </button>
           )}
           {open && (
-            <button className="btn" disabled={busy} onClick={() => setDialog("schedule")}>
+            <button className="btn with-icon" disabled={busy} onClick={() => setDialog("schedule")}>
+              <Icon small path={ICON.today} />
               {scheduled ? "日時を変える" : "日時を決める"}
             </button>
           )}
           {/* 途中の記録があるときに予定どおりの内容で上書きしない */}
           {open && !(startable && saved) && (
-            <button className="btn" disabled={busy} onClick={() => setDialog("result")}>
+            <button className="btn with-icon" disabled={busy} onClick={() => setDialog("result")}>
+              <Icon small path={ICON.check} />
               実施した
             </button>
           )}
@@ -298,8 +340,25 @@ export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boole
               </button>
             </>
           )}
+          {(w.status === "planned" || w.status === "done") && (
+            <button
+              className="btn with-icon col-span-2"
+              disabled={busy}
+              onClick={() =>
+                saveMenu.mutate(copyOf(w), {
+                  onSuccess: () => {
+                    close();
+                    showToast("マイメニューに保存しました");
+                  },
+                })
+              }
+            >
+              <Icon small path={ICON.save} />
+              マイメニューに保存
+            </button>
+          )}
           <button
-            className="btn"
+            className="btn with-icon"
             disabled={busy}
             onClick={() =>
               patch.mutate(
@@ -313,25 +372,15 @@ export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boole
               )
             }
           >
+            <Icon small path={open ? ICON.skip : ICON.today} />
             {open ? "見送る" : "予定に戻す"}
           </button>
-          {(w.status === "planned" || w.status === "done") && (
-            <button
-              className="btn col-span-2"
-              disabled={busy}
-              onClick={() =>
-                saveMenu.mutate(copyOf(w), {
-                  onSuccess: () => {
-                    close();
-                    showToast("マイメニューに保存しました");
-                  },
-                })
-              }
-            >
-              マイメニューに保存
-            </button>
-          )}
-          <button className="btn text-alert" disabled={busy} onClick={() => setDialog("delete")}>
+          <button
+            className="btn with-icon text-alert"
+            disabled={busy}
+            onClick={() => setDialog("delete")}
+          >
+            <Icon small path={ICON.remove} />
             削除
           </button>
         </div>
@@ -609,9 +658,13 @@ export const AddWorkout = ({
         >
           <span className="flex w-full items-center gap-2">
             <span className="truncate font-bold">{menu.title}</span>
-            <span className="ml-auto shrink-0 text-xs text-sub tabular-nums">{menu.minutes}分</span>
+            <span className="ml-auto shrink-0">
+              <Stat icon={ICON.time} label="時間">
+                <Amount value={menu.minutes} unit="分" />
+              </Stat>
+            </span>
           </span>
-          <span className="w-full truncate text-xs text-sub">
+          <span className="w-full truncate text-note font-normal text-sub">
             {menu.exercises.map((e) => e.name).join("・")}
           </span>
         </button>
@@ -686,12 +739,14 @@ export const AddWorkout = ({
                   おすすめ
                 </span>
                 <span className="truncate font-bold">{recommended.menu.title}</span>
-                <span className="ml-auto shrink-0 text-xs text-sub tabular-nums">
-                  {recommended.menu.minutes}分
+                <span className="ml-auto shrink-0">
+                  <Stat icon={ICON.time} label="時間">
+                    <Amount value={recommended.menu.minutes} unit="分" />
+                  </Stat>
                 </span>
               </span>
-              <span className="text-xs text-sub">{recommended.reason}</span>
-              <span className="w-full truncate text-xs text-sub">
+              <span className="text-note font-normal text-sub">{recommended.reason}</span>
+              <span className="w-full truncate text-note font-normal text-sub">
                 {recommended.menu.exercises.map((e) => e.name).join("・")}
               </span>
             </button>

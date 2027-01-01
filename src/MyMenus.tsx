@@ -3,8 +3,9 @@ import { useState } from "react";
 import type { MyMenu, MyMenuInput } from "../shared/schema.ts";
 import { useAction, useMyMenus } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
+import { ICON } from "./icons.ts";
 import { showToast } from "./toast.ts";
-import { Modal } from "./ui.tsx";
+import { Amount, Icon, Modal, Stat } from "./ui.tsx";
 
 export const MyMenus = ({
   open,
@@ -30,8 +31,9 @@ export const MyMenus = ({
   if (!menus.data?.length && !menus.error) return null;
   return (
     <section className="grid gap-2" aria-label="マイメニュー">
-      <h3 className="text-xs text-sub">
-        マイメニュー（押すと、そのまま{done ? "記録します" : "予定に入ります"}）
+      <h3 className="with-icon justify-start text-note text-sub">
+        <Icon small path={ICON.save} />
+        <span>マイメニュー（押すと、そのまま{done ? "記録します" : "予定に入ります"}）</span>
       </h3>
       <ErrorText error={menus.error} />
       {menus.error && (
@@ -56,20 +58,24 @@ export const MyMenus = ({
           >
             <span className="flex w-full items-center gap-2">
               <span className="truncate font-bold">{menu.title}</span>
-              <span className="ml-auto shrink-0 text-xs text-sub">{menu.minutes}分</span>
+              <span className="ml-auto shrink-0">
+                <Stat icon={ICON.time} label="時間">
+                  <Amount value={menu.minutes} unit="分" />
+                </Stat>
+              </span>
             </span>
-            <span className="w-full truncate text-xs text-sub">
+            <span className="w-full truncate text-note font-normal text-sub">
               {menu.exercises.map((e) => e.name).join("・")}
             </span>
           </button>
           <button
             type="button"
-            className="btn shrink-0"
+            className="btn-icon"
             aria-label={`${menu.title}を編集`}
             disabled={pending}
             onClick={() => setEditing(menu)}
           >
-            編集
+            <Icon path={ICON.edit} />
           </button>
         </div>
       ))}
@@ -106,7 +112,7 @@ export const MyMenus = ({
             </button>
             <button
               type="button"
-              className="btn text-alert"
+              className="btn with-icon text-alert"
               disabled={pending}
               onClick={() =>
                 remove.mutate(editing.id, {
@@ -117,6 +123,7 @@ export const MyMenus = ({
                 })
               }
             >
+              <Icon small path={ICON.remove} />
               削除する
             </button>
             <ErrorText error={rename.error ?? remove.error} />

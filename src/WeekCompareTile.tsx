@@ -1,7 +1,33 @@
 import { formatDate, today, useRecentDays } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
-import { Tile } from "./ui.tsx";
+import { ICON } from "./icons.ts";
+import { Accordion, Amount, Icon, Tile } from "./ui.tsx";
 import { weekCompare, weekDifference } from "./weekCompare.ts";
+
+const TREND = { up: "増加", down: "減少", same: "変化なし" } as const;
+
+/** 先週からの差。向きは矢印で、読み上げには言葉で渡す */
+const Difference = ({
+  value,
+  digits,
+  unit,
+}: {
+  value: number | null;
+  digits: number;
+  unit: string;
+}) => {
+  const diff = weekDifference(value, digits);
+  if (!diff) return <span className="num">—</span>;
+  return (
+    <span className="with-icon justify-end">
+      <span className="text-accent">
+        <Icon small path={ICON[diff.trend]} />
+      </span>
+      <Amount value={diff.text} unit={unit} />
+      <span className="sr-only">{TREND[diff.trend]}</span>
+    </span>
+  );
+};
 
 export const WeekCompareTile = () => {
   const { days, error } = useRecentDays(14);
@@ -20,31 +46,31 @@ export const WeekCompareTile = () => {
       <Tile
         lazy
         title="先週との比較"
+        icon={ICON.records}
         summary={
           status ?? (
-            <span className="grid w-full gap-2 text-xs">
+            <span className="grid w-full grid-cols-3 gap-x-2 gap-y-4 lg:grid-cols-2">
               {result.rows.map((r) => (
-                <span key={r.label} className="flex flex-wrap justify-between gap-x-2">
-                  <span>{r.label}</span>
-                  <span className="num">{weekDifference(r.difference, r.digits, r.unit)}</span>
+                <span key={r.label} className="grid content-start justify-items-start text-lg">
+                  <span className="text-note text-sub">{r.label}</span>
+                  <Difference value={r.difference} digits={r.digits} unit={r.unit} />
                 </span>
               ))}
-              <span className="text-sub">月曜から同じ曜日まで</span>
-              <span className="text-sub">歩数は両週とも前日まで（月曜は比較なし）</span>
+              <span className="col-span-full text-note text-sub">月曜から同じ曜日まで</span>
             </span>
           )
         }
       >
         {status ?? (
           <>
-            <p className="text-sm text-sub">
+            <p className="text-body text-sub">
               今週: {formatDate(result.start)}〜{formatDate(result.end)}
               <br />
               先週: {formatDate(result.previousStart)}〜{formatDate(result.previousEnd)}
             </p>
-            <table className="w-full text-right text-xs">
+            <table className="w-full text-right text-sm">
               <thead>
-                <tr>
+                <tr className="text-xs text-sub">
                   <th scope="col" className="py-2 text-left">
                     項目
                   </th>
@@ -57,22 +83,30 @@ export const WeekCompareTile = () => {
                 {result.rows.map((r) => (
                   <tr key={r.label} className="border-t border-line">
                     <th scope="row" className="py-2 text-left font-normal">
-                      {r.label}
+                      <span className="with-icon justify-start">
+                        <span className="text-sub">
+                          <Icon small path={r.icon} />
+                        </span>
+                        {r.label}
+                      </span>
                     </th>
                     <td className="num">{value(r.current, r.digits, r.unit)}</td>
                     <td className="num">{value(r.previous, r.digits, r.unit)}</td>
-                    <td className="num">{weekDifference(r.difference, r.digits, r.unit)}</td>
+                    <td>
+                      <Difference value={r.difference} digits={r.digits} unit={r.unit} />
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-            <p className="text-xs text-sub">
-              運動は完了したものだけ。平均は記録のある日だけで計算します。
-              どちらかの週に記録がなければ、差は「—」です。
-            </p>
-            <p className="text-xs text-sub">
-              今日の歩数は途中のため、歩数だけは両週とも前日までで比べます。月曜は比較できる日がなく「—」です。
-            </p>
+            <Accordion title="比べ方">
+              <p className="text-body text-sub">
+                どちらの週も、月曜から同じ曜日までを比べます。
+                運動は完了したものだけ。平均は記録のある日だけで計算します。
+                どちらかの週に記録がなければ、差は「—」です。
+                今日の歩数は途中のため、歩数だけは両週とも前日までで比べます。月曜は比較できる日がなく「—」です。
+              </p>
+            </Accordion>
           </>
         )}
       </Tile>

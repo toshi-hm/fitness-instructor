@@ -34,6 +34,7 @@ Cloudflare の操作には [cf](https://developers.cloudflare.com/cf/) を使う
 ## 画面の作り
 
 - 部品は `src/ui.tsx`（モーダル、アコーディオン、メニュー、スイッチ、スライダーなど）、色とガラスと動きは `src/index.css`。
+- アイコンは `src/icons.ts` に集め、`Icon` で描く。アイコンだけで見せる値には、読み上げ用の名前を付ける（`Stat`）。文字は `src/index.css` の段階（見出し `text-head`、本文 `text-body`、補足 `text-note`、数値 `text-figure`、単位 `text-unit`）を使う。
 - 余白は 8px の倍数だけを使う（テストで確認）。幅 1024px 以上でサイドバーを常に出す。
 - 種目のやり方は `src/howto.ts`、図の姿勢と動きの計算は `src/figure.ts`（省いた側の手足は自動で補い、`alternate` で左右を入れ替え、`front` で正面から見た図にする）。種目を足したら `public/muse-guide.md` の一覧にも足す（テストで確認）。
 - スワイプは `src/swipe.ts`。「今日」は日付、週の棒グラフは週、他の画面はタブを切り替える。タブの上をすべらせる、シートを下へ、メニューを左へ払う操作もある。グラフと横に長い表は対象外（`data-swipe="off"`）。
