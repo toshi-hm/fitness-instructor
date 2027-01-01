@@ -309,6 +309,12 @@ const route = async (req: Request, env: Env, url: URL, role: Role): Promise<Resp
       ).all<WorkoutRow>();
       return json({ workouts: results.map(toWorkout) });
     }
+    case "GET workout-days": {
+      const { results } = await env.DB.prepare(
+        "SELECT date, SUM(minutes) AS minutes FROM workouts WHERE status = 'done' GROUP BY date ORDER BY date ASC",
+      ).all<{ date: string; minutes: number }>();
+      return json({ days: results });
+    }
     case "PUT plans":
       return json(await putPlan(env, await readBody(req, planSchema)));
     case "PATCH workouts :id": {

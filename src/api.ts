@@ -115,6 +115,19 @@ export const useHistory = () =>
     select: (data) => data.workouts,
   });
 
+export interface WorkoutDay {
+  date: string;
+  minutes: number;
+}
+
+/** 全期間の実施済み運動の日別合計。記録の変更で一緒に読み直すよう、キーは days で始める */
+export const useWorkoutDays = () =>
+  useQuery({
+    queryKey: ["days", "workout-days"],
+    queryFn: () => request<{ days: WorkoutDay[] }>("GET", "workout-days"),
+    select: (data) => data.days,
+  });
+
 /** 今日までの length 日分。API は 1 回 31 日までなので 30 日ずつ読む */
 export const useRecentDays = (length: number) => {
   const end = today();

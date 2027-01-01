@@ -1,10 +1,7 @@
 import type { Workout } from "../shared/schema.ts";
 import { activity } from "./activity.ts";
-import { addDays, weekOf } from "./api.ts";
+import { addDays, weekOf, type WorkoutDay } from "./api.ts";
 import { ICON } from "./icons.ts";
-
-/** GET /api/history が返す上限。これに達すると古い記録が切れている可能性がある */
-export const HISTORY_LIMIT = 300;
 
 export type MilestoneKind = "days" | "weeks" | "hours";
 
@@ -20,11 +17,10 @@ export interface MilestoneCategory {
   title: string;
   icon: string;
   unit: string;
-  /** 表示用の現在値（時間は 0.1 時間単位で切り捨て） */
+  /** 表示用の現在値（続いた週は今の連続週数、時間は 0.1 時間単位で切り捨て） */
   current: number;
   /** 次の節目。すべて達成済みなら null */
   next: {
-    target: number;
     label: string;
     remainingText: string;
     ratio: number;
@@ -33,22 +29,20 @@ export interface MilestoneCategory {
 }
 
 export interface MilestoneSummary {
-  truncated: boolean;
-  hasRecords: boolean;
   categories: MilestoneCategory[];
   /** いちばん新しい達成 */
-  latest: (MilestoneItem & { title: string; icon: string; achievedDate: string }) | null;
+  latest: {
+    label: string;
+    achievedDate: string;
+  } | null;
   /** 次の節目にいちばん近いもの（すべて達成済みなら null） */
   featured: {
     title: string;
-    icon: string;
     label: string;
     remainingText: string;
     ratio: number;
   } | null;
 }
-
-type HistoryEntry = Pick<Workout, "date" | "status" | "minutes"> & { id?: string };
 
 const TARGETS = {
   days: [10, 30, 50, 100, 200],
@@ -106,26 +100,19 @@ const hourAchievements = (minutesByDate: Map<string, number>, sortedDates: strin
   return { map, totalMinutes };
 };
 
-export const milestones = (history: HistoryEntry[], end: string): MilestoneSummary => {
-  if (history.length >= HISTORY_LIMIT) {
-    return {
-      truncated: true,
-      hasRecords: true,
-      categories: [],
-      latest: null,
-      featured: null,
-    };
-  }
-
+export const milestones = (days: WorkoutDay[], end: string): MilestoneSummary => {
   const minutesByDate = new Map<string, number>();
-  for (const w of history) {
-    if (w.status !== "done" || w.date > end) continue;
-    minutesByDate.set(w.date, (minutesByDate.get(w.date) ?? 0) + w.minutes);
+  for (const d of days) {
+    if (d.date > end) continue;
+    minutesByDate.set(d.date, (minutesByDate.get(d.date) ?? 0) + d.minutes);
   }
 
   const sortedDates = [...minutesByDate.keys()].sort();
   const activeDays = sortedDates.length;
-  const { longest: longestWeeks } = activity(history, end);
+  const { streak } = activity(
+    sortedDates.map((date) => ({ date, minutes: minutesByDate.get(date) ?? 0, status: "done" })),
+    end,
+  );
   const { map: hourMap, totalMinutes } = hourAchievements(minutesByDate, sortedDates);
   const dayMap = dayAchievements(sortedDates);
   const weekMap = weekAchievements(sortedDates);
@@ -163,7 +150,6 @@ export const milestones = (history: HistoryEntry[], end: string): MilestoneSumma
       current: activeDays,
       next: nextDay
         ? {
-            target: nextDay.target,
             label: nextDay.label,
             remainingText: `あと${nextDay.target - activeDays}日`,
             ratio: Math.min(1, activeDays / nextDay.target),
@@ -176,13 +162,12 @@ export const milestones = (history: HistoryEntry[], end: string): MilestoneSumma
       title: "続いた週",
       icon: ICON.repeat,
       unit: "週",
-      current: longestWeeks,
+      current: streak,
       next: nextWeek
         ? {
-            target: nextWeek.target,
             label: nextWeek.label,
-            remainingText: `あと${nextWeek.target - longestWeeks}週`,
-            ratio: Math.min(1, longestWeeks / nextWeek.target),
+            remainingText: `あと${Math.max(0, nextWeek.target - streak)}週`,
+            ratio: Math.min(1, streak / nextWeek.target),
           }
         : null,
       items: weekItems,
@@ -196,7 +181,6 @@ export const milestones = (history: HistoryEntry[], end: string): MilestoneSumma
       current: Math.floor((totalMinutes / 60) * 10) / 10,
       next: nextHour
         ? {
-            target: nextHour.target,
             label: nextHour.label,
             remainingText: formatRemainingMinutes(nextHour.target * 60 - totalMinutes),
             ratio: Math.min(1, totalMinutes / (nextHour.target * 60)),
@@ -209,39 +193,35 @@ export const milestones = (history: HistoryEntry[], end: string): MilestoneSumma
   const achieved = categories.flatMap((c) =>
     c.items.flatMap((item) =>
       item.achievedDate
-        ? [{ ...item, title: c.title, icon: c.icon, achievedDate: item.achievedDate }]
+        ? [{ label: item.label, target: item.target, achievedDate: item.achievedDate }]
         : [],
     ),
   );
   achieved.sort((a, b) => b.achievedDate.localeCompare(a.achievedDate) || b.target - a.target);
-  const latest = achieved[0] ?? null;
+  const latest = achieved[0]
+    ? { label: achieved[0].label, achievedDate: achieved[0].achievedDate }
+    : null;
 
-  const upcoming = categories.flatMap((c) =>
-    c.next ? [{ title: c.title, icon: c.icon, ...c.next }] : [],
-  );
+  const upcoming = categories.flatMap((c) => (c.next ? [{ title: c.title, ...c.next }] : []));
   upcoming.sort((a, b) => b.ratio - a.ratio);
   const featured = upcoming[0] ?? null;
 
   return {
-    truncated: false,
-    hasRecords: sortedDates.length > 0,
     categories,
     latest,
     featured,
   };
 };
 
-/** 運動を終えた直後に新しく届いた節目を返す。履歴が上限に達しているときは出さない */
+/** 運動を終えた直後に新しく届いた節目を返す。すでに実施済みなら二重に数えない */
 export const newMilestones = (
-  history: HistoryEntry[],
-  added: HistoryEntry,
+  days: WorkoutDay[],
+  added: Pick<Workout, "date" | "minutes" | "status">,
   end: string,
 ): MilestoneItem[] => {
-  if (history.length >= HISTORY_LIMIT) return [];
-  if (added.id && history.some((w) => w.id === added.id)) return [];
-  const before = milestones(history, end);
-  const after = milestones([...history, { ...added, status: "done" }], end);
-  if (before.truncated || after.truncated) return [];
+  if (added.status === "done") return [];
+  const before = milestones(days, end);
+  const after = milestones([...days, { date: added.date, minutes: added.minutes }], end);
 
   const beforeKeys = new Set(
     before.categories.flatMap((c) =>

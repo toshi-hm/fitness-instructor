@@ -1,15 +1,15 @@
-import { formatDate, today, useHistory } from "./api.ts";
+import { today, useWorkoutDays } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
 import { ICON } from "./icons.ts";
-import { HISTORY_LIMIT, milestones } from "./milestones.ts";
+import { milestones } from "./milestones.ts";
 import { Amount, Icon, Ring, Stat, Tile } from "./ui.tsx";
 
 export const MilestoneTile = () => {
-  const { data: history, error } = useHistory();
-  const result = milestones(history ?? [], today());
+  const { data: days, error } = useWorkoutDays();
+  const result = milestones(days ?? [], today());
   const status = error ? (
     <ErrorText error={error} />
-  ) : !history ? (
+  ) : !days ? (
     <span role="status" className="text-note text-sub">
       読み込み中
     </span>
@@ -22,12 +22,7 @@ export const MilestoneTile = () => {
         title="運動の節目"
         icon={ICON.goal}
         summary={
-          status ??
-          (result.truncated ? (
-            <span className="text-note text-sub">
-              直近{HISTORY_LIMIT}件を超えているため、節目は表示していません
-            </span>
-          ) : (
+          status ?? (
             <span className="flex w-full items-center gap-4">
               <span className="w-20 shrink-0">
                 <Ring ratio={result.featured ? result.featured.ratio : 1}>
@@ -48,7 +43,7 @@ export const MilestoneTile = () => {
                 <span className="text-note text-sub">
                   {result.latest ? (
                     <Stat icon={ICON.best} label="いちばん新しい達成">
-                      {result.latest.label}（{formatDate(result.latest.achievedDate)}）
+                      {result.latest.label}（{result.latest.achievedDate}）
                     </Stat>
                   ) : (
                     "まだ達成した節目はありません"
@@ -56,68 +51,56 @@ export const MilestoneTile = () => {
                 </span>
               </span>
             </span>
-          ))
+          )
         }
       >
-        {status ??
-          (result.truncated ? (
-            <p className="text-body text-sub">
-              履歴の集計は直近{HISTORY_LIMIT}
-              件までのため、古い記録が切れた状態では節目の達成日や合計を正確に出せません。
-            </p>
-          ) : (
-            <>
-              <div className="grid gap-4">
-                {result.categories.map((category) => (
-                  <section
-                    key={category.kind}
-                    className="grid gap-2 border-t border-line pt-4 first:border-t-0 first:pt-0"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="text-body font-bold">
-                        <Stat icon={category.icon} label={category.title}>
-                          {category.title}
-                        </Stat>
-                      </h3>
-                      <span className="text-figure">
-                        <Amount value={category.current} unit={category.unit} />
+        {status ?? (
+          <div className="grid gap-4">
+            {result.categories.map((category) => (
+              <section
+                key={category.kind}
+                className="grid gap-2 border-t border-line pt-4 first:border-t-0 first:pt-0"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="with-icon text-body font-bold">
+                    <span className="text-sub">
+                      <Icon small path={category.icon} />
+                    </span>
+                    {category.title}
+                  </h3>
+                  <span className="text-figure">
+                    <Amount value={category.current} unit={category.unit} />
+                  </span>
+                </div>
+                <p className="text-note text-sub">
+                  {category.next
+                    ? `次の節目 ${category.next.label} まで ${category.next.remainingText}`
+                    : "すべての節目を達成"}
+                </p>
+                <ul className="divide-y divide-line">
+                  {category.items.map((item) => (
+                    <li
+                      key={item.target}
+                      className="flex items-center justify-between gap-2 py-2 text-sm"
+                    >
+                      <span className={item.achievedDate ? "font-semibold" : "text-sub"}>
+                        {item.label}
                       </span>
-                    </div>
-                    <p className="text-note text-sub">
-                      {category.next
-                        ? `次の節目 ${category.next.label} まで ${category.next.remainingText}`
-                        : "すべての節目を達成"}
-                    </p>
-                    <ul className="divide-y divide-line">
-                      {category.items.map((item) => (
-                        <li
-                          key={item.target}
-                          className="flex items-center justify-between gap-2 py-2 text-sm"
-                        >
-                          <span className={item.achievedDate ? "font-semibold" : "text-sub"}>
-                            {item.label}
-                          </span>
-                          {item.achievedDate ? (
-                            <span className="with-icon text-note text-accent">
-                              <Icon small path={ICON.check} />
-                              <time dateTime={item.achievedDate}>
-                                {formatDate(item.achievedDate)}
-                              </time>
-                            </span>
-                          ) : (
-                            <span className="text-note text-sub">未達成</span>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                ))}
-              </div>
-              <p className="text-note text-sub">
-                実施済みの直近{HISTORY_LIMIT}件から計算しています。
-              </p>
-            </>
-          ))}
+                      {item.achievedDate ? (
+                        <span className="with-icon text-note text-accent">
+                          <Icon small path={ICON.check} />
+                          <time dateTime={item.achievedDate}>{item.achievedDate}</time>
+                        </span>
+                      ) : (
+                        <span className="text-note text-sub">未達成</span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+        )}
       </Tile>
     </div>
   );

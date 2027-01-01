@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import type { Exercise, Workout } from "../shared/schema.ts";
-import { formatDate, today, useAction, useHistory } from "./api.ts";
+import { formatDate, today, useAction, useHistory, useWorkoutDays } from "./api.ts";
 import { type GuideItem, isStretch, selectCooldown } from "./cooldown.ts";
 import { distanceOf, retitle, usesDistance, withDistance } from "./distance.ts";
 import { DistanceSlider } from "./DistanceSlider.tsx";
@@ -368,6 +368,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
   const pickerAreaRef = useRef<HTMLDivElement>(null);
   const patch = useAction("patchWorkout");
   const { data: history = [] } = useHistory();
+  const { data: workoutDays } = useWorkoutDays();
   const [progress, setProgress] = useState<Progress>(
     () =>
       load(workout.id) ?? {
@@ -743,7 +744,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
   const totalSets = progress.exercises.reduce((n, e) => n + (e.sets ?? 1), 0);
   const doneSets = progress.done.reduce((a, b) => a + b, 0);
   const bests = finishing ? newBests(history, actual) : [];
-  const reached = finishing ? newMilestones(history, { ...workout, status: "done" }, today()) : [];
+  const reached = finishing && workoutDays ? newMilestones(workoutDays, workout, today()) : [];
   const warmup = !finishing && doneSets === 0 && !hold ? selectWarmup(progress.exercises) : [];
   const cooldown = finishing ? selectCooldown(actual) : [];
   const volume = actual.reduce((n, e) => n + (e.weight_kg ?? 0) * (e.reps ?? 0) * (e.sets ?? 1), 0);
