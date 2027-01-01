@@ -3,7 +3,8 @@ import { useState } from "react";
 import type { DaysResponse } from "../shared/schema.ts";
 import { useAction, useGuide } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
-import { Modal } from "./ui.tsx";
+import { ICON } from "./icons.ts";
+import { Icon, Modal } from "./ui.tsx";
 
 /** Muse を API 接続していなくても使えるよう、記録を渡して返事の JSON を取り込む。 */
 export const MuseExchange = ({
@@ -38,13 +39,14 @@ ${JSON.stringify(data)}`;
 
   return (
     <Modal title="Muse に相談" open={open} onClose={onClose}>
-      <p className="text-sm text-sub">
+      <p className="text-body text-sub">
         前後 7 日の食事・運動・体調と、設定のプロフィールをコピーします。
       </p>
-      <button className="btn" disabled={!guide.data} onClick={() => void copy()}>
+      <button className="btn with-icon" disabled={!guide.data} onClick={() => void copy()}>
+        <Icon small path={ICON.copy} />
         相談文をコピー
       </button>
-      <p role="status" className="text-sm">
+      <p role="status" className="text-body">
         {message}
       </p>
       <form

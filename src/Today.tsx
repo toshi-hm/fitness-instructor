@@ -15,13 +15,14 @@ import {
 } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
 import { Progress } from "./Goals.tsx";
+import { FACES, ICON } from "./icons.ts";
 import { hasSessionProgress, pickLeftover, shortDate } from "./leftover.ts";
 import { type Menu as WorkoutMenu, recommendMenu } from "./menus.ts";
 import { MuseExchange } from "./MuseExchange.tsx";
 import { progressMenu } from "./progressMenu.ts";
 import { markUnsaved, useEnter, useSwipe } from "./swipe.ts";
 import { showToast } from "./toast.ts";
-import { Accordion, Icon, Menu, Modal, Segmented, Skeleton, Tile } from "./ui.tsx";
+import { Accordion, Amount, Icon, Menu, Modal, Segmented, Skeleton, Stat, Tile } from "./ui.tsx";
 import { WeekStrip } from "./WeekStrip.tsx";
 import { AddWorkout, WorkoutRow } from "./Workouts.tsx";
 
@@ -120,7 +121,10 @@ const HealthForm = ({ day }: { day: Day }) => {
       }}
     >
       <label className="grid gap-2 text-xs text-sub">
-        体重 kg
+        <span className="with-icon justify-start">
+          <Icon small path={ICON.weight} />
+          体重 kg
+        </span>
         <input
           className="field text-ink"
           name="weight_kg"
@@ -133,7 +137,10 @@ const HealthForm = ({ day }: { day: Day }) => {
         />
       </label>
       <label className="grid gap-2 text-xs text-sub">
-        睡眠 時間
+        <span className="with-icon justify-start">
+          <Icon small path={ICON.sleep} />
+          睡眠 時間
+        </span>
         <input
           className="field text-ink"
           name="sleep_hours"
@@ -146,7 +153,10 @@ const HealthForm = ({ day }: { day: Day }) => {
         />
       </label>
       <label className="grid gap-2 text-xs text-sub">
-        歩数
+        <span className="with-icon justify-start">
+          <Icon small path={ICON.steps} />
+          歩数
+        </span>
         <input
           className="field text-ink"
           name="steps"
@@ -161,7 +171,11 @@ const HealthForm = ({ day }: { day: Day }) => {
         <Segmented
           legend="体調"
           name="condition"
-          options={CONDITIONS.map((label, i) => ({ value: i ? String(i) : "", label }))}
+          options={CONDITIONS.map((label, i) => ({
+            value: i ? String(i) : "",
+            label,
+            icon: FACES[i - 1],
+          }))}
           defaultValue={String(h?.condition ?? "")}
         />
       </div>
@@ -222,11 +236,12 @@ const Meals = ({ day, status }: { day: Day; status: DaysResponse["housekeeper"] 
   return (
     <Tile
       title="食事"
+      icon={ICON.meal}
       summary={
         problem ? (
           <span
             role={status === "error" ? "alert" : undefined}
-            className={`text-xs ${status === "error" ? "text-alert" : "text-sub"}`}
+            className={`text-note ${status === "error" ? "text-alert" : "text-sub"}`}
           >
             {problem}
           </span>
@@ -242,7 +257,7 @@ const Meals = ({ day, status }: { day: Day; status: DaysResponse["housekeeper"] 
         )
       }
     >
-      {problem && <p className="text-sm text-sub">{problem}</p>}
+      {problem && <p className="text-body text-sub">{problem}</p>}
       {rest.length > 1 && (
         <button
           className="btn"
@@ -273,18 +288,26 @@ const HealthTile = ({ day }: { day: Day }) => {
   return (
     <Tile
       title="体調"
+      icon={ICON.health}
       summary={
-        <>
-          <Line label="体重">
-            {[h?.weight_kg && `${h.weight_kg}kg`, h?.body_fat_pct && `${h.body_fat_pct}%`]
-              .filter(Boolean)
-              .join("・") || "—"}
-          </Line>
-          <Line label="睡眠">{h?.sleep_hours ? `${h.sleep_hours}時間` : "—"}</Line>
-          <Line label="体調">
+        <span className="grid w-full grid-cols-1 gap-2 text-sm leading-tight short:leading-none">
+          <Stat icon={ICON.weight} label="体重">
+            {h?.weight_kg ? <Amount value={h.weight_kg} unit="kg" /> : !h?.body_fat_pct && "—"}
+            {h?.body_fat_pct && (
+              <span className="num text-xs text-sub">
+                <span className="sr-only">体脂肪率</span>
+                {h.weight_kg && "・"}
+                {h.body_fat_pct}%
+              </span>
+            )}
+          </Stat>
+          <Stat icon={ICON.sleep} label="睡眠">
+            {h?.sleep_hours ? <Amount value={h.sleep_hours} unit="時間" /> : "—"}
+          </Stat>
+          <Stat icon={FACES[(h?.condition ?? 3) - 1] ?? FACES[2]} label="体調">
             {[h?.condition ? CONDITIONS[h.condition] : "—", h?.note].filter(Boolean).join("・")}
-          </Line>
-        </>
+          </Stat>
+        </span>
       }
     >
       <HealthForm day={day} />
@@ -366,14 +389,14 @@ export const DayHeader = ({
   const day = data?.days.find((d) => d.date === date);
   const isToday = date === today();
   const title = (
-    <span key={date} className="block animate-fade text-lg leading-tight">
+    <span key={date} className="block animate-fade text-head">
       {formatDate(date)}
     </span>
   );
   return (
     <>
       <button className="btn-icon" aria-label="前の日" onClick={() => onSelect(addDays(date, -1))}>
-        <Icon path="M15 6l-6 6 6 6" />
+        <Icon path={ICON.left} />
       </button>
       <div className="min-w-0 flex-1 text-center">
         <h1 ref={headingRef} tabIndex={-1} className="rounded-2xl font-bold">
@@ -393,7 +416,7 @@ export const DayHeader = ({
         </p>
       </div>
       <button className="btn-icon" aria-label="次の日" onClick={() => onSelect(addDays(date, 1))}>
-        <Icon path="M9 6l6 6-6 6" />
+        <Icon path={ICON.right} />
       </button>
     </>
   );
@@ -437,10 +460,14 @@ const Suggestion = ({
           おすすめ
         </span>
         <span className="truncate font-bold">{menu.title}</span>
-        <span className="num ml-auto shrink-0 text-xs text-sub">{menu.minutes}分</span>
+        <span className="ml-auto shrink-0">
+          <Stat icon={ICON.time} label="時間">
+            <Amount value={menu.minutes} unit="分" />
+          </Stat>
+        </span>
       </span>
       <span className="flex w-full gap-2 text-xs">
-        <span className="min-w-0 text-sub">{reason}</span>
+        <span className="min-w-0 font-normal text-sub">{reason}</span>
         <span className="ml-auto shrink-0 text-accent">予定に入れる</span>
       </span>
     </button>
@@ -566,9 +593,11 @@ export const Today = ({ date, onSelect }: DateProps) => {
       ? pickLeftover(data.days, date, hasSessionProgress)
       : null;
   const actions = [
-    ...(date <= today() ? [{ label: "した運動を記録", onSelect: () => setDialog("record") }] : []),
-    { label: "予定を追加", onSelect: () => setDialog("plan") },
-    { label: "Muse に相談", onSelect: () => setDialog("muse") },
+    ...(date <= today()
+      ? [{ label: "した運動を記録", icon: ICON.check, onSelect: () => setDialog("record") }]
+      : []),
+    { label: "予定を追加", icon: ICON.today, onSelect: () => setDialog("plan") },
+    { label: "Muse に相談", icon: ICON.chat, onSelect: () => setDialog("muse") },
   ];
 
   // 日付で動かすのは運動・食事・体調だけ。週のグラフと目標の輪は、その場で値と印が変わる
@@ -600,13 +629,16 @@ export const Today = ({ date, onSelect }: DateProps) => {
             <div ref={content} className="flex min-w-0 grow flex-col gap-2 md:gap-4">
               <section className="panel relative z-10 flex grow flex-col py-2">
                 <header className="flex items-center gap-2">
-                  <h2 className="shrink-0 font-bold">
+                  <h2 className="with-icon shrink-0 font-bold">
+                    <span className="text-accent">
+                      <Icon small path={ICON.exercise} />
+                    </span>
                     運動{day.workouts.length > 1 && ` ${day.workouts.length}件`}
                   </h2>
                   <div className="min-w-0 flex-1">
                     <Calendar key={date} date={date} />
                   </div>
-                  <Menu label="運動の追加と相談" icon="M12 5v14M5 12h14" items={actions} />
+                  <Menu label="運動の追加と相談" icon={ICON.add} items={actions} />
                 </header>
                 {/* 残りの高さに収め、入りきらない運動だけをこの中でスクロールする */}
                 <div className="-mx-4 h-0 min-h-28 grow touch-pan-y px-4 short:min-h-20 divide-y divide-line overflow-y-auto">
@@ -617,13 +649,14 @@ export const Today = ({ date, onSelect }: DateProps) => {
                           <button
                             key={a.label}
                             // 小さい iPhone では 1 段に収める。Muse への相談は＋からも開ける
-                            className={
+                            className={`with-icon short:*:[svg]:hidden ${
                               i === 0
                                 ? "btn-primary col-span-full short:col-span-1"
                                 : "btn last:even:col-span-full short:last:even:col-span-1 short:nth-3:hidden"
-                            }
+                            }`}
                             onClick={a.onSelect}
                           >
+                            <Icon small path={a.icon} />
                             {a.label}
                           </button>
                         ))}
