@@ -149,6 +149,7 @@ export const HOW_TO: HowTo[] = [
       "ゆっくり下ろし、床につく手前でまた上げる。",
     ],
     tips: ["腰を反らせて上げない。お尻の力で上げる。", "かかとで床を押す。"],
+    face: "up",
     poses: [ON_BACK, { hip: [57, 74], torso: 31, leg: { to: [30, 90], bend: 1 }, arm: [172, 172] }],
   },
   {
@@ -287,6 +288,7 @@ export const HOW_TO: HowTo[] = [
     ],
     tips: ["腰が傾いたり反ったりしないようにする。", "きつければ両足のヒップリフトから始める。"],
     alternate: true,
+    face: "up",
     poses: [
       { ...ON_BACK, leg: { to: [30, 90], bend: 1 }, leg2: [-155, -155], toe2: -65 },
       {
@@ -365,6 +367,7 @@ export const HOW_TO: HowTo[] = [
       "体が後ろに倒れないように、腰を床と垂直に保つ。",
       "つま先は正面に向け、反動を使わずに上げる。",
     ],
+    face: "side",
     poses: [
       {
         hip: [54, 88],
@@ -399,6 +402,7 @@ export const HOW_TO: HowTo[] = [
       "お尻の横に効いているところで 1秒止め、ゆっくり戻す。反対側も行う。",
     ],
     tips: ["ひざを開くときに腰ごと後ろへ倒れないようにする。", "かかとが離れない範囲で開く。"],
+    face: "side",
     poses: [
       {
         hip: [54, 84],
@@ -821,6 +825,7 @@ export const HOW_TO: HowTo[] = [
       "手首を反らせず、ひじの真上におもりを置く。",
       "バーベルは一人で限界まで行わない。セーフティーバーか補助を使う。",
     ],
+    face: "up",
     poses: [
       { hip: [46, 64], torso: 0, leg: { to: [28, 90], bend: 1 }, arm: [-90, -90] },
       { hip: [46, 64], torso: 0, leg: { to: [28, 90], bend: 1 }, arm: [165, -90] },
@@ -1257,6 +1262,7 @@ export const HOW_TO: HowTo[] = [
       "腰が落ちないように、お尻を締め続ける。",
       "手首が痛むときは、指先を外側か後ろ側に向ける。",
     ],
+    face: "up",
     poses: [
       {
         hip: [52, 74],
@@ -1317,6 +1323,7 @@ export const HOW_TO: HowTo[] = [
       "頭から足までを一直線にして、そのまま止まる。",
     ],
     tips: ["腰を落とさない。", "きつければ、下のひざを床につける。"],
+    face: "side",
     poses: [
       {
         hip: [54, 80],
@@ -1356,6 +1363,7 @@ export const HOW_TO: HowTo[] = [
     ],
     tips: ["腰が床から浮く手前で止める。", "息を吐きながら伸ばす。"],
     alternate: true,
+    face: "up",
     poses: [
       {
         ...ON_BACK,
@@ -1386,6 +1394,7 @@ export const HOW_TO: HowTo[] = [
       "ゆっくり下ろす。",
     ],
     tips: ["手で頭を引っぱらない。", "腰は床につけたままにする。"],
+    face: "up",
     poses: [
       { ...ON_BACK, arm: [-55, 40] },
       { ...ON_BACK, torso: -24, curve: -4, arm: [-85, 15] },
@@ -1403,6 +1412,7 @@ export const HOW_TO: HowTo[] = [
       "床につく手前まで、ゆっくり下ろす。",
     ],
     tips: ["腰が浮くときは、ひざを曲げるか、下ろす角度を浅くする。", "反動を使わない。"],
+    face: "up",
     poses: [
       { ...ON_BACK, leg: [184, 184], arm: [175, 178], toe: -90 },
       { ...ON_BACK, leg: [-94, -94], arm: [175, 178], toe: 180 },
@@ -1440,6 +1450,7 @@ export const HOW_TO: HowTo[] = [
       "もう片方の脚はまっすぐ伸ばし、左右を交互に入れ替える。",
     ],
     tips: ["手で頭を引っぱらず、お腹の力で上体をひねる。", "腰が床から浮かない範囲で脚を伸ばす。"],
+    face: "up",
     poses: [
       {
         ...ON_BACK,
@@ -1474,6 +1485,7 @@ export const HOW_TO: HowTo[] = [
     ],
     tips: ["背中を丸めない。腕だけでなく胸からひねる。", "余裕があればかかとを床から浮かせる。"],
     front: true,
+    seated: true,
     poses: [
       {
         hip: [60, 86],
@@ -1505,6 +1517,7 @@ export const HOW_TO: HowTo[] = [
       "脚を交互に小さく上下に動かし続ける。",
     ],
     tips: ["腰が床から浮くときは、脚の位置を少し高くする。", "息を止めずに続ける。"],
+    face: "up",
     poses: [
       {
         ...ON_BACK,
@@ -1536,6 +1549,7 @@ export const HOW_TO: HowTo[] = [
       "体を浅い船の形に保って止まる。",
     ],
     tips: ["腰が床から浮いたら終わりにする。", "きつければひざを曲げるか、腕を体の横に下ろす。"],
+    face: "up",
     poses: [{ hip: [54, 88], torso: -18, leg: [200, 200], arm: [-18, -18], toe: -110 }],
   },
   {
@@ -1552,6 +1566,7 @@ export const HOW_TO: HowTo[] = [
       "脚を振り上げず、お腹を丸める意識で動かす。",
       "戻すときに腰が床から浮かない範囲で下ろす。",
     ],
+    face: "up",
     poses: [
       { hip: [54, 88], torso: 0, leg: [-145, 130], arm: [175, 175], toe: -140 },
       { hip: [56, 82], torso: 10, leg: [-75, 165], arm: [175, 175], toe: -110 },
@@ -1610,6 +1625,7 @@ export const HOW_TO: HowTo[] = [
       "下のわき腹に力を入れて、腰を元の高さまで持ち上げる。反対側も行う。",
     ],
     tips: ["体が前後に倒れないようにする。", "きつければ、下のひざを床につけて行う。"],
+    face: "side",
     poses: [
       {
         hip: [54, 76],
@@ -1675,6 +1691,7 @@ export const HOW_TO: HowTo[] = [
       "体で V の字を作ったら、ゆっくり元の姿勢へ戻す。",
     ],
     tips: ["反動を使いすぎず、お腹の力で起き上がる。", "きつければ、ひざを軽く曲げて行う。"],
+    face: "up",
     poses: [
       { hip: [56, 88], torso: -5, leg: [185, 185], arm: [-5, -5], toe: -95 },
       { hip: [56, 88], torso: -52, leg: [228, 228], arm: [-150, -155], toe: -120 },
@@ -1695,6 +1712,7 @@ export const HOW_TO: HowTo[] = [
       "首に力を入れず、お腹を丸めるように上体を起こす。",
       "太ももの裏が張るときは、ひざを軽く曲げてよい。",
     ],
+    face: "up",
     poses: [
       { hip: [54, 88], torso: 0, leg: [-92, -92], arm: [-85, -85], toe: -170 },
       { hip: [54, 88], torso: -32, leg: [-92, -92], arm: [-115, -115], toe: -170 },
@@ -1956,6 +1974,7 @@ export const HOW_TO: HowTo[] = [
       "反動をつけず、痛みを感じるまで伸ばさない。",
     ],
     alternate: true,
+    face: "up",
     poses: [
       {
         ...ON_BACK,
@@ -2514,6 +2533,7 @@ export const HOW_TO: HowTo[] = [
       "ゆっくり足を下ろして元の姿勢に戻る。",
     ],
     tips: ["頭や肩に力を入れず、床につけたままにする。", "ひざが痛むときは、太ももの裏を抱える。"],
+    face: "up",
     poses: [
       ON_BACK,
       {
@@ -2527,7 +2547,7 @@ export const HOW_TO: HowTo[] = [
   },
 ];
 
-const normalize = (name: string) =>
+export const normalize = (name: string) =>
   name
     .normalize("NFKC")
     // カタカナをひらがなにそろえる（文字コードの差は 0x60）

@@ -25,6 +25,28 @@ export type MuscleLevel = 0 | 1 | 2 | 3;
 export type MuscleLevels = Partial<Record<Muscle, MuscleLevel>>;
 
 type Group = (typeof GROUPS)[number];
+/** 「やり方」を開くときの絞り込み。グループか、体の図の部位 */
+export type HowToFilter = Group | Muscle;
+
+export const MUSCLE_LABEL: Record<Muscle, string> = {
+  neck: "首",
+  shoulders: "肩",
+  chest: "胸",
+  armsFront: "力こぶ",
+  forearms: "前腕",
+  armsBack: "二の腕",
+  abs: "お腹",
+  obliques: "わき腹",
+  upperBack: "背中の上側",
+  lats: "背中の横",
+  lowerBack: "腰",
+  glutes: "お尻",
+  quads: "太ももの前",
+  hamstrings: "太ももの裏",
+  innerThighs: "内もも",
+  calves: "ふくらはぎ",
+  shins: "すね",
+};
 
 const TARGET_MAP: Record<string, readonly Muscle[]> = {
   首: ["neck"],
@@ -89,6 +111,10 @@ export const musclesFromTarget = (target: string): MuscleLevels => {
   }
   return levels;
 };
+
+/** 図で濃く塗る部位だけを当たりにする。全身・心肺の種目は、どの部位でも並んでしまうので除く */
+export const worksMuscle = (target: string, muscle: Muscle) =>
+  musclesFromTarget(target)[muscle] === 3;
 
 /** 部位グループごとのセット数から、各部位の濃さ（0〜3）を返す */
 export const musclesFromGroups = (
