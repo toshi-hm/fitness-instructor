@@ -44,7 +44,7 @@ export const planSchema = z.strictObject({
 });
 
 export const myMenuSchema = z.strictObject({ title, minutes, kcal: kcal.nullable(), exercises });
-export const myMenuTitleSchema = z.strictObject({ title });
+export type MyMenuPatch = z.infer<typeof myMenuPatchSchema>;
 export type MyMenuInput = z.infer<typeof myMenuSchema>;
 export type MyMenu = MyMenuInput & { id: string };
 
@@ -79,6 +79,12 @@ export const workoutPatchSchema = z
     /** 距離を直したとき、「ランニング3km」のような題名もそろえる */
     title,
   })
+  .partial()
+  .refine(...notEmpty);
+
+/** 送った項目だけを置き換える。種目を 0 件にはできない */
+export const myMenuPatchSchema = myMenuSchema
+  .extend({ exercises: exercises.min(1) })
   .partial()
   .refine(...notEmpty);
 

@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   type Day,
   type DaysResponse,
+  type Exercise,
   type Goals,
   goalsSchema,
   type Health,
@@ -10,8 +11,8 @@ import {
   loginSchema,
   mealPatchSchema,
   type MyMenu,
+  myMenuPatchSchema,
   myMenuSchema,
-  myMenuTitleSchema,
   newWorkoutSchema,
   type PlanExercises,
   planExercisesSchema,
@@ -281,6 +282,17 @@ const putExercises = async (env: Env, id: string, { exercises, title }: PlanExer
   return { calendar: "disconnected" };
 };
 
+/** null と省略、入力したキーの順番によらず、同じ種目として比べられる形 */
+const comparable = (exercises: Exercise[]) =>
+  exercises.map((e) => ({
+    name: e.name,
+    sets: e.sets ?? null,
+    reps: e.reps ?? null,
+    weight_kg: e.weight_kg ?? null,
+    minutes: e.minutes ?? null,
+    note: e.note ?? null,
+  }));
+
 const route = async (req: Request, env: Env, url: URL, role: Role): Promise<Response> => {
   const [resource, id, action, extra] = url.pathname.split("/").slice(2);
   if (extra !== undefined) throw new HttpError(404, "Not found");
@@ -359,15 +371,7 @@ const route = async (req: Request, env: Env, url: URL, role: Role): Promise<Resp
     case "POST my-menus": {
       const menu = await readBody(req, myMenuSchema);
       const newId = crypto.randomUUID();
-      // null と省略、入力したキーの順番によらず同じ種目として比べる
-      const exercises = menu.exercises.map((e) => ({
-        name: e.name,
-        sets: e.sets ?? null,
-        reps: e.reps ?? null,
-        weight_kg: e.weight_kg ?? null,
-        minutes: e.minutes ?? null,
-        note: e.note ?? null,
-      }));
+      const exercises = comparable(menu.exercises);
       const entry = JSON.stringify({ ...menu, exercises, id: newId });
       const { meta } = await env.DB.prepare(
         `
@@ -399,13 +403,17 @@ const route = async (req: Request, env: Env, url: URL, role: Role): Promise<Resp
     }
     case "PATCH my-menus :id": {
       const menuId = z.uuid().parse(id);
-      const { title } = await readBody(req, myMenuTitleSchema);
+      const { exercises, ...rest } = await readBody(req, myMenuPatchSchema);
+      const fields = Object.entries({
+        ...rest,
+        ...(exercises && { exercises: comparable(exercises) }),
+      });
       const path = `$."${menuId}"`;
       const { meta } = await env.DB.prepare(
-        `UPDATE settings SET value = json_set(value, ?, ?)
+        `UPDATE settings SET value = json_set(value${", ?, json(?)".repeat(fields.length)})
         WHERE key = 'my_menus' AND json_type(value, ?) = 'object'`,
       )
-        .bind(`${path}.title`, title, path)
+        .bind(...fields.flatMap(([k, v]) => [`${path}.${k}`, JSON.stringify(v)]), path)
         .run();
       if (meta.changes === 0) throw new HttpError(404, "メニューが見つかりません");
       return json({ ok: true });
