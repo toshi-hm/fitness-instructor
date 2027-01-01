@@ -39,59 +39,61 @@ export const BestTile = ({ renderDate }: { renderDate: (date: string) => ReactNo
     <span className="text-note text-sub">読み込み中</span>
   ) : null;
   return (
-    <Tile
-      lazy
-      title="自己ベスト"
-      icon={ICON.goal}
-      summary={
-        status ?? (
-          <span className="grid w-full gap-2">
-            {recent.map((row) => (
-              <span key={row.name} className="grid gap-2">
-                <span className="truncate text-note text-sub">{row.name}</span>
-                <span className="text-figure">
-                  <BestAmount row={row} />
+    <div className="col-span-2 grid min-h-12 lg:col-span-1">
+      <Tile
+        lazy
+        title="自己ベスト"
+        icon={ICON.best}
+        summary={
+          status ?? (
+            <span className="grid w-full gap-2">
+              {recent.map((row) => (
+                <span key={row.name} className="flex items-center justify-between gap-4">
+                  <span className="truncate text-note text-sub">{row.name}</span>
+                  <span className="shrink-0 text-figure">
+                    <BestAmount row={row} />
+                  </span>
                 </span>
+              ))}
+              <span className="text-note text-sub">
+                {rows.length === 0
+                  ? "記録なし"
+                  : recent.length
+                    ? "直近30日に更新"
+                    : "直近30日の更新なし"}
               </span>
-            ))}
-            <span className="text-note text-sub">
-              {rows.length === 0
-                ? "記録なし"
-                : recent.length
-                  ? "直近30日に更新"
-                  : "直近30日の更新なし"}
             </span>
-          </span>
-        )
-      }
-    >
-      <p className="text-note text-sub">
-        実施済みの直近300件から集計。同じ値は最初の日を表示します。
-      </p>
-      <p className="text-note text-sub">
-        休憩を指定した種目は除きます。日付を押すと、その日を開きます。
-      </p>
-      {status ??
-        (rows.length === 0 ? (
-          <p className="text-body text-sub">
-            種目の重量・回数・時間・距離を記録すると、ここに並びます。
-          </p>
-        ) : (
-          <ul className="divide-y divide-line">
-            {rows.map((row) => (
-              <li key={row.name} className="grid gap-2 py-4">
-                <span className="text-body font-bold">{row.name}</span>
-                <span className="text-figure">
-                  <BestAmount row={row} />
-                </span>
-                <span className="flex flex-wrap items-center justify-between gap-2 text-note">
-                  {renderDate(row.date)}
-                  {row.updated && <span className="text-accent">直近30日に更新</span>}
-                </span>
-              </li>
-            ))}
-          </ul>
-        ))}
-    </Tile>
+          )
+        }
+      >
+        <p className="text-note text-sub">
+          実施済みの直近300件から集計。同じ値は最初の日を表示します。
+        </p>
+        <p className="text-note text-sub">
+          休憩を指定した種目は除きます。日付を押すと、その日を開きます。
+        </p>
+        {status ??
+          (rows.length === 0 ? (
+            <p className="text-body text-sub">
+              種目の重量・回数・時間・距離を記録すると、ここに並びます。
+            </p>
+          ) : (
+            <ul className="divide-y divide-line">
+              {rows.map((row) => (
+                <li key={row.name} className="grid gap-2 py-4">
+                  <span className="text-body font-bold">{row.name}</span>
+                  <span className="text-figure">
+                    <BestAmount row={row} />
+                  </span>
+                  <span className="flex flex-wrap items-center justify-between gap-2 text-note">
+                    {renderDate(row.date)}
+                    {row.updated && <span className="text-accent">直近30日に更新</span>}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ))}
+      </Tile>
+    </div>
   );
 };

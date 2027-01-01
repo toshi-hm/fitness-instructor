@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { GOOGLE_RESULT, today, useAction, useDays, useGoogle } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
+import { ExportTile } from "./ExportTile.tsx";
 import { GoalsForm } from "./Goals.tsx";
 import { ICON } from "./icons.ts";
 import { markUnsaved } from "./swipe.ts";
@@ -117,6 +118,7 @@ export const Settings = () => {
       <GoalsForm />
       <Profile />
       <Google />
+      <ExportTile />
       <Tile
         title="Muse"
         icon={ICON.chat}
