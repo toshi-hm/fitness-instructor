@@ -3,11 +3,20 @@ import { expect, test } from "bun:test";
 import { HOW_TO } from "./howto.ts";
 import { MUSCLES, musclesFromGroups, musclesFromTarget } from "./muscles.ts";
 
-test("全種目の target が、必ず1つ以上の部位に対応する", () => {
-  const unmapped = HOW_TO.filter((h) => Object.keys(musclesFromTarget(h.target)).length === 0).map(
-    (h) => `${h.name}: ${h.target}`,
+test("全種目の target のすべての語が、必ず1つ以上の部位に対応する", () => {
+  const unmapped = HOW_TO.flatMap((h) =>
+    h.target
+      .split("・")
+      .map((token) => token.trim())
+      .filter((token) => Object.keys(musclesFromTarget(token)).length === 0)
+      .map((token) => `${h.name}: ${token}`),
   );
   expect(unmapped).toEqual([]);
+});
+
+test("力こぶと手首・前腕は別の部位として塗られる", () => {
+  expect(musclesFromTarget("力こぶ")).toEqual({ armsFront: 3 });
+  expect(musclesFromTarget("手首・前腕")).toEqual({ forearms: 3 });
 });
 
 test("心肺・全身は全体を淡く塗り、ほかの部位があればそちらを濃く塗る", () => {
@@ -37,6 +46,7 @@ test("グループごとのセット数から3段階の濃さに変換し、0セ
   expect(levels.shoulders).toBe(2);
   expect(levels.upperBack).toBe(1);
   expect(levels.lowerBack).toBe(1);
+  expect(levels.neck).toBeUndefined();
   expect(levels.abs).toBeUndefined();
   expect(levels.obliques).toBeUndefined();
 });

@@ -5,6 +5,7 @@ export const MUSCLES = [
   "shoulders",
   "chest",
   "armsFront",
+  "forearms",
   "armsBack",
   "abs",
   "obliques",
@@ -32,8 +33,8 @@ const TARGET_MAP: Record<string, readonly Muscle[]> = {
   肩の後ろ: ["shoulders", "upperBack"],
   胸: ["chest"],
   力こぶ: ["armsFront"],
-  手首: ["armsFront"],
-  前腕: ["armsFront"],
+  手首: ["forearms"],
+  前腕: ["forearms"],
   二の腕: ["armsBack"],
   二の腕の裏: ["armsBack"],
   お腹: ["abs"],
@@ -63,8 +64,8 @@ const WHOLE_BODY_TOKENS = new Set(["全身", "心肺"]);
 
 const GROUP_MAP: Partial<Record<Group, readonly Muscle[]>> = {
   下半身: ["glutes", "quads", "hamstrings", "innerThighs", "calves", "shins"],
-  "胸・肩・腕": ["chest", "shoulders", "armsFront", "armsBack"],
-  背中: ["upperBack", "lats", "lowerBack", "neck"],
+  "胸・肩・腕": ["chest", "shoulders", "armsFront", "forearms", "armsBack"],
+  背中: ["upperBack", "lats", "lowerBack"],
   お腹: ["abs", "obliques"],
 };
 

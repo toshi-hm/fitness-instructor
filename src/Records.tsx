@@ -240,13 +240,13 @@ const MuscleTile = ({ days, length }: { days: Day[]; length: number }) => {
       title="鍛えた部位"
       summary={
         <span className="grid w-full gap-2 text-xs">
-          <span className="flex items-center gap-2">
-            <BodyMap levels={levels} className="w-12 shrink-0" />
-            <span className="grid min-w-0 grow gap-2">
+          <span className="flex flex-col items-center gap-2 md:flex-row">
+            <BodyMap levels={levels} className="w-16 shrink-0" />
+            <span className="grid w-full min-w-0 grow gap-2">
               {rows.slice(0, 4).map((r) => (
                 <span
                   key={r.group}
-                  className={`flex items-baseline justify-between gap-2 whitespace-nowrap ${r.sets === 0 ? "text-sub" : ""}`}
+                  className={`flex flex-wrap items-baseline justify-between gap-x-2 ${r.sets === 0 ? "text-sub" : ""}`}
                 >
                   <span>{r.group}</span>
                   <span className={`num ${r.sets > 0 ? "font-bold" : ""}`}>

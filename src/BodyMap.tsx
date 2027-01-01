@@ -18,7 +18,8 @@ const FRONT_REGIONS: readonly Region[] = [
   { muscle: "neck", d: "M50 34 L45 34 L44 42 L50 44 Z" },
   { muscle: "shoulders", d: "M34 44 C28 45 24 49 23 56 L24 61 C28 60 32 56 34 50 Z" },
   { muscle: "chest", d: "M49 46 L35 47 C33 52 33 60 35 66 C40 69 46 69 49 66 Z" },
-  { muscle: "armsFront", d: "M23 62 L29 63 L27 89 L22 114 L16 113 L19 88 Z" },
+  { muscle: "armsFront", d: "M23 62 L29 63 L27 89 L19 88 Z" },
+  { muscle: "forearms", d: "M19 89 L27 90 L22 114 L16 113 Z" },
   { muscle: "abs", d: "M49 69 L41 69 C40.5 82 41 96 42.5 107 L49 109 Z" },
   { muscle: "obliques", d: "M40 70 L34 68 C34 80 34 94 33 105 L41 106 C40 94 39.5 82 40 70 Z" },
   { muscle: "quads", d: "M33 116 C32 132 33 148 35.5 163 L43.5 163 C44.5 148 45 133 44 119 Z" },
@@ -62,13 +63,11 @@ const Figure = ({
   levels,
   clipId,
   offsetX,
-  label,
 }: {
   regions: readonly Region[];
   levels: MuscleLevels;
   clipId: string;
   offsetX: number;
-  label?: string;
 }) => {
   const active = regions
     .map((r) => ({ ...r, level: levels[r.muscle] ?? 0 }))
@@ -95,11 +94,6 @@ const Figure = ({
         strokeWidth="1.5"
         strokeLinejoin="round"
       />
-      {label && (
-        <text x="50" y="234" textAnchor="middle" className="fill-sub text-[12px]">
-          {label}
-        </text>
-      )}
     </g>
   );
 };
@@ -116,25 +110,17 @@ export const BodyMap = ({
 }) => {
   const id = useId();
   return (
-    <svg
-      viewBox={labels ? "0 0 212 240" : "0 0 212 222"}
-      className={`block h-auto ${className}`}
-      aria-hidden="true"
-    >
-      <Figure
-        regions={FRONT_REGIONS}
-        levels={levels}
-        clipId={`${id}-front`}
-        offsetX={0}
-        label={labels ? "前" : undefined}
-      />
-      <Figure
-        regions={BACK_REGIONS}
-        levels={levels}
-        clipId={`${id}-back`}
-        offsetX={112}
-        label={labels ? "後ろ" : undefined}
-      />
-    </svg>
+    <span className={`block ${className}`} aria-hidden="true">
+      <svg viewBox="0 0 212 222" className="block h-auto w-full">
+        <Figure regions={FRONT_REGIONS} levels={levels} clipId={`${id}-front`} offsetX={0} />
+        <Figure regions={BACK_REGIONS} levels={levels} clipId={`${id}-back`} offsetX={112} />
+      </svg>
+      {labels && (
+        <span className="grid grid-cols-2 text-center text-note">
+          <span>前</span>
+          <span>後ろ</span>
+        </span>
+      )}
+    </span>
   );
 };
