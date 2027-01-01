@@ -7,12 +7,15 @@ import { planFromHowTo } from "./dose.ts";
 import { ErrorText } from "./ErrorText.tsx";
 import {
   accentAt,
+  advanceTime,
   animate,
   directionOf,
   draw,
   type FigureLine,
   figureLines,
   figureScale,
+  isFigureTap,
+  nextPoseIndex,
   rotate,
 } from "./figure.ts";
 import { findHowTo, GROUPS, HOW_TO, type HowTo, searchHowTo } from "./howto.ts";
@@ -83,17 +86,42 @@ const RotatingFigure = memo(({ howTo, animated }: { howTo: HowTo; animated: bool
   // 閉じて開き直しても、アニメーションを切り替えても、向きを保つ
   const yaw = useRef(0);
   const facesViewer = howTo.front || howTo.face === "side";
+  const hasMotion = howTo.poses.length > 1;
   const scroll = useRef<HTMLDivElement>(null);
   const prepared = useMemo(() => {
-    const { frames, seconds, at } = animate(howTo);
+    const { frames, poses, seconds, at } = animate(howTo);
     const lines = frames.map((frame) => figureLines(frame, howTo));
-    return { lines, seconds, at, scale: figureScale(lines, howTo.floor === false) };
+    return { lines, poses, seconds, at, scale: figureScale(lines, howTo.floor === false) };
   }, [howTo]);
+  const [paused, setPaused] = useState(false);
+  const [slow, setSlow] = useState(false);
+  const pausedRef = useRef(false);
+  const slowRef = useRef(false);
+  const stepRef = useRef(hasMotion ? 1 : 0);
+  const controls = useRef<{ resume: () => void; paint: () => void } | null>(null);
+  const togglePause = () => {
+    if (!hasMotion) return;
+    const next = !pausedRef.current;
+    pausedRef.current = next;
+    setPaused(next);
+    controls.current?.resume();
+  };
+  const toggleSlow = () => {
+    if (!hasMotion) return;
+    const next = !slowRef.current;
+    slowRef.current = next;
+    setSlow(next);
+  };
+  const advancePose = () => {
+    if (!hasMotion) return;
+    stepRef.current = nextPoseIndex(stepRef.current, prepared.poses.length);
+    controls.current?.paint();
+  };
   useEffect(() => {
     const image = svg.current;
     const control = scroll.current;
     if (!image || !control) return;
-    const { lines: frames, seconds, at, scale } = prepared;
+    const { lines: frames, poses, seconds, at, scale } = prepared;
     const group = document.createElementNS("http://www.w3.org/2000/svg", "g");
     const ghost = document.createElementNS("http://www.w3.org/2000/svg", "g");
     ghost.setAttribute("opacity", "0.25");
@@ -103,6 +131,7 @@ const RotatingFigure = memo(({ howTo, animated }: { howTo: HowTo; animated: bool
     let request = 0;
     let visible = false;
     let pointer: { x: number; left: number } | null = null;
+    let tap: { id: number; x: number; y: number; left: number; moved: boolean } | null = null;
     let settle: ReturnType<typeof setTimeout> | undefined;
     const center = 360 * 100;
     const nodesOf = (parent: SVGGElement, lines: FigureLine[]) =>
@@ -147,22 +176,23 @@ const RotatingFigure = memo(({ howTo, animated }: { howTo: HowTo; animated: bool
     const paint = () => {
       const shape = animated
         ? at(time / (seconds * 1000))
-        : draw(howTo.poses[1] ?? howTo.poses[0]!, howTo.front);
+        : draw(poses[stepRef.current] ?? poses[0]!, howTo.front);
       render(ghost, ghosts, before);
       render(group, nodes, figureLines(shape, howTo));
     };
     const tick = (now: number) => {
-      if (last) time += now - last;
+      if (last) time = advanceTime(time, now - last, slowRef.current, pausedRef.current);
       last = now;
       paint();
-      request = requestAnimationFrame(tick);
+      if (!pausedRef.current) request = requestAnimationFrame(tick);
     };
     const resume = () => {
       cancelAnimationFrame(request);
       last = 0;
-      if (visible && animated && howTo.poses.length > 1 && !document.hidden)
+      if (visible && animated && hasMotion && !pausedRef.current && !document.hidden)
         request = requestAnimationFrame(tick);
     };
+    controls.current = { resume, paint };
     const observer = new IntersectionObserver(([entry]) => {
       visible = entry?.isIntersecting ?? false;
       resume();
@@ -180,6 +210,7 @@ const RotatingFigure = memo(({ howTo, animated }: { howTo: HowTo; animated: bool
     };
     const onScroll = () => {
       if (!control.clientWidth) return;
+      if (tap && Math.abs(control.scrollLeft - tap.left) >= 2) tap.moved = true;
       yaw.current = (((control.scrollLeft - center) % 360) + 360) % 360;
       control.setAttribute("aria-valuenow", String(Math.round(yaw.current) % 360));
       control.setAttribute(
@@ -206,18 +237,59 @@ const RotatingFigure = memo(({ howTo, animated }: { howTo: HowTo; animated: bool
       control.scrollLeft += delta;
     };
     const down = (e: PointerEvent) => {
-      if (e.pointerType !== "mouse" || e.button !== 0) return;
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      tap = {
+        id: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        left: control.scrollLeft,
+        moved: false,
+      };
+      if (e.pointerType !== "mouse") return;
       e.preventDefault();
       control.focus({ preventScroll: true });
       control.setPointerCapture(e.pointerId);
       pointer = { x: e.clientX, left: control.scrollLeft };
     };
     const move = (e: PointerEvent) => {
+      if (
+        tap &&
+        e.pointerId === tap.id &&
+        !isFigureTap(e.clientX - tap.x, e.clientY - tap.y, control.scrollLeft - tap.left)
+      ) {
+        tap.moved = true;
+      }
       if (pointer) control.scrollLeft = pointer.left + pointer.x - e.clientX;
     };
-    const up = () => {
-      pointer = null;
-      recenter();
+    const up = (e: PointerEvent) => {
+      const current = tap && e.pointerId === tap.id ? tap : null;
+      if (current) tap = null;
+      if (pointer) {
+        pointer = null;
+        recenter();
+      }
+      if (
+        hasMotion &&
+        current &&
+        !current.moved &&
+        isFigureTap(e.clientX - current.x, e.clientY - current.y, control.scrollLeft - current.left)
+      ) {
+        if (animated) {
+          pausedRef.current = !pausedRef.current;
+          setPaused(pausedRef.current);
+          resume();
+        } else {
+          stepRef.current = nextPoseIndex(stepRef.current, poses.length);
+          paint();
+        }
+      }
+    };
+    const cancel = (e: PointerEvent) => {
+      if (tap && e.pointerId === tap.id) tap = null;
+      if (pointer) {
+        pointer = null;
+        recenter();
+      }
     };
     control.addEventListener("scroll", onScroll);
     control.addEventListener("scrollend", recenter);
@@ -225,9 +297,10 @@ const RotatingFigure = memo(({ howTo, animated }: { howTo: HowTo; animated: bool
     control.addEventListener("pointerdown", down);
     control.addEventListener("pointermove", move);
     control.addEventListener("pointerup", up);
-    control.addEventListener("pointercancel", up);
+    control.addEventListener("pointercancel", cancel);
     paint();
     return () => {
+      controls.current = null;
       observer.disconnect();
       sizer.disconnect();
       cancelAnimationFrame(request);
@@ -239,40 +312,79 @@ const RotatingFigure = memo(({ howTo, animated }: { howTo: HowTo; animated: bool
       control.removeEventListener("pointerdown", down);
       control.removeEventListener("pointermove", move);
       control.removeEventListener("pointerup", up);
-      control.removeEventListener("pointercancel", up);
+      control.removeEventListener("pointercancel", cancel);
     };
-  }, [howTo, animated, prepared, facesViewer]);
+  }, [howTo, animated, hasMotion, prepared, facesViewer]);
+  const btnClass = (active: boolean) =>
+    `grid size-11 shrink-0 place-items-center rounded-full border transition duration-300 ease-spring active:scale-95 ${
+      active
+        ? "border-accent bg-soft text-accent"
+        : "border-line bg-panel/70 text-sub hover:bg-panel hover:text-ink"
+    }`;
   return (
-    <div className="relative grid" data-swipe="off">
-      <svg
-        ref={svg}
-        viewBox="0 0 120 100"
-        className="pointer-events-none block w-full fill-none"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      />
-      <div
-        ref={scroll}
-        role="slider"
-        tabIndex={0}
-        aria-label={`${howTo.name}の図を回す`}
-        aria-valuemin={0}
-        aria-valuemax={359}
-        aria-valuenow={0}
-        aria-valuetext={directionOf(0, facesViewer, howTo.floor === false)}
-        aria-orientation="horizontal"
-        className="absolute inset-0 cursor-grab overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden active:cursor-grabbing"
-      >
-        <div className="h-full w-[72000px]" />
+    <div className="grid gap-2" data-swipe="off">
+      <div className="relative">
+        <svg
+          ref={svg}
+          viewBox="0 0 120 100"
+          className="pointer-events-none block w-full fill-none"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        />
+        <div
+          ref={scroll}
+          role="slider"
+          tabIndex={0}
+          aria-label={`${howTo.name}の図を回す`}
+          aria-valuemin={0}
+          aria-valuemax={359}
+          aria-valuenow={0}
+          aria-valuetext={directionOf(0, facesViewer, howTo.floor === false)}
+          aria-orientation="horizontal"
+          className="absolute inset-0 cursor-grab overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden active:cursor-grabbing"
+        >
+          <div className="h-full w-[72000px]" />
+        </div>
       </div>
-      <span
-        className="pointer-events-none with-icon justify-center text-note text-sub"
-        aria-hidden="true"
-      >
-        <Icon small path={ICON.rotate} />
-        360°
-      </span>
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        <span className="with-icon justify-center text-note text-sub" aria-hidden="true">
+          <Icon small path={ICON.rotate} />
+          360°
+        </span>
+        {hasMotion &&
+          (animated ? (
+            <>
+              <button
+                type="button"
+                className={btnClass(paused)}
+                aria-label={paused ? "図を動かす" : "図を止める"}
+                aria-pressed={paused}
+                onClick={togglePause}
+              >
+                <Icon small path={paused ? ICON.play : ICON.pause} />
+              </button>
+              <button
+                type="button"
+                className={btnClass(slow)}
+                aria-label="ゆっくり動かす"
+                aria-pressed={slow}
+                onClick={toggleSlow}
+              >
+                <Icon small path={ICON.slow} />
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className={btnClass(false)}
+              aria-label="次の姿勢"
+              onClick={advancePose}
+            >
+              <Icon small path={ICON.skip} />
+            </button>
+          ))}
+      </div>
     </div>
   );
 });

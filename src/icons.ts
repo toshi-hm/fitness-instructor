@@ -19,6 +19,8 @@ export const ICON = {
   minus: "M5 12h14",
   check: "M5 13l4 4L19 7",
   play: "M8 5l11 7-11 7z",
+  pause: "M9 5v14M15 5v14",
+  slow: "M4 16a8 8 0 1 1 16 0M12 16l-4-4",
   stop: "M7 7h10v10H7z",
   skip: "M6 5l8 7-8 7zM18 5v14",
   undo: "M8 5L4 9l4 4M4 9h10a5 5 0 0 1 0 10H9",
