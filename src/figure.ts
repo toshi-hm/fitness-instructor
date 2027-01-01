@@ -3,7 +3,7 @@ type Point = [x: number, y: number];
 /** 付け根側と先側の角度（0 = 右、90 = 下）か、先端の位置と曲がる向き */
 type Limb = [upper: number, lower: number] | { to: Point; bend: 1 | -1 };
 
-/** leg2・arm2・toe2 は反対側。省くと、横からの図では同じ動き、正面からの図では左右対称になる */
+/** leg2・arm2・heel2 は反対側。省くと、横からの図では同じ動き、正面からの図では左右対称になる */
 export interface Pose {
   hip: Point;
   /** 腰から首への角度。-90 で直立 */
@@ -18,20 +18,20 @@ export interface Pose {
   leg2?: Limb;
   arm: Limb;
   arm2?: Limb;
-  /** 足首からつま先への角度 */
-  toe?: number;
-  toe2?: number;
-  /** 付け根から見た奥行き。ひざひじ・先端・つま先の順で、手前が負。省くと向きごとの既定になる */
+  /** かかとを上げてつま先で立つときの、足の裏の傾き。省くと、足の裏を床に着けるか、力を抜いた角度になる */
+  heel?: number;
+  heel2?: number;
+  /** 付け根から見た奥行き。ひざひじ・先端の順で、手前が負。省くと向きごとの既定になる */
   depth?: Partial<Record<Side, Depth>>;
   /** この姿勢でしばらく止める。省くと、止まらずに次へ動く */
   stop?: true;
 }
 const SIDES = ["leg", "leg2", "arm", "arm2"] as const;
 type Side = (typeof SIDES)[number];
-type Depth = [joint: number, end: number, toe?: number];
+type Depth = [joint: number, end: number];
 type FullPose = Required<Omit<Pose, "stop">> & {
   stop?: true;
-  depth: Record<Side, [number, number, number]>;
+  depth: Record<Side, Depth>;
   /** 先端が床や物に着いている度合い。角度で動かす手足は 0 */
   fixed: Record<Side, number>;
 };
@@ -96,25 +96,22 @@ const OPPOSITE = { leg: "leg2", leg2: "leg", arm: "arm2", arm2: "arm" } as const
 const complete = (pose: Pose, motion: View): FullPose => {
   const { front = false } = motion;
   const other = (part: Limb) => (front ? mirror(part, pose.hip[0]) : part);
-  const toe = pose.toe ?? (!front ? 10 : motion.floor === false ? 88 : 60);
   const limbs = {
     leg: pose.leg,
     leg2: pose.leg2 ?? other(pose.leg),
     arm: pose.arm,
     arm2: pose.arm2 ?? other(pose.arm),
   };
-  const depthOf = (side: Side): [number, number, number] => {
+  const depthOf = (side: Side): Depth => {
     const isLeg = side.startsWith("leg");
     const usual = ((): Depth => {
-      if (motion.face === "side") return [0, 0, -5.5];
+      if (motion.face === "side") return [0, 0];
       if (!front || motion.floor === false) return [0, 0];
       // ひざは前、ひじは後ろに出る
-      if (!motion.seated) return isLeg ? [-4, -1, -7] : [2, -2];
-      return isLeg ? [-13, -20, -25] : [-7, -15];
+      if (!motion.seated) return isLeg ? [-4, -1] : [2, -2];
+      return isLeg ? [-13, -20] : [-7, -15];
     })();
-    const own = pose.depth?.[side];
-    const [joint, end, toe] = own ?? pose.depth?.[OPPOSITE[side]] ?? usual;
-    return [joint, end, toe ?? end];
+    return pose.depth?.[side] ?? pose.depth?.[OPPOSITE[side]] ?? usual;
   };
   return {
     ...pose,
@@ -124,8 +121,8 @@ const complete = (pose: Pose, motion: View): FullPose => {
     curve: pose.curve ?? 0,
     twist: pose.twist ?? 0,
     neck: pose.neck ?? pose.torso,
-    toe,
-    toe2: pose.toe2 ?? (front ? 180 - toe : toe),
+    heel: pose.heel ?? 0,
+    heel2: pose.heel2 ?? pose.heel ?? 0,
   };
 };
 
@@ -144,8 +141,8 @@ const swap = (p: FullPose, front = false): FullPose => {
     arm2: other(p.arm),
     depth: perSide((side) => p.depth[OPPOSITE[side]]),
     fixed: perSide((side) => p.fixed[OPPOSITE[side]]),
-    toe: flip(p.toe2),
-    toe2: flip(p.toe),
+    heel: p.heel2,
+    heel2: p.heel,
   };
 };
 
@@ -158,13 +155,10 @@ const trace = (p: FullPose, front = false) => {
   const neck = move(p.hip, p.torso, TORSO);
   // 正面からの図では、左右の付け根を腰と肩の幅だけ離す
   const wide = (root: Point, width: number) => (front ? add(root, [width, 0]) : root);
-  const leg = (part: Limb, width: number, toe: number) => {
-    const points = limb(wide(p.hip, width), part, LEG);
-    return [...points, move(points[2], toe, 6)];
-  };
+  const leg = (part: Limb, width: number) => limb(wide(p.hip, width), part, LEG);
   const arm = (part: Limb, width: number) => limb(wide(shoulder(p), width), part, ARM);
-  const near = [leg(p.leg, 4, p.toe), arm(p.arm, 7)];
-  const back = [leg(p.leg2, -4, p.toe2), arm(p.arm2, -7)];
+  const near = [leg(p.leg, 4), arm(p.arm, 7)];
+  const back = [leg(p.leg2, -4), arm(p.arm2, -7)];
   const spine = [0, 0.25, 0.5, 0.75, 1].map((t) =>
     move(mixPoint(p.hip, neck, t), p.torso - 90, t * (1 - t) * 4 * p.curve),
   );
@@ -186,6 +180,7 @@ const trace = (p: FullPose, front = false) => {
     back,
     depth: p.depth,
     fixed: p.fixed,
+    heel: { leg: p.heel, leg2: p.heel2 },
     twist: p.twist,
   };
 };
@@ -196,7 +191,7 @@ const mixPoint = (a: Point, b: Point, t: number): Point => [mix(a[0], b[0], t), 
 const turn = (a: number, b: number, t: number) =>
   a + (((((b - a + 180) % 360) + 360) % 360) - 180) * t;
 
-const blend = (a: FullPose, b: FullPose, t: number): FullPose => {
+const blend = (a: FullPose, b: FullPose, t: number, front = false): FullPose => {
   const part = (key: "leg" | "leg2" | "arm" | "arm2"): Limb => {
     const [from, to] = [a[key], b[key]];
     // 着いている手足は、着いたまま動かす
@@ -206,11 +201,16 @@ const blend = (a: FullPose, b: FullPose, t: number): FullPose => {
     const angles = (p: Pose, value: Limb): [number, number] => {
       if (Array.isArray(value)) return value;
       const isLeg = key.startsWith("leg");
-      const [root, joint, end] = limb(isLeg ? p.hip : shoulder(p), value, isLeg ? LEG : ARM);
+      const width = front ? (isLeg ? 4 : 7) * (key.endsWith("2") ? -1 : 1) : 0;
+      const from = add(isLeg ? p.hip : shoulder(p), [width, 0]);
+      const [root, joint, end] = limb(from, value, isLeg ? LEG : ARM);
       return [angle(root, joint), angle(joint, end)];
     };
     const [x, y] = [angles(a, from), angles(b, to)];
-    return [turn(x[0], y[0], t), turn(x[1], y[1], t)];
+    // 正面からの図では、体の前を横切らず、外側を通す
+    const out = key.endsWith("2") ? 180 : 0;
+    const upper = front ? mix(turn(out, x[0], 1), turn(out, y[0], 1), t) : turn(x[0], y[0], t);
+    return [upper, upper + turn(x[1] - x[0], y[1] - y[0], t)];
   };
   return {
     hip: mixPoint(a.hip, b.hip, t),
@@ -224,11 +224,11 @@ const blend = (a: FullPose, b: FullPose, t: number): FullPose => {
     arm2: part("arm2"),
     depth: perSide((side) => {
       const [x, y] = [a.depth[side], b.depth[side]];
-      return [mix(x[0], y[0], t), mix(x[1], y[1], t), mix(x[2], y[2], t)];
+      return [mix(x[0], y[0], t), mix(x[1], y[1], t)];
     }),
     fixed: perSide((side) => mix(a.fixed[side], b.fixed[side], t)),
-    toe: turn(a.toe, b.toe, t),
-    toe2: turn(a.toe2, b.toe2, t),
+    heel: mix(a.heel, b.heel, t),
+    heel2: mix(a.heel2, b.heel2, t),
   };
 };
 
@@ -251,7 +251,7 @@ export const animate = (motion: Motion) => {
     const pose = all[index]!;
     const next = all[(index + 1) % all.length]!;
     const t = Math.max(0, 1 - (starts[index + 1]! - time) / move);
-    return trace(blend(pose, next, tempo === "round" ? t : t * t * (3 - 2 * t)), front);
+    return trace(blend(pose, next, tempo === "round" ? t : t * t * (3 - 2 * t), front), front);
   };
   const frames = Array.from({ length: all.length * STEPS }, (_, i) => at(i / (all.length * STEPS)));
   /** 動きを止めて見せる姿勢 */

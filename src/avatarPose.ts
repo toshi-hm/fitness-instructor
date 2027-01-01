@@ -40,6 +40,30 @@ const smooth = (from: number, to: number, v: number) => {
   return t * t * (3 - 2 * t);
 };
 
+const clamp = (v: number, [low, high]: readonly [number, number]) =>
+  Math.min(high, Math.max(low, v));
+const rad = (degrees: number) => (degrees * Math.PI) / 180;
+const span = (low: number, high: number) => [rad(low), rad(high)] as const;
+/** 関節の可動域。成人の一般的な範囲に合わせる */
+const LIMIT = {
+  /** 足首。正がつま先を上げる向き */
+  ankle: span(-52, 28),
+  footTilt: span(-20, 20),
+  toes: span(0, 65),
+  hip: rad(110),
+  hipBack: rad(-15),
+  /** 骨盤を後ろへ倒せる角度 */
+  tuck: span(0, 45),
+  hipTurn: span(-45, 45),
+  knee: rad(150),
+  elbow: rad(145),
+  /** 前腕。正が手のひらを上に向ける向き */
+  forearm: span(-80, 85),
+  /** 手首。正が手のひらの側へ曲げる向き */
+  wrist: span(-80, 75),
+  wristSide: span(-28, 28),
+};
+
 type Turn = BonePose["turn"];
 export const apply = (m: Turn, v: Point3): Point3 =>
   add(add(times(m[0], v[0]), m[1], v[1]), m[2], v[2]);
@@ -90,8 +114,8 @@ const solve = (shape: ReturnType<typeof draw>, motion: Exercise, rig: Rig): Bone
     Point3,
     Point3,
   ];
-  const low = front ? sub(spine[3], spine[0]) : sub(spine[1], spine[0]);
-  const high = front ? low : sub(spine[3], spine[2]);
+  const pelvis = front ? sub(spine[3], spine[0]) : sub(spine[1], spine[0]);
+  const high = front ? pelvis : sub(spine[3], spine[2]);
   const middle = unit(sub(spine[3], spine[0]));
   const headUp = unit(sub(world(lifted.head), spine[3]));
   // 体の正面
@@ -106,6 +130,18 @@ const solve = (shape: ReturnType<typeof draw>, motion: Exercise, rig: Rig): Bone
   const forwardOf = (up: Point3) => unit(cross(left, unit(up)));
   const bodyTurn = (up: Point3) => turnTo([UP, FORWARD], [up, forwardOf(up)]);
 
+  // 股関節だけで足りない分は、骨盤を後ろへ倒して、腰を丸める
+  const flexions = [lifted.near, lifted.back].map(([leg]) => {
+    const thigh = sub(world(leg![1]!), world(leg![0]!));
+    return Math.atan2(dot(thigh, forwardOf(pelvis)), -dot(thigh, unit(pelvis)));
+  });
+  const tuck = Math.min(
+    Math.max(...flexions) - LIMIT.hip,
+    // 後ろに伸ばした脚の股関節が、反りすぎない範囲で
+    Math.min(...flexions) - LIMIT.hipBack,
+  );
+  const low = apply(around(left, -clamp(tuck, LIMIT.tuck)), pelvis);
+
   const index = new Map(rig.bones.map((b, i) => [b.name, i]));
   const rest = (name: string) => rig.bones[index.get(name)!]!.at;
   const poses = new Map<string, BonePose>();
@@ -119,7 +155,11 @@ const solve = (shape: ReturnType<typeof draw>, motion: Exercise, rig: Rig): Bone
   const hipRest = lerp(rest("LeftUpLeg"), rest("RightUpLeg"), 0.5);
   poses.set("Hips", {
     turn: hips,
-    at: add(spine[0], apply(hips, sub(rest("Hips"), hipRest))),
+    // 骨盤を倒しても、背骨の付け根は動かさない
+    at: add(
+      add(spine[0], apply(bodyTurn(pelvis), sub(rest("Spine"), hipRest))),
+      apply(hips, sub(rest("Hips"), rest("Spine"))),
+    ),
   });
   attach("Spine", "Hips", bodyTurn(lerp(unit(low), middle, 0.6)));
   // 横向き寝では、ひじが上にあるほうが上の腕
@@ -172,7 +212,10 @@ const solve = (shape: ReturnType<typeof draw>, motion: Exercise, rig: Rig): Bone
       fixed: number,
       touch: Point3,
       usual: (direction: Point3) => Point3,
-      adjust: (end: Point3) => Point3 = (end) => end,
+      adjust: (end: Point3) => Point3,
+      /** 関節を曲げられる角度と、付け根から先をねじれる角度 */
+      most: number,
+      turning?: readonly [number, number],
     ) => {
       const [from, joint, tip] = points;
       const scale = (lengths[0] + lengths[1]) / (size(sub(joint, from)) + size(sub(tip, joint)));
@@ -182,7 +225,12 @@ const solve = (shape: ReturnType<typeof draw>, motion: Exercise, rig: Rig): Bone
       const toward = unit(line);
       const distance = Math.min(
         lengths[0] + lengths[1] - 0.01,
-        Math.max(size(line), Math.abs(lengths[0] - lengths[1]) + 1),
+        Math.max(
+          size(line),
+          Math.sqrt(
+            lengths[0] ** 2 + lengths[1] ** 2 + 2 * lengths[0] * lengths[1] * Math.cos(most),
+          ),
+        ),
       );
       const own = sub(joint, from);
       const bend = add(own, toward, -dot(own, toward));
@@ -191,7 +239,10 @@ const solve = (shape: ReturnType<typeof draw>, motion: Exercise, rig: Rig): Bone
       const natural = usual(toward);
       // ひざとひじは、逆には曲がらない
       const against = Math.min(0, dot(unit(bend), natural));
-      const pole = across(lerp(natural, add(unit(bend), natural, -2 * against), known), toward);
+      const wanted = across(lerp(natural, add(unit(bend), natural, -2 * against), known), toward);
+      const straight = across(natural, toward);
+      const spin = Math.atan2(dot(cross(straight, wanted), toward), dot(straight, wanted));
+      const pole = turning ? apply(around(toward, clamp(spin, turning)), straight) : wanted;
       const along = (lengths[0] ** 2 - lengths[1] ** 2 + distance ** 2) / (2 * distance);
       const middleJoint = add(
         add(root, toward, along),
@@ -213,44 +264,100 @@ const solve = (shape: ReturnType<typeof draw>, motion: Exercise, rig: Rig): Bone
         Point3,
         Point3,
       ];
-      const points = parts[0]!.map(world) as [Point3, Point3, Point3, Point3];
-      const root = add(poses.get("Hips")!.at, apply(hips, sub(hip, rest("Hips"))));
-      const toes = unit(sub(points[3], points[2]));
+      const points = parts[0]!.map(world) as [Point3, Point3, Point3];
       const foot = size(sub(toe, ankle));
-      const { joint, end, pole } = reach(
-        root,
-        points.slice(0, 3) as [Point3, Point3, Point3],
-        [size(sub(knee, hip)), size(sub(ankle, knee))],
-        shape.fixed[near ? "leg" : "leg2"],
-        planted(0),
-        (direction) => carry(facing, times(middle, -1), direction, left),
-        // つま先で立つときは、つま先が床に着く高さまで足首を上げる
-        ([x, y, z]) => [x, Math.min(y, FLOOR - 1.2 - Math.max(0, toes[1]) * foot * 0.94), z],
-      );
-      const hinge = (from: Point3, to: Point3) => cross(pole, unit(sub(to, from)));
+      const root = add(poses.get("Hips")!.at, apply(hips, sub(hip, rest("Hips"))));
+      const key = near ? "leg" : "leg2";
+      const heel = rad(shape.heel[key]);
+      const lengths: [number, number] = [size(sub(knee, hip)), size(sub(ankle, knee))];
       const restHinge = (from: Point3, to: Point3) => cross(FORWARD, unit(sub(to, from)));
-      place(
-        `${side}UpLeg`,
-        root,
-        turnTo([sub(knee, hip), restHinge(hip, knee)], [sub(joint, root), hinge(root, joint)]),
-      );
-      place(
-        `${side}Leg`,
-        joint,
-        turnTo([sub(ankle, knee), restHinge(knee, ankle)], [sub(end, joint), hinge(joint, end)]),
-      );
-      const shin = unit(sub(end, joint));
-      // 図の足は 10 度下向きで、床に平らになる
-      const footAxis = across(hinge(joint, end), toes);
-      const lean = overhead || face === "side" ? 0 : -0.18;
-      const raised = unit(add(toes, add(shin, toes, -dot(shin, toes)), lean));
-      const footTurn = turnTo([FORWARD, [1, 0, 0]], [raised, footAxis]);
+      const limbTurn = (from: Point3, to: Point3, a: Point3, b: Point3, pole: Point3) =>
+        turnTo([sub(b, a), restHinge(a, b)], [sub(to, from), cross(pole, unit(sub(to, from)))]);
+      /** 床に合わせる前の、足首の高さ */
+      let height = 0;
+      /** 足首を、すねの向きと床から決める。曲げる角度は可動域に収める */
+      const footOf = (shin: Point3, end: Point3, leg: Turn): Turn => {
+        const ahead = apply(leg, FORWARD);
+        const aside = apply(leg, [1, 0, 0]);
+        const up = apply(leg, UP);
+        const local = (v: Point3) => [dot(v, aside), dot(v, up), dot(v, ahead)] as const;
+        const level = unit(cross(DOWN, aside));
+        const sole = add(times(level, Math.cos(heel)), DOWN, Math.sin(heel));
+        const [x, y, z] = local(sole);
+        const bed = motion.bench;
+        const onBench =
+          bed && end[1] < bed[1] + 2
+            ? smooth(-5, -1, Math.min(end[0] - bed[0], bed[0] + bed[2] - end[0]))
+            : 0;
+        const ground = bed ? FLOOR + (bed[1] - FLOOR) * onBench : FLOOR;
+        // 足の裏を着けるのは、床の近くで、すねが立っているとき
+        const standing = Math.max(
+          smooth(14, 5, ground - height) * smooth(0.15, 0.75, shin[1]),
+          smooth(0, rad(20), heel),
+        );
+        const mix = (a: number, b: number) => a + (b - a) * standing;
+        let bend = clamp(mix(rad(-22), Math.atan2(y, Math.hypot(x, z))), LIMIT.ankle);
+        // 足の甲が床に当たるときは、つま先を伸ばす
+        const reachY = (angle: number) =>
+          end[1] + foot * (Math.cos(angle) * ahead[1] + Math.sin(angle) * up[1]);
+        if (standing < 1 && reachY(bend) > ground - 1.5) {
+          let [low, high] = [LIMIT.ankle[0], bend];
+          for (let i = 0; i < 14; i++) {
+            const half = (low + high) / 2;
+            if (reachY(half) > ground - 1.5) high = half;
+            else low = half;
+          }
+          bend += (low - bend) * (1 - standing);
+        }
+        const tilt = clamp(
+          mix(0, -Math.asin(clamp(local(cross(level, DOWN))[1], [-1, 1]))),
+          LIMIT.footTilt,
+        );
+        const forward = add(times(ahead, Math.cos(bend)), up, Math.sin(bend));
+        return turnTo(
+          [FORWARD, [1, 0, 0]],
+          [forward, add(times(aside, Math.cos(tilt)), up, -Math.sin(tilt))],
+        );
+      };
+      // 足の向きが決まると足首の高さが変わるので、落ち着くまでくり返す
+      let drop = 2;
+      let solved: ReturnType<typeof reach>;
+      let lower: Turn;
+      let footTurn: Turn;
+      for (let i = 0; ; i++) {
+        solved = reach(
+          root,
+          points,
+          lengths,
+          shape.fixed[key],
+          planted(0),
+          (direction) => carry(facing, times(middle, -1), direction, left),
+          // つま先の付け根が床に沈まない高さまで、足首を上げる
+          ([x, y, z]) => {
+            height = y;
+            return [x, Math.min(y, FLOOR - 1.2 - drop), z];
+          },
+          LIMIT.knee,
+          LIMIT.hipTurn,
+        );
+        lower = limbTurn(solved.joint, solved.end, knee, ankle, solved.pole);
+        footTurn = footOf(unit(sub(solved.end, solved.joint)), solved.end, lower);
+        if (i === 3) break;
+        drop = Math.max(0, apply(footTurn, sub(toe, ankle))[1]);
+      }
+      const { joint, end, pole } = solved;
+      place(`${side}UpLeg`, root, limbTurn(root, joint, hip, knee, pole));
+      place(`${side}Leg`, joint, lower);
       place(`${side}Foot`, end, footTurn);
-      // かかとを上げて床を押すときは、指だけを反らす
-      const pitch = Math.asin(Math.max(-1, Math.min(1, raised[1])));
+      // かかとを上げて床を押すときは、指の付け根を反らして、指を床に着ける
+      const pitch = Math.asin(clamp(apply(footTurn, FORWARD)[1], [-1, 1]));
       const ball = add(end, apply(footTurn, sub(toe, ankle)));
-      const press = smooth(FLOOR - 6, FLOOR - 3, ball[1]) * Math.max(0, Math.min(1.3, pitch - 0.1));
-      attach(`${side}ToeBase`, `${side}Foot`, multiply(around(footAxis, press), footTurn));
+      const press = smooth(FLOOR - 6, FLOOR - 3, ball[1]) * clamp(pitch, LIMIT.toes);
+      attach(
+        `${side}ToeBase`,
+        `${side}Foot`,
+        multiply(around(apply(footTurn, [1, 0, 0]), -press), footTurn),
+      );
     }
 
     // 腕
@@ -287,10 +394,25 @@ const solve = (shape: ReturnType<typeof draw>, motion: Exercise, rig: Rig): Bone
           const height = dot(direction, chestUp);
           const behind = height < 0 ? height : height * 0.5;
           return across(
-            add(add(times(out, 0.6), chestUp, -0.5 * (1 - Math.abs(height))), chestForward, behind),
+            add(
+              add(
+                times(out, 0.3 + 0.3 * smooth(-0.5, 0.2, height)),
+                chestUp,
+                -0.5 * (1 - Math.abs(height)),
+              ),
+              chestForward,
+              behind,
+            ),
             direction,
           );
         },
+        // 床につく手は、手のひらが床に触れる高さにそろえる
+        ([x, y, z]) => [
+          x,
+          overhead ? y : y + (FLOOR - 3 - y) * smooth(10, 5, FLOOR - y) * shape.fixed[key],
+          z,
+        ],
+        LIMIT.elbow,
       );
       const restPole = across(sub(elbow, lerp(shoulder, wrist, 0.5)), unit(sub(wrist, shoulder)));
       const fore = unit(sub(end, joint));
@@ -299,16 +421,16 @@ const solve = (shape: ReturnType<typeof draw>, motion: Exercise, rig: Rig): Bone
       const grip = motion.weight === true || motion.hold !== undefined;
       const lifting = dot(fore, chestUp);
       const inward = times(out, -1);
-      const level = 1 - Math.abs(lifting);
+      const flatness = 1 - Math.abs(lifting);
       const turned = motion.grip ? -1 : 1;
       // 横から上げた腕は、手のひらを前に向ける
       const aside = lifting > 0 ? Math.abs(dot(fore, out)) : 0;
       const relaxed = lerp(inward, chestForward, aside);
       const free = across(
         add(
-          times(chestUp, -turned * level),
+          times(chestUp, -turned * flatness),
           grip ? times(chestForward, Math.sign(lifting) * turned) : relaxed,
-          1 - level,
+          1 - flatness,
         ),
         fore,
       );
@@ -319,7 +441,7 @@ const solve = (shape: ReturnType<typeof draw>, motion: Exercise, rig: Rig): Bone
         ? 1
         : Math.max(touching(FLOOR), motion.bench ? touching(motion.bench[1]) : 0);
       // まっすぐ下ろして床に届く腕は、体を支えている
-      const pressing = motion.weight ? 0 : smooth(0.8, 0.95, fore[1]);
+      const pressing = motion.weight ? 0 : smooth(0.7, 0.88, fore[1]);
       const planting = overhead ? pressing : Math.max(shape.fixed[key], pressing);
       const flat = motion.hold ? 0 : planting * support;
       const ahead: Point3 = onWall ? UP : overhead ? [0, 0, 1] : [1, 0, 0];
@@ -334,7 +456,21 @@ const solve = (shape: ReturnType<typeof draw>, motion: Exercise, rig: Rig): Bone
         cross(sub(index1, wrist), sub(little, wrist)),
         side === "Left" ? -1 : 1,
       );
-      const hand = turnTo([restFinger, restPalm], [fingers, palm]);
+      // 前腕のねじれと手首の曲がりに分けて、それぞれ可動域に収める
+      const inner = side === "Left" ? 1 : -1;
+      const flexing = across(times(pole, -1), fore);
+      const medial = times(cross(fore, flexing), inner);
+      const edge = across(cross(fingers, palm), fore);
+      const level = cross(edge, fore);
+      const wristBend = clamp(Math.atan2(dot(fingers, level), dot(fingers, fore)), LIMIT.wrist);
+      const wristSide = clamp(Math.asin(clamp(dot(fingers, edge), [-1, 1])), LIMIT.wristSide);
+      const rolled = clamp(Math.atan2(dot(level, flexing), dot(level, medial)), LIMIT.forearm);
+      const base2 = add(times(medial, Math.cos(rolled)), flexing, Math.sin(rolled));
+      const edge2 = cross(fore, base2);
+      const straightened = add(times(fore, Math.cos(wristBend)), base2, Math.sin(wristBend));
+      const pointed = add(times(straightened, Math.cos(wristSide)), edge2, Math.sin(wristSide));
+      const facingPalm = add(times(base2, Math.cos(wristBend)), fore, -Math.sin(wristBend));
+      const hand = turnTo([restFinger, restPalm], [pointed, facingPalm]);
       // 前腕は、ひじの向きと手の向きの間をとる
       const restFore = sub(wrist, elbow);
       const byElbow = across(pole, fore);

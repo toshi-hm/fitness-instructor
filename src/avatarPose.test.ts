@@ -56,6 +56,97 @@ test.each(HOW_TO.map((howTo) => [howTo.name, howTo] as const))(
   },
 );
 
+const minus = (a: Point3, b: Point3): Point3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot = (a: Point3, b: Point3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const unit = (a: Point3): Point3 => [a[0] / gap(a, ZERO), a[1] / gap(a, ZERO), a[2] / gap(a, ZERO)];
+const ZERO: Point3 = [0, 0, 0];
+const degrees = (radians: number) => (radians * 180) / Math.PI;
+/** 成人の関節が動く範囲。前・外・曲げる向きが正 */
+const RANGE: Record<string, [number, number]> = {
+  背中の曲げ: [-46, 80],
+  首の傾き: [-46, 46],
+  股関節の曲げ: [-31, 126],
+  股関節の開き: [-36, 51],
+  ひざの曲げ: [-6, 151],
+  足首の曲げ: [-54, 30],
+  足首のねじれ: [-16, 16],
+  つま先の反り: [-1, 66],
+  ひじの曲げ: [0, 146],
+  手首の曲げ: [0, 86],
+  // 腕を後ろへ引いた量から、その向きで引ける量を引いたもの
+  肩の引きすぎ: [-9, 0.03],
+};
+const jointsOf = ({ poses }: Scene): [joint: string, value: number][] => {
+  const pose = (name: string) => poses[bone(name)]!;
+  /** 骨 name から見た、左・上・前の成分 */
+  const from = (name: string, v: Point3) => {
+    const [x, y, z] = pose(name).turn;
+    return { left: dot(v, x), up: -dot(v, y), ahead: -dot(v, z) };
+  };
+  const axis = (name: string, k: 0 | 1 | 2, sign = 1) =>
+    pose(name).turn[k].map((v) => v * sign) as Point3;
+  const toward = (a: string, b: string) => unit(minus(pose(b).at, pose(a).at));
+  const chest = from("Hips", axis("Spine2", 1, -1));
+  const head = from("Spine2", axis("Head", 1, -1));
+  return [
+    ["背中の曲げ", degrees(Math.atan2(chest.ahead, chest.up))],
+    ["首の傾き", degrees(Math.asin(head.left))],
+    ...["Left", "Right"].flatMap((side): [string, number][] => {
+      const out = side === "Left" ? 1 : -1;
+      const thigh = from("Hips", toward(`${side}UpLeg`, `${side}Leg`));
+      const shin = from(`${side}UpLeg`, axis(`${side}Leg`, 1));
+      const foot = from(`${side}Leg`, axis(`${side}Foot`, 2, -1));
+      const toes = from(`${side}Foot`, axis(`${side}ToeBase`, 2, -1));
+      const upper = toward(`${side}Arm`, `${side}ForeArm`);
+      const fore = toward(`${side}ForeArm`, `${side}Hand`);
+      const arm = from("Spine2", upper);
+      const hand = toward(`${side}Hand`, `${side}HandMiddle1`);
+      return [
+        ["股関節の曲げ", degrees(Math.atan2(thigh.ahead, -thigh.up))],
+        ["股関節の開き", degrees(Math.asin(thigh.left * out))],
+        ["ひざの曲げ", degrees(Math.atan2(-shin.ahead, -shin.up))],
+        ["足首の曲げ", degrees(Math.atan2(foot.up, Math.hypot(foot.ahead, foot.left)))],
+        ["足首のねじれ", degrees(Math.atan2(foot.left, foot.ahead))],
+        ["つま先の反り", degrees(Math.atan2(toes.up, toes.ahead))],
+        ["ひじの曲げ", degrees(Math.acos(Math.min(1, dot(upper, fore))))],
+        ["手首の曲げ", degrees(Math.acos(Math.min(1, dot(fore, hand))))],
+        // 腕を下ろしているほど、後ろへ引ける
+        [
+          "肩の引きすぎ",
+          -arm.ahead - (0.4 + 1.2 * Math.max(0, -arm.up) + 0.2 * Math.abs(arm.left)),
+        ],
+      ];
+    }),
+  ];
+};
+test.each(HOW_TO.map((howTo) => [howTo.name, howTo] as const))(
+  "人体の関節: %s の途中でも、人が曲げられる範囲に収まる",
+  (_, howTo) => {
+    const set = stage(howTo, rig);
+    const count = Math.round(set.seconds * 12);
+    const outside = Array.from({ length: count }, (_, i) =>
+      jointsOf(set.at(i / count)).flatMap(([joint, value]) => {
+        const [low, high] = RANGE[joint]!;
+        return value >= low && value <= high ? [] : [`${i}/${count} ${joint} ${value.toFixed(2)}`];
+      }),
+    ).flat();
+    expect(outside).toEqual([]);
+  },
+);
+
+test.each([
+  ["ブルガリアンスクワット", "RightFoot"],
+  ["片足ヒップリフト", "LeftFoot"],
+  ["スクワット", "LeftFoot"],
+])("人体の足: %s は、体を支える足の裏が床に着く", (name, foot) => {
+  for (const index of [0, 1]) {
+    const scene = sceneOf(name, index);
+    const sole = scene.poses[bone(foot)]!.turn[1];
+    expect(sole[1]).toBeGreaterThan(0.95);
+    expect(FLOOR - at(scene, foot)[1]).toBeLessThan(5);
+  }
+});
+
 test("人体: 床に沈まず、どの向きから見ても枠に収まる", () => {
   for (const howTo of HOW_TO) {
     const { name } = howTo;
