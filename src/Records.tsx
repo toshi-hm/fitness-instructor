@@ -1,16 +1,19 @@
-import { type ComponentProps, type ReactNode, useState } from "react";
+import { type ComponentProps, type ReactNode, useRef, useState } from "react";
 
 import { BODY_FIELDS } from "../shared/body.ts";
-import type { Day, Exercise } from "../shared/schema.ts";
+import type { Day, Exercise, Workout } from "../shared/schema.ts";
 import { activity } from "./activity.ts";
-import { addDays, formatDate, today, useHistory, useRecentDays } from "./api.ts";
+import { addDays, formatDate, today, useAction, useHistory, useRecentDays } from "./api.ts";
 import { BestTile } from "./BestTile.tsx";
 import { BodyMap } from "./BodyMap.tsx";
 import { Chart } from "./Chart.tsx";
 import { ErrorText } from "./ErrorText.tsx";
+import { copyOf } from "./exercises.ts";
+import { HistorySearch } from "./HistorySearch.tsx";
 import { ICON } from "./icons.ts";
 import { muscleBalance } from "./muscleBalance.ts";
 import { musclesFromGroups } from "./muscles.ts";
+import { showToast } from "./toast.ts";
 import {
   Accordion,
   Amount,
@@ -101,6 +104,28 @@ const DateButton = ({
 
 const ActivityTile = ({ onOpenDay }: OpenDay) => {
   const { data: history, error } = useHistory();
+  const add = useAction("addWorkout");
+  const remove = useAction("deleteWorkout");
+  const pendingRef = useRef(false);
+  const plan = (w: Workout, closeDialog: () => void) => {
+    if (pendingRef.current || add.isPending) return;
+    pendingRef.current = true;
+    add.mutate(
+      { ...copyOf(w), date: today(), status: "planned" },
+      {
+        onSuccess: ({ id }) => {
+          closeDialog();
+          showToast("今日の予定に入れました", {
+            label: "取り消す",
+            run: () => remove.mutateAsync(id),
+          });
+        },
+        onSettled: () => {
+          pendingRef.current = false;
+        },
+      },
+    );
+  };
   const end = today();
   const result = activity(history ?? [], end);
   const streak = result.streak > 0 ? `${result.streak}週つづいています` : "今週から始めましょう";
@@ -156,6 +181,19 @@ const ActivityTile = ({ onOpenDay }: OpenDay) => {
           </Accordion>
           {!result.hasRecords && (
             <p className="text-sm text-sub">運動を実施すると、ここに運動した日が並びます。</p>
+          )}
+          {history && history.length > 0 && (
+            <HistorySearch
+              history={history}
+              onPlan={plan}
+              planning={add.isPending}
+              planError={add.error}
+              renderDate={(date) => (
+                <DateButton date={date} onOpenDay={onOpenDay}>
+                  <time dateTime={date}>{date}</time>
+                </DateButton>
+              )}
+            />
           )}
           {activeDays.length > 0 && (
             <section className="grid gap-2">
