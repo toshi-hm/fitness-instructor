@@ -86,7 +86,15 @@ const dateFormat = new Intl.DateTimeFormat("ja-JP", {
   weekday: "short",
   timeZone: "UTC",
 });
-export const formatDate = (date: string): string => dateFormat.format(Date.parse(date));
+const dateFormatWithYear = new Intl.DateTimeFormat("ja-JP", {
+  year: "numeric",
+  month: "numeric",
+  day: "numeric",
+  weekday: "short",
+  timeZone: "UTC",
+});
+export const formatDate = (date: string, now = today()): string =>
+  (date.slice(0, 4) === now.slice(0, 4) ? dateFormat : dateFormatWithYear).format(Date.parse(date));
 
 /** 日付を移動しても画面を空にしない。起動した直後は、前回この端末で見た内容を出す */
 const previousOrStored = (previous: StoredDays | undefined) => previous ?? loadDays(today());

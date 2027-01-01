@@ -197,7 +197,7 @@ const ActivityTile = ({ onOpenDay }: OpenDay) => {
               planError={add.error}
               renderDate={(date) => (
                 <DateButton date={date} onOpenDay={onOpenDay}>
-                  <time dateTime={date}>{date}</time>
+                  <time dateTime={date}>{formatDate(date)}</time>
                 </DateButton>
               )}
             />
@@ -211,7 +211,7 @@ const ActivityTile = ({ onOpenDay }: OpenDay) => {
                   <div key={d.date} className="flex items-center justify-between gap-2 text-sm">
                     <dt>
                       <DateButton date={d.date} onOpenDay={onOpenDay}>
-                        <time dateTime={d.date}>{d.date}</time>
+                        <time dateTime={d.date}>{formatDate(d.date)}</time>
                       </DateButton>
                       {d.date === end ? " 今日" : ""}
                     </dt>
@@ -845,7 +845,7 @@ export const Records = ({ onOpenDay, onOpenHowTo }: OpenDay & OpenHowTo) => {
           <BestTile
             renderDate={(date) => (
               <DateButton date={date} onOpenDay={onOpenDay}>
-                <time dateTime={date}>{date}</time>
+                <time dateTime={date}>{formatDate(date)}</time>
               </DateButton>
             )}
           />

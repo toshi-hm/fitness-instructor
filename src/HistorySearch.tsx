@@ -1,6 +1,7 @@
 import { type ReactNode, useMemo, useRef, useState } from "react";
 
 import type { Workout } from "../shared/schema.ts";
+import { formatDate } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
 import { describe } from "./exercises.ts";
 import { indexWorkouts, searchIndexedWorkouts } from "./findWorkouts.ts";
@@ -69,7 +70,7 @@ export const HistorySearch = ({
                     <button
                       type="button"
                       className="btn with-icon shrink-0"
-                      aria-label={`${w.date} ${w.title}を今日の予定へ`}
+                      aria-label={`${formatDate(w.date)} ${w.title}を今日の予定へ`}
                       disabled={planning}
                       onClick={() =>
                         onPlan(w, () => sectionRef.current?.closest("dialog")?.close())
