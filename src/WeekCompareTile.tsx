@@ -49,7 +49,7 @@ export const WeekCompareTile = () => {
         icon={ICON.records}
         summary={
           status ?? (
-            <span className="grid w-full grid-cols-3 gap-x-2 gap-y-4">
+            <span className="grid w-full grid-cols-3 narrow:grid-cols-1 gap-x-2 gap-y-4">
               {result.rows.map((r) => (
                 <span key={r.label} className="grid content-start justify-items-start text-lg">
                   <span className="text-note text-sub">{r.label}</span>
@@ -68,37 +68,47 @@ export const WeekCompareTile = () => {
               <br />
               先週: {formatDate(result.previousStart)}〜{formatDate(result.previousEnd)}
             </p>
-            <table className="w-full text-right text-sm">
-              <thead>
-                <tr className="text-xs text-sub">
-                  <th scope="col" className="py-2 text-left">
-                    項目
-                  </th>
-                  <th scope="col">今週</th>
-                  <th scope="col">先週</th>
-                  <th scope="col">差</th>
-                </tr>
-              </thead>
-              <tbody>
-                {result.rows.map((r) => (
-                  <tr key={r.label} className="border-t border-line">
-                    <th scope="row" className="py-2 text-left font-normal">
-                      <span className="with-icon justify-start">
-                        <span className="text-sub">
-                          <Icon small path={r.icon} />
-                        </span>
-                        {r.label}
-                      </span>
+            <div
+              // 読み上げ用の文字（sr-only）も、この中でスクロールさせる
+              className="relative overflow-x-auto"
+              data-swipe="off"
+              // 文字が大きいときだけ横に長くなる。キーボードでもスクロールできるようにする
+              tabIndex={0}
+              role="region"
+              aria-label="先週との比較の表"
+            >
+              <table className="w-full text-right text-sm">
+                <thead>
+                  <tr className="text-xs text-sub">
+                    <th scope="col" className="py-2 text-left">
+                      項目
                     </th>
-                    <td className="num">{value(r.current, r.digits, r.unit)}</td>
-                    <td className="num">{value(r.previous, r.digits, r.unit)}</td>
-                    <td>
-                      <Difference value={r.difference} digits={r.digits} unit={r.unit} />
-                    </td>
+                    <th scope="col">今週</th>
+                    <th scope="col">先週</th>
+                    <th scope="col">差</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {result.rows.map((r) => (
+                    <tr key={r.label} className="border-t border-line">
+                      <th scope="row" className="py-2 text-left font-normal">
+                        <span className="with-icon justify-start">
+                          <span className="text-sub">
+                            <Icon small path={r.icon} />
+                          </span>
+                          {r.label}
+                        </span>
+                      </th>
+                      <td className="num">{value(r.current, r.digits, r.unit)}</td>
+                      <td className="num">{value(r.previous, r.digits, r.unit)}</td>
+                      <td>
+                        <Difference value={r.difference} digits={r.digits} unit={r.unit} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
             <Accordion title="比べ方">
               <p className="text-body text-sub">
                 どちらの週も、月曜から同じ曜日までを比べます。

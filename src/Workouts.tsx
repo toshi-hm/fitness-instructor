@@ -648,7 +648,7 @@ export const AddWorkout = ({
           disabled={busy}
           onClick={() => pickMenu(menu)}
         >
-          <span className="flex w-full items-center gap-2">
+          <span className="flex w-full items-center gap-2 @max-[20rem]:flex-wrap">
             <span className="truncate font-bold">{menu.title}</span>
             <span className="ml-auto shrink-0">
               <Stat icon={ICON.time} label="時間">
@@ -726,7 +726,7 @@ export const AddWorkout = ({
               disabled={busy}
               onClick={() => pickMenu(recommended.menu)}
             >
-              <span className="flex w-full items-center gap-2">
+              <span className="flex w-full items-center gap-2 @max-[20rem]:flex-wrap">
                 <span className="shrink-0 rounded-full bg-accent px-2 text-xs font-semibold text-on-accent">
                   おすすめ
                 </span>

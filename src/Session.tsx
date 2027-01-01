@@ -304,13 +304,15 @@ const Dial = ({
   ratio: number;
   wide?: boolean;
 }) => (
-  <div className={`shrink-0 ${wide ? "w-56 short:w-44" : "w-44 short:w-36"}`}>
+  <div
+    className={`@container shrink-0 ${wide ? "w-[min(14rem,100%)] short:w-[min(11rem,100%)]" : "w-[min(11rem,100%)] short:w-[min(9rem,100%)]"}`}
+  >
     <Ring ratio={ratio}>
       <span className="block text-body font-semibold text-sub">{label}</span>
       <p role="timer" className="num font-bold">
         {/* 1時間を超える時計は、輪に収まるよう小さくする */}
         <span
-          className={`block leading-none ${value.length > 5 ? "text-4xl" : wide ? "text-6xl short:text-5xl" : "text-5xl short:text-4xl"}`}
+          className={`block leading-none ${value.length > 5 ? "text-[length:min(2.25rem,25cqw)]" : wide ? "text-[length:min(3.75rem,27cqw)] short:text-[length:min(3rem,28cqw)]" : "text-[length:min(3rem,28cqw)] short:text-[length:min(2.25rem,25cqw)]"}`}
         >
           {value}
         </span>
@@ -777,12 +779,12 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
       }}
     >
       <div
-        className={`mx-auto grid min-h-full max-w-xl grid-cols-1 gap-4 short:gap-2 px-4 pb-4 pt-[max(16px,env(safe-area-inset-top))] ${warmup.length > 0 ? "grid-rows-[auto_auto_1fr_auto]" : "grid-rows-[auto_1fr_auto]"}`}
+        className={`@container mx-auto grid min-h-full max-w-xl grid-cols-1 gap-4 short:gap-2 px-4 pb-4 pt-[max(16px,env(safe-area-inset-top))] ${warmup.length > 0 ? "grid-rows-[auto_auto_1fr_auto]" : "grid-rows-[auto_1fr_auto]"}`}
       >
         <header className="flex items-center gap-2">
           <div className="grid min-w-0 flex-1 gap-2">
             <h2 className="truncate text-body leading-tight font-bold">{workout.title}</h2>
-            <p className="flex gap-4 text-sm leading-tight">
+            <p className="flex flex-wrap gap-x-4 text-sm leading-tight">
               <Stat icon={ICON.time} label="経過">
                 <span className="num font-bold">{clock(now - progress.startedAt)}</span>
               </Stat>
@@ -1020,12 +1022,12 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                       )}
                     </div>
                     {measuring && measured ? (
-                      <div className="grid animate-pop justify-center">
+                      <div className="grid animate-pop justify-items-center">
                         <Dial {...measured} wide />
                       </div>
                     ) : (
                       rest && (
-                        <div className="flex animate-pop items-center gap-4">
+                        <div className="flex animate-pop items-center justify-center gap-4 narrow:flex-wrap">
                           <Dial
                             label="休憩"
                             value={clock(left)}
@@ -1147,7 +1149,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
               })}
             </ol>
             <div ref={pickerAreaRef}>
-              <div className="flex gap-2">
+              <div className="flex gap-2 narrow:flex-wrap">
                 {progress.exercises.length < 30 && (
                   <ExercisePicker
                     selectRef={pickerRef}

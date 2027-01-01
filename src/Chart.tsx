@@ -148,10 +148,14 @@ export const Chart = ({
   if (mini) {
     return (
       <>
-        <span className="num w-full truncate text-xl leading-6 font-bold">
-          {(headline ?? current)?.value?.toLocaleString() ?? "—"}
-          <span className="pl-2 text-xs font-normal text-sub">
-            {unit}・{(headline ?? current)?.label}
+        <span className="num w-full text-xl leading-[1.2] font-bold">
+          <span className="whitespace-nowrap">
+            {(headline ?? current)?.value?.toLocaleString() ?? "—"}
+            <span className="pl-2 text-xs font-normal text-sub">{unit}・</span>
+          </span>
+          <wbr />
+          <span className="text-xs font-normal whitespace-nowrap text-sub">
+            {(headline ?? current)?.label}
           </span>
         </span>
         <div ref={plot} className="mt-auto w-full md:max-lg:*:max-h-28 short:h-8 short:*:h-full">

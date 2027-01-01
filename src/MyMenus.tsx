@@ -87,7 +87,7 @@ export const MyMenus = ({
               })
             }
           >
-            <span className="flex w-full items-center gap-2">
+            <span className="flex w-full items-center gap-2 @max-[20rem]:flex-wrap">
               <span className="truncate font-bold">{menu.title}</span>
               <span className="ml-auto shrink-0">
                 <Stat icon={ICON.time} label="時間">

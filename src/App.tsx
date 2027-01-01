@@ -290,7 +290,7 @@ export const App = () => {
             )}
           </header>
           <main
-            className="flex grow flex-col pt-2 md:pt-4"
+            className="@container flex grow flex-col pt-2 md:pt-4"
             style={{ viewTransitionName: "page" }}
             {...swipe}
           >

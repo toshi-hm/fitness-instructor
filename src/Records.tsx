@@ -247,7 +247,7 @@ const Summary = ({ days, goalWeight }: { days: Day[]; goalWeight: number | null 
       : [ICON.sleep, "平均の睡眠", sleep === null ? "—" : `${sleep}`, "時間"],
   ];
   return (
-    <ul className="panel grid grid-cols-2 gap-2 py-2 md:grid-cols-4">
+    <ul className="panel grid grid-cols-2 gap-2 py-2 narrow:grid-cols-1 md:grid-cols-4">
       {items.map(([icon, label, value, unit]) => (
         <li key={label}>
           <Metric {...{ icon, label, value, unit }} />
@@ -477,7 +477,7 @@ const BodyTile = ({
           {summaryNote && (
             <span className="text-note text-sub">
               <Stat icon={ICON.goal} label="目標体重の目安">
-                <span className="whitespace-normal">{summaryNote}</span>
+                {summaryNote}
               </Stat>
             </span>
           )}
@@ -582,7 +582,7 @@ const BodyTile = ({
       {last ? (
         <section className="grid gap-2 border-t border-line pt-4">
           <h3 className="text-xs text-sub">{formatDate(last.date)} に体重計で測った値</h3>
-          <dl className="grid grid-cols-3 gap-4">
+          <dl className="grid grid-cols-3 gap-4 narrow:grid-cols-2">
             {values.map((v) => (
               <div key={v.label}>
                 <dt className="text-xs text-sub">{v.label}</dt>
@@ -618,14 +618,14 @@ const Section = ({
   const id = useId();
   return (
     <section aria-labelledby={id} className="grid grid-cols-1 gap-2 md:gap-4">
-      <div className="flex items-center gap-2 md:gap-4">
+      <div className="flex flex-wrap items-center gap-2 md:gap-4">
         <h2 id={id} className="with-icon shrink-0 text-head">
           <span className="text-accent">
             <Icon small path={icon} />
           </span>
           {title}
         </h2>
-        {side}
+        {side && <div className="flex grow items-center gap-2 md:gap-4">{side}</div>}
       </div>
       {children}
     </section>
@@ -684,7 +684,10 @@ export const Records = ({ onOpenDay, onOpenHowTo }: OpenDay & OpenHowTo) => {
         {days && goals && (
           <>
             <Summary days={days} goalWeight={goals.weight_kg} />
-            <div key={length} className="grid grid-cols-2 gap-2 md:gap-4 lg:grid-cols-3">
+            <div
+              key={length}
+              className="grid grid-cols-2 gap-2 narrow:grid-cols-1 md:gap-4 lg:grid-cols-3"
+            >
               <BodyTile
                 days={days}
                 goalWeight={goals.weight_kg}
@@ -835,7 +838,7 @@ export const Records = ({ onOpenDay, onOpenHowTo }: OpenDay & OpenHowTo) => {
         )}
       </Section>
       <Section title="運動" icon={ICON.exercise}>
-        <div className="grid grid-cols-2 gap-2 md:gap-4 lg:grid-cols-4">
+        <div className="grid grid-cols-2 gap-2 narrow:grid-cols-1 md:gap-4 lg:grid-cols-4">
           <div className="grid grid-cols-1 lg:row-span-2">
             <ExerciseProgress />
           </div>

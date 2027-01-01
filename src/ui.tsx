@@ -17,7 +17,7 @@ import { useSeen } from "./useSeen.ts";
 export const Icon = ({ path, small = false }: { path: string; small?: boolean }) => (
   <svg
     viewBox="0 0 24 24"
-    className={`shrink-0 fill-none stroke-current ${small ? "size-4 stroke-[2.5]" : "size-6 stroke-2"}`}
+    className={`shrink-0 fill-none stroke-current ${small ? "size-[1rem] stroke-[2.5]" : "size-6 stroke-2"}`}
     strokeLinecap="round"
     strokeLinejoin="round"
     aria-hidden="true"
@@ -49,7 +49,7 @@ export const Stat = ({
       <Icon small path={icon} />
     </span>
     <span className="sr-only">{label}</span>
-    <span className="min-w-0 truncate">{children}</span>
+    <span className="min-w-0">{children}</span>
   </span>
 );
 
@@ -70,7 +70,7 @@ export const Metric = ({
       <Icon small path={icon} />
     </span>
     <span className="grid min-w-0">
-      <span className="truncate text-note text-sub">{label}</span>
+      <span className="text-note text-sub">{label}</span>
       <span className="text-xl leading-tight">
         <Amount value={value} unit={unit} />
       </span>
@@ -130,7 +130,7 @@ export const Modal = ({
       onClick={(e) => e.target === e.currentTarget && onClose()}
       {...(drawer && drag)}
     >
-      <div className="grid gap-4 p-4 md:p-6">
+      <div className="@container grid grid-cols-1 gap-4 p-4 md:p-6">
         <header
           className={`relative flex items-center justify-between gap-4 ${drawer ? "" : "before:absolute before:-top-2 before:left-1/2 before:h-1 before:w-10 before:-translate-x-1/2 before:rounded-full before:bg-sub/50 md:before:hidden"}`}
           {...(!drawer && drag)}
@@ -279,7 +279,7 @@ export const Menu = ({
         <Icon path={icon} />
       </button>
       {open && (
-        <ul className="absolute top-14 right-0 z-10 w-56 origin-top-right animate-pop rounded-3xl border border-line bg-panel p-2 shadow-xl">
+        <ul className="absolute top-14 right-0 z-10 w-[min(14rem,80vw)] origin-top-right animate-pop rounded-3xl border border-line bg-panel p-2 shadow-xl">
           {items.map((item) => (
             <li key={item.label}>
               <button
@@ -385,16 +385,18 @@ export const Segmented = ({
 }) => {
   const [value, setValue] = useState(defaultValue);
   const index = options.findIndex((o) => o.value === value);
+  // 数が多いものは、文字に対して幅が足りなければ段を分ける。印はすべらせず、選んだ所に付ける
+  const many = options.length > 4;
   return (
-    <fieldset>
+    <fieldset className={many ? "@container" : ""}>
       <legend className={hideLegend ? "sr-only" : "pb-2 text-xs text-sub"}>{legend}</legend>
       <div
-        className="relative grid min-h-12 rounded-full bg-line/40 shadow-inner"
-        style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}
+        className={`relative grid min-h-12 grid-cols-[repeat(var(--count),minmax(0,1fr))] rounded-full bg-line/40 shadow-inner ${many ? "@max-[20rem]:grid-cols-[repeat(auto-fit,minmax(5rem,1fr))] @max-[20rem]:rounded-3xl" : ""}`}
+        style={{ "--count": options.length } as CSSProperties}
       >
         <span
           aria-hidden="true"
-          className="glass absolute inset-y-0 left-0 rounded-full transition-transform duration-500 ease-spring"
+          className={`glass absolute inset-y-0 left-0 rounded-full transition-transform duration-500 ease-spring ${many ? "@max-[20rem]:hidden" : ""}`}
           style={{
             width: `${100 / options.length}%`,
             transform: `translateX(${Math.max(0, index) * 100}%)`,
@@ -403,7 +405,7 @@ export const Segmented = ({
         {options.map((o) => (
           <label
             key={o.value}
-            className={`${options.length > 4 ? "text-xs break-keep md:text-sm" : "text-sm"} relative grid min-h-12 cursor-pointer place-items-center rounded-full text-center transition-colors has-checked:font-bold has-checked:text-accent has-focus-visible:outline-2 has-focus-visible:outline-accent`}
+            className={`${many ? "text-xs break-keep md:text-sm @max-[20rem]:has-checked:glass" : "text-sm"} relative grid min-h-12 cursor-pointer place-items-center rounded-full text-center transition-colors has-checked:font-bold has-checked:text-accent has-focus-visible:outline-2 has-focus-visible:outline-accent`}
           >
             <input
               className="sr-only"

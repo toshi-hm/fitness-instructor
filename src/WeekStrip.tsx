@@ -78,7 +78,7 @@ export const WeekStrip = ({
               </span>
               <span className="text-xs lg:pt-2 text-sub">{weekday}</span>
               <span
-                className={`num text-base font-bold ${d.date === today() ? "text-accent underline decoration-2 underline-offset-4" : ""}`}
+                className={`num text-[length:min(1rem,8vw)] leading-normal font-bold ${d.date === today() ? "text-accent underline decoration-2 underline-offset-4" : ""}`}
               >
                 {Number(d.date.slice(8))}
               </span>

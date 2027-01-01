@@ -23,8 +23,8 @@ export const MilestoneTile = () => {
         icon={ICON.goal}
         summary={
           status ?? (
-            <span className="flex w-full items-center gap-4">
-              <span className="w-20 shrink-0">
+            <span className="flex w-full items-center gap-4 narrow:flex-col narrow:items-start">
+              <span className="w-[5rem] shrink-0">
                 <Ring ratio={result.featured ? result.featured.ratio : 1}>
                   <span className="num block text-sm leading-tight font-bold">
                     {result.featured ? result.featured.label : "達成"}
