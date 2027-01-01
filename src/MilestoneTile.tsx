@@ -1,4 +1,4 @@
-import { today, useWorkoutDays } from "./api.ts";
+import { formatDate, today, useWorkoutDays } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
 import { ICON } from "./icons.ts";
 import { milestones } from "./milestones.ts";
@@ -43,7 +43,11 @@ export const MilestoneTile = () => {
                 <span className="text-note text-sub">
                   {result.latest ? (
                     <Stat icon={ICON.best} label="いちばん新しい達成">
-                      {result.latest.label}（{result.latest.achievedDate}）
+                      {result.latest.label}（
+                      <time dateTime={result.latest.achievedDate}>
+                        {formatDate(result.latest.achievedDate)}
+                      </time>
+                      ）
                     </Stat>
                   ) : (
                     "まだ達成した節目はありません"
@@ -90,7 +94,7 @@ export const MilestoneTile = () => {
                       {item.achievedDate ? (
                         <span className="with-icon text-note text-accent">
                           <Icon small path={ICON.check} />
-                          <time dateTime={item.achievedDate}>{item.achievedDate}</time>
+                          <time dateTime={item.achievedDate}>{formatDate(item.achievedDate)}</time>
                         </span>
                       ) : (
                         <span className="text-note text-sub">未達成</span>

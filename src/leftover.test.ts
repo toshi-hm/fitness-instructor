@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 
 import type { Day, Workout } from "../shared/schema.ts";
 import { canEditPlan, sessionKey } from "./exercises.ts";
-import { clearSessionProgress, hasSessionProgress, pickLeftover, shortDate } from "./leftover.ts";
+import { clearSessionProgress, hasSessionProgress, pickLeftover } from "./leftover.ts";
 
 const workout = (overrides: Partial<Workout> = {}): Workout => ({
   id: "w1",
@@ -96,11 +96,6 @@ test("運動モードの途中経過がある予定は対象外", () => {
     pickLeftover([day("2026-04-09", [other]), day("2026-04-10", [inProgress])], TODAY, hasProgress)
       ?.id,
   ).toBe("other");
-});
-
-test("shortDate はゼロ埋めなしの M/D を返す", () => {
-  expect(shortDate("2026-04-05")).toBe("4/5");
-  expect(shortDate("2026-12-23")).toBe("12/23");
 });
 
 test("予定の種目を直す: 表示したあとに別のタブで途中の記録ができたら、読み直して直せなくする", () => {

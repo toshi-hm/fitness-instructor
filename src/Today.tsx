@@ -16,7 +16,7 @@ import {
 import { ErrorText } from "./ErrorText.tsx";
 import { Progress } from "./Goals.tsx";
 import { FACES, ICON } from "./icons.ts";
-import { hasSessionProgress, pickLeftover, shortDate } from "./leftover.ts";
+import { hasSessionProgress, pickLeftover } from "./leftover.ts";
 import { type Menu as WorkoutMenu, recommendMenu } from "./menus.ts";
 import { MuseExchange } from "./MuseExchange.tsx";
 import { progressMenu } from "./progressMenu.ts";
@@ -388,9 +388,14 @@ export const DayHeader = ({
   const { data } = useDays(date);
   const day = data?.days.find((d) => d.date === date);
   const isToday = date === today();
+  const label = formatDate(date);
   const title = (
-    <span key={date} className="block animate-fade text-head">
-      {formatDate(date)}
+    <span
+      key={date}
+      // 年が付くと、幅の狭い画面では左右のボタンに重なる
+      className={`block animate-fade ${label.length > 10 ? "text-note min-[360px]:text-head" : "text-head"}`}
+    >
+      {label}
     </span>
   );
   return (
@@ -488,7 +493,7 @@ const Leftover = ({
 }) => (
   <div className="mb-2 grid gap-2 rounded-2xl border border-line bg-glass p-2">
     <p className="text-sm font-semibold">
-      {shortDate(workout.date)} の『{workout.title}』がまだです
+      {formatDate(workout.date)} の『{workout.title}』がまだです
     </p>
     <div className="grid grid-cols-2 gap-2">
       <button className="btn-primary" disabled={disabled} onClick={onMove}>
@@ -548,7 +553,7 @@ export const Today = ({ date, onSelect }: DateProps) => {
       } catch {
         setLeftoverError(
           new Error(
-            `今日の予定に入れましたが、${shortDate(w.date)} の元の予定は残っています。必要に応じて見送りにしてください`,
+            `今日の予定に入れましたが、${formatDate(w.date)} の元の予定は残っています。必要に応じて見送りにしてください`,
           ),
         );
         return;

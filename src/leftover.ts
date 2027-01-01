@@ -40,7 +40,3 @@ export const pickLeftover = (
   }
   return null;
 };
-
-/** YYYY-MM-DD を「M/D」にする */
-export const shortDate = (date: string): string =>
-  `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
