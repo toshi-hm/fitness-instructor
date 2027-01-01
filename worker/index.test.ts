@@ -1170,6 +1170,172 @@ test("ワークアウト: 同じ HealthKit ID の同時送信では1件だけ保
   expect((await sendRuns(RUN)).body.message).not.toContain("ワークアウト");
 });
 
+test.each(["planned", "done"] as const)(
+  "ワークアウト: 照合直後に種目を手入力で変更した記録を上書きしない (%s)",
+  async (status) => {
+    const { body } = await call<{ id: string }>("app", "POST", "workouts", {
+      date: DATE,
+      title: "ランニング",
+      minutes: 20,
+      status,
+      exercises: [{ name: "ランニング" }],
+    });
+    afterSelect = async (sql) => {
+      if (!sql.includes("SELECT id, date, title, exercises, status FROM workouts")) return;
+      afterSelect = null;
+      expect(
+        (
+          await call("app", "PATCH", `workouts/${body.id}`, {
+            title: "散歩",
+            exercises: [{ name: "散歩" }],
+          })
+        ).status,
+      ).toBe(200);
+    };
+    expect((await sendRuns(RUN)).status).toBe(200);
+    const workouts = (await getDay()).workouts;
+    expect(workouts).toHaveLength(2);
+    expect(workouts.find((w) => w.id === body.id)).toMatchObject({
+      title: "散歩",
+      status,
+      minutes: 20,
+      exercises: [{ name: "散歩" }],
+    });
+    await sendRuns(RUN);
+    expect((await getDay()).workouts).toHaveLength(2);
+  },
+);
+
+test("ワークアウト: 照合直後に日付を変えた予定は別日のまま残す", async () => {
+  const { body } = await call<{ id: string }>("app", "POST", "workouts", {
+    date: DATE,
+    title: "ランニング",
+    minutes: 20,
+  });
+  const tomorrow = "2099-01-11";
+  afterSelect = async (sql) => {
+    if (!sql.includes("SELECT id, date, title, exercises, status FROM workouts")) return;
+    afterSelect = null;
+    expect(
+      (
+        await call("app", "PUT", `workouts/${body.id}/schedule`, {
+          date: tomorrow,
+          start_time: "07:00",
+          minutes: 20,
+        })
+      ).status,
+    ).toBe(200);
+  };
+  expect((await sendRuns(RUN)).body.message).toContain("ワークアウト 1 件を記録");
+  expect((await getDay()).workouts).toMatchObject([{ status: "done", minutes: 32 }]);
+  const { body: other } = await call<DaysResponse>(
+    "app",
+    "GET",
+    `days?from=${tomorrow}&to=${tomorrow}`,
+  );
+  expect(other.days[0]?.workouts).toMatchObject([{ id: body.id, status: "planned", minutes: 20 }]);
+});
+
+test("ワークアウト: 競合後も実施済みの手入力を予定より優先する", async () => {
+  await call("app", "POST", "workouts", {
+    date: DATE,
+    title: "ランニング",
+    minutes: 20,
+  });
+  const { body: manual } = await call<{ id: string }>("app", "POST", "workouts", {
+    date: DATE,
+    title: "ランニング",
+    status: "done",
+    minutes: 30,
+  });
+  const second = { ...RUN, id: RUN.id.replace("A", "B") };
+  afterSelect = async (sql) => {
+    if (!sql.includes("SELECT id, date, title, exercises, status FROM workouts")) return;
+    afterSelect = null;
+    expect((await sendRuns(second)).status).toBe(200);
+    expect(
+      (
+        await call("app", "POST", "workouts", {
+          date: DATE,
+          title: "ジョギング",
+          status: "done",
+          minutes: 40,
+        })
+      ).status,
+    ).toBe(201);
+  };
+  expect((await sendRuns(RUN)).body.message).not.toContain("ワークアウト");
+  const workouts = (await getDay()).workouts;
+  expect(workouts).toHaveLength(3);
+  expect(workouts.find((w) => w.id === manual.id)).toMatchObject({ status: "done", minutes: 30 });
+  expect(workouts.find((w) => w.title === "ジョギング")).toMatchObject({
+    status: "done",
+    minutes: 40,
+  });
+  expect(workouts.filter((w) => w.status === "planned")).toHaveLength(1);
+});
+
+test.each(["delete", "skip"] as const)(
+  "ワークアウト: 照合直後にユーザーが候補を削除・中止しても別の実施を記録する (%s)",
+  async (action) => {
+    const { body } = await call<{ id: string }>("app", "POST", "workouts", {
+      date: DATE,
+      title: "ランニング",
+      minutes: 20,
+    });
+    afterSelect = async (sql) => {
+      if (!sql.includes("SELECT id, date, title, exercises, status FROM workouts")) return;
+      afterSelect = null;
+      const changed =
+        action === "delete"
+          ? await call("app", "DELETE", `workouts/${body.id}`)
+          : await call("app", "PATCH", `workouts/${body.id}`, { status: "skipped" });
+      expect(changed.status).toBe(200);
+    };
+    expect((await sendRuns(RUN)).body.message).toContain("ワークアウト 1 件を記録");
+    const workouts = (await getDay()).workouts;
+    expect(workouts.filter((w) => w.status === "done")).toMatchObject([{ minutes: 32 }]);
+    expect(workouts.find((w) => w.id === body.id)?.status).toBe(
+      action === "delete" ? undefined : "skipped",
+    );
+  },
+);
+
+test("ワークアウト: 並行送信で最初の照合先を取られたら次の予定を実施済みにする", async () => {
+  for (let i = 0; i < 2; i++) {
+    await call("app", "POST", "workouts", {
+      date: DATE,
+      title: "ランニング",
+      minutes: 20,
+      exercises: [{ name: "ランニング" }],
+    });
+  }
+  const second = { ...RUN, id: RUN.id.replace("A", "B"), minutes: 45 };
+  afterSelect = async (sql) => {
+    if (!sql.includes("SELECT id, date, title, exercises, status FROM workouts")) return;
+    afterSelect = null;
+    expect((await sendRuns(second)).status).toBe(200);
+  };
+  expect((await sendRuns(RUN)).status).toBe(200);
+  const workouts = (await getDay()).workouts;
+  expect(workouts).toHaveLength(2);
+  expect(workouts.every((w) => w.status === "done")).toBe(true);
+  expect(workouts.map((w) => w.minutes).toSorted()).toEqual([32, 45]);
+});
+
+test("ワークアウト: 並行送信による登録直後に削除しても同じIDの再送で復活しない", async () => {
+  await call("app", "POST", "workouts", { date: DATE, title: "ランニング", minutes: 20 });
+  afterSelect = async (sql) => {
+    if (!sql.includes("SELECT id, date, title, exercises, status FROM workouts")) return;
+    afterSelect = null;
+    expect((await sendRuns(RUN)).status).toBe(200);
+    const [run] = (await getDay()).workouts;
+    expect((await call("app", "DELETE", `workouts/${run?.id}`)).status).toBe(200);
+  };
+  expect((await sendRuns(RUN)).body.message).not.toContain("ワークアウト");
+  expect((await getDay()).workouts).toEqual([]);
+});
+
 const MY_MENU = {
   title: "いつもの筋トレ",
   minutes: 20,

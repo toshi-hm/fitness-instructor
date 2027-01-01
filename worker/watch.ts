@@ -50,18 +50,20 @@ interface Row {
  */
 export const importWorkouts = async (env: Env, items: z.output<typeof watchWorkoutsSchema>) => {
   if (items.length === 0) return 0;
-  const [imported, existing] = await Promise.all([
-    env.DB.prepare("SELECT id, workout_id FROM imported_workouts").all<{
-      id: string;
-      workout_id: string;
-    }>(),
-    env.DB.prepare(
-      `SELECT id, date, title, exercises, status FROM workouts
+  const readCandidates = () =>
+    Promise.all([
+      env.DB.prepare("SELECT id, workout_id FROM imported_workouts").all<{
+        id: string;
+        workout_id: string;
+      }>(),
+      env.DB.prepare(
+        `SELECT id, date, title, exercises, status FROM workouts
        WHERE status != 'skipped' AND date IN (SELECT value FROM json_each(?))`,
-    )
-      .bind(JSON.stringify([...new Set(items.map((w) => w.start.slice(0, 10)))]))
-      .all<Row>(),
-  ]);
+      )
+        .bind(JSON.stringify([...new Set(items.map((w) => w.start.slice(0, 10)))]))
+        .all<Row>(),
+    ]);
+  let [imported, existing] = await readCandidates();
   const seen = new Set(imported.results.map((r) => r.id));
   const linked = new Set(imported.results.map((r) => r.workout_id));
   let saved = 0;
@@ -71,58 +73,86 @@ export const importWorkouts = async (env: Env, items: z.output<typeof watchWorko
     const date = w.start.slice(0, 10);
     const names: readonly string[] = NAMES[w.type];
     const name = NAMES[w.type][0];
-    const same = existing.results.filter((row) => {
-      if (row.date !== date || linked.has(row.id)) return false;
-      const exercises: Exercise[] = JSON.parse(row.exercises);
-      if (exercises.length === 0) return names.some((n) => row.title.includes(n));
-      // ほかの種目もある予定は、全部を終えたとは限らない
-      if (row.status !== "done" && exercises.length > 1) return false;
-      return exercises.some((e) => names.includes(e.name));
-    });
-    const match = same.find((row) => row.status === "done") ?? same[0];
-    if (match) linked.add(match.id);
     const km = w.distance_km ? Number(w.distance_km.toFixed(2)) : 0;
     const exercises = JSON.stringify([{ name, ...(km && { note: `${km}km` }) }]);
-    // 同じ HealthKit ID の再送を除外し、照合先が別のワークアウトに取られていないことを
-    // 同じトランザクションで確かめる。照合できなくなった新しい記録は独立して保存する。
     const isNew = "NOT EXISTS (SELECT 1 FROM imported_workouts WHERE id = ?)";
     const unlinked = "NOT EXISTS (SELECT 1 FROM imported_workouts WHERE workout_id = ?)";
-    const update =
-      match && match.status !== "done"
+    // 候補が他の送信や編集で変わったら、現在の照合先を再評価する。
+    // 競合が続いたときは取り込み済みとせず失敗を返すので、再送しても記録を失わない。
+    let finished = false;
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const same = existing.results.filter((row) => {
+        if (row.date !== date || linked.has(row.id)) return false;
+        const exercises: Exercise[] = JSON.parse(row.exercises);
+        if (exercises.length === 0) return names.some((n) => row.title.includes(n));
+        // ほかの種目もある予定は、全部を終えたとは限らない
+        if (row.status !== "done" && exercises.length > 1) return false;
+        return exercises.some((e) => names.includes(e.name));
+      });
+      const match = same.find((row) => row.status === "done") ?? same[0];
+      if (!match) {
+        const id = crypto.randomUUID();
+        const save = env.DB.prepare(
+          `INSERT INTO workouts (id, date, title, start_time, minutes, kcal, exercises, status, note)
+           SELECT ?, ?, ?, ?, ?, ?, ?, 'done', 'Apple Watch の記録' WHERE ${isNew}`,
+        ).bind(id, date, name, w.start.slice(11, 16), w.minutes, w.kcal, exercises, w.id);
+        const link = env.DB.prepare(
+          "INSERT OR IGNORE INTO imported_workouts (id, workout_id) SELECT ?, id FROM workouts WHERE id = ?",
+        ).bind(w.id, id);
+        const result = await env.DB.batch([save, link]);
+        saved += result[0]?.meta.changes ?? 0;
+        finished = true;
+        break;
+      }
+      const wasDone = match.status === "done";
+      // 「ランニング3km」のような予定の題名は、実際の距離と食い違うことがある
+      const title = wasDone || !/\d\s*(?:km|㎞|キロ)/i.test(match.title) ? match.title : name;
+      const update = !wasDone
         ? env.DB.prepare(
             `UPDATE workouts SET status = 'done', title = ?, minutes = ?, kcal = COALESCE(?, kcal),
              start_time = COALESCE(start_time, ?), exercises = ?
-           WHERE id = ? AND status IN ('proposed', 'planned') AND ${isNew} AND ${unlinked}`,
+             WHERE id = ? AND date = ? AND title = ? AND exercises = ? AND status = ?
+               AND ${isNew} AND ${unlinked}`,
           ).bind(
-            // 「ランニング3km」のような予定の題名は、実際の距離と食い違うことがある
-            /\d\s*(?:km|㎞|キロ)/i.test(match.title) ? name : match.title,
+            title,
             w.minutes,
             w.kcal,
             w.start.slice(11, 16),
             exercises,
             match.id,
+            match.date,
+            match.title,
+            match.exercises,
+            match.status,
             w.id,
             match.id,
           )
         : null;
-    const linkMatch = match
-      ? env.DB.prepare(
-          `INSERT OR IGNORE INTO imported_workouts (id, workout_id)
-           SELECT ?, id FROM workouts WHERE id = ? AND status = 'done' AND ${unlinked}`,
-        ).bind(w.id, match.id, match.id)
-      : null;
-    const id = crypto.randomUUID();
-    const save = env.DB.prepare(
-      `INSERT INTO workouts (id, date, title, start_time, minutes, kcal, exercises, status, note)
-       SELECT ?, ?, ?, ?, ?, ?, ?, 'done', 'Apple Watch の記録' WHERE ${isNew}`,
-    ).bind(id, date, name, w.start.slice(11, 16), w.minutes, w.kcal, exercises, w.id);
-    const link = env.DB.prepare(
-      "INSERT OR IGNORE INTO imported_workouts (id, workout_id) SELECT ?, id FROM workouts WHERE id = ?",
-    ).bind(w.id, id);
-    const prefix = [update, linkMatch].filter((statement) => statement !== null);
-    const result = await env.DB.batch([...prefix, save, link]);
-    saved +=
-      (update ? (result[0]?.meta.changes ?? 0) : 0) + (result[prefix.length]?.meta.changes ?? 0);
+      // 同一トランザクションで、照合時の内容（予定なら更新後の内容）に一致する
+      // 実施済み記録だけをリンクする。削除済みのIDも再送で復活させない。
+      const linkMatch = env.DB.prepare(
+        `INSERT OR IGNORE INTO imported_workouts (id, workout_id)
+         SELECT ?, id FROM workouts WHERE id = ? AND date = ? AND title = ? AND exercises = ?
+           AND status = 'done' AND ${unlinked}`,
+      ).bind(w.id, match.id, match.date, title, wasDone ? match.exercises : exercises, match.id);
+      const result = await env.DB.batch(update ? [update, linkMatch] : [linkMatch]);
+      if (result[update ? 1 : 0]?.meta.changes) {
+        linked.add(match.id);
+        saved += update ? (result[0]?.meta.changes ?? 0) : 0;
+        finished = true;
+        break;
+      }
+      [imported, existing] = await readCandidates();
+      for (const row of imported.results) {
+        seen.add(row.id);
+        linked.add(row.workout_id);
+      }
+      if (imported.results.some((row) => row.id === w.id)) {
+        finished = true;
+        break;
+      }
+    }
+    if (!finished) throw new Error("Watch workout matching repeatedly conflicted");
   }
   return saved;
 };
