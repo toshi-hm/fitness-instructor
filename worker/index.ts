@@ -9,6 +9,9 @@ import {
   healthPatchSchema,
   loginSchema,
   mealPatchSchema,
+  type MyMenu,
+  myMenuSchema,
+  myMenuTitleSchema,
   newWorkoutSchema,
   type PlanExercises,
   planExercisesSchema,
@@ -341,6 +344,77 @@ const route = async (req: Request, env: Env, url: URL, role: Role): Promise<Resp
 
   if (role !== "app") throw new HttpError(403, "Not allowed for agents");
   switch (key) {
+    case "GET my-menus": {
+      const value = await env.DB.prepare(
+        "SELECT value FROM settings WHERE key = 'my_menus'",
+      ).first<string>("value");
+      return json({ menus: Object.values(JSON.parse(value ?? "{}") as Record<string, MyMenu>) });
+    }
+    case "POST my-menus": {
+      const menu = await readBody(req, myMenuSchema);
+      const newId = crypto.randomUUID();
+      // null と省略、入力したキーの順番によらず同じ種目として比べる
+      const exercises = menu.exercises.map((e) => ({
+        name: e.name,
+        sets: e.sets ?? null,
+        reps: e.reps ?? null,
+        weight_kg: e.weight_kg ?? null,
+        minutes: e.minutes ?? null,
+        note: e.note ?? null,
+      }));
+      const entry = JSON.stringify({ ...menu, exercises, id: newId });
+      const { meta } = await env.DB.prepare(
+        `
+        INSERT INTO settings (key, value) VALUES ('my_menus', json_object(?, json(?)))
+        ON CONFLICT(key) DO UPDATE SET value = json_set(settings.value, ?, json(?))
+        WHERE (SELECT count(*) FROM json_each(settings.value)) < 30
+          AND NOT EXISTS (SELECT 1 FROM json_each(settings.value)
+            WHERE json_extract(value, '$.minutes') = ?
+              AND json_extract(value, '$.kcal') IS ?
+              AND json_extract(value, '$.exercises') = json(?)
+              AND (json_array_length(json_extract(value, '$.exercises')) > 0
+                OR json_extract(value, '$.title') = ?))
+      `,
+      )
+        .bind(
+          newId,
+          entry,
+          `$."${newId}"`,
+          entry,
+          menu.minutes,
+          menu.kcal,
+          JSON.stringify(exercises),
+          menu.title,
+        )
+        .run();
+      if (meta.changes === 0)
+        throw new HttpError(409, "同じ内容は保存済みです。または上限の30件に達しています");
+      return json({ id: newId }, 201);
+    }
+    case "PATCH my-menus :id": {
+      const menuId = z.uuid().parse(id);
+      const { title } = await readBody(req, myMenuTitleSchema);
+      const path = `$."${menuId}"`;
+      const { meta } = await env.DB.prepare(
+        `UPDATE settings SET value = json_set(value, ?, ?)
+        WHERE key = 'my_menus' AND json_type(value, ?) = 'object'`,
+      )
+        .bind(`${path}.title`, title, path)
+        .run();
+      if (meta.changes === 0) throw new HttpError(404, "メニューが見つかりません");
+      return json({ ok: true });
+    }
+    case "DELETE my-menus :id": {
+      const path = `$."${z.uuid().parse(id)}"`;
+      const { meta } = await env.DB.prepare(
+        `UPDATE settings SET value = json_remove(value, ?)
+        WHERE key = 'my_menus' AND json_type(value, ?) = 'object'`,
+      )
+        .bind(path, path)
+        .run();
+      if (meta.changes === 0) throw new HttpError(404, "メニューが見つかりません");
+      return json({ ok: true });
+    }
     case "POST workouts": {
       const w = await readBody(req, newWorkoutSchema);
       const newId = crypto.randomUUID();
