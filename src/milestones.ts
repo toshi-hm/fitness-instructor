@@ -17,8 +17,10 @@ export interface MilestoneCategory {
   title: string;
   icon: string;
   unit: string;
-  /** 表示用の現在値（続いた週は今の連続週数、時間は 0.1 時間単位で切り捨て） */
+  /** 表示用の現在値（続いた週は今の連続週数、時間は端数を minutes に分ける） */
   current: number;
+  /** 合計時間の、1時間に満たない分 */
+  minutes?: number;
   /** 次の節目。すべて達成済みなら null */
   next: {
     label: string;
@@ -177,8 +179,8 @@ export const milestones = (days: WorkoutDay[], end: string): MilestoneSummary =>
       title: "合計時間",
       icon: ICON.time,
       unit: "時間",
-      // 切り捨てて、達成前に次の節目の数字に見えないようにする
-      current: Math.floor((totalMinutes / 60) * 10) / 10,
+      current: Math.floor(totalMinutes / 60),
+      minutes: totalMinutes % 60,
       next: nextHour
         ? {
             label: nextHour.label,
