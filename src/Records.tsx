@@ -466,12 +466,12 @@ const BodyTile = ({
       title="体重・体組成"
       icon={ICON.weight}
       summary={
-        <span className="grid w-full gap-2">
+        <span className="grid w-full grid-cols-1 gap-2">
           <Chart {...weight} mini />
           {summaryNote && (
             <span className="text-note text-sub">
               <Stat icon={ICON.goal} label="目標体重の目安">
-                {summaryNote}
+                <span className="whitespace-normal">{summaryNote}</span>
               </Stat>
             </span>
           )}
