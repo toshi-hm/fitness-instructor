@@ -7,6 +7,7 @@ import { addDays, formatDate, today, useHistory, useRecentDays } from "./api.ts"
 import { BestTile } from "./BestTile.tsx";
 import { Chart } from "./Chart.tsx";
 import { ErrorText } from "./ErrorText.tsx";
+import { HistorySearch } from "./HistorySearch.tsx";
 import { ICON } from "./icons.ts";
 import { muscleBalance } from "./muscleBalance.ts";
 import {
@@ -154,6 +155,16 @@ const ActivityTile = ({ onOpenDay }: OpenDay) => {
           </Accordion>
           {!result.hasRecords && (
             <p className="text-sm text-sub">運動を実施すると、ここに運動した日が並びます。</p>
+          )}
+          {history && history.length > 0 && (
+            <HistorySearch
+              history={history}
+              renderDate={(date) => (
+                <DateButton date={date} onOpenDay={onOpenDay}>
+                  <time dateTime={date}>{date}</time>
+                </DateButton>
+              )}
+            />
           )}
           {activeDays.length > 0 && (
             <section className="grid gap-2">

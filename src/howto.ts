@@ -2527,7 +2527,7 @@ export const HOW_TO: HowTo[] = [
   },
 ];
 
-const normalize = (name: string) =>
+export const normalize = (name: string) =>
   name
     .normalize("NFKC")
     // カタカナをひらがなにそろえる（文字コードの差は 0x60）

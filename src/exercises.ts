@@ -5,6 +5,14 @@ import { parseRestSeconds } from "./shorten.ts";
 
 export const EFFORTS = ["楽だった", "ちょうどよい", "きつかった"];
 
+/** 同じ内容でもう 1 件作るときに引き継ぐもの */
+export const copyOf = ({ title, minutes, kcal, exercises }: Workout) => ({
+  title,
+  minutes,
+  kcal,
+  exercises,
+});
+
 /** 分（小数も可）をいちばん近い秒に丸める */
 export const holdSeconds = (minutes: number) => Math.max(1, Math.round(minutes * 60));
 
