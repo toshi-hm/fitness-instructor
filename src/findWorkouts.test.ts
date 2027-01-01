@@ -76,3 +76,27 @@ test("該当なしは空配列を返す", () => {
   expect(findWorkouts(SAMPLE, "水泳")).toEqual([]);
   expect(findWorkouts(SAMPLE, "腕立て伏せ ゆっくり")).toEqual([]);
 });
+
+test("題名とメモはかっこの中身も含めて見つかる", () => {
+  const list = [
+    workout({
+      id: "parens-title",
+      date: "2026-04-12",
+      title: "ランニング（雨）",
+      exercises: [{ name: "ランニング", minutes: 20, note: "公園(夜)" }],
+      note: "ペース控えめ（5分半）",
+    }),
+  ];
+  expect(findWorkouts(list, "雨").map((w) => w.id)).toEqual(["parens-title"]);
+  expect(findWorkouts(list, "夜").map((w) => w.id)).toEqual(["parens-title"]);
+  expect(findWorkouts(list, "5分半").map((w) => w.id)).toEqual(["parens-title"]);
+});
+
+test("英字の大文字と小文字を区別しない", () => {
+  const list = [
+    workout({ id: "hiit", date: "2026-04-15", title: "HIIT" }),
+    workout({ id: "run", date: "2026-04-14", title: "ランニング3km" }),
+  ];
+  expect(findWorkouts(list, "hiit").map((w) => w.id)).toEqual(["hiit"]);
+  expect(findWorkouts(list, "3KM").map((w) => w.id)).toEqual(["run"]);
+});
