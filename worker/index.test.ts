@@ -1557,21 +1557,52 @@ test("workout-days: 300件を超えても全期間の実施済みだけを日付
   expect((await call("none", "GET", "workout-days")).status).toBe(401);
   expect((await call("health", "GET", "workout-days")).status).toBe(403);
 
-  const appRes = await call<{ days: { date: string; minutes: number }[] }>(
-    "app",
-    "GET",
-    "workout-days",
-  );
+  const appRes = await call<{
+    days: { date: string; minutes: number }[];
+    earliest_date: string | null;
+  }>("app", "GET", "workout-days");
   expect(appRes.status).toBe(200);
   expect(appRes.body.days).toHaveLength(305);
   expect(appRes.body.days[0]).toEqual({ date: "2025-01-01", minutes: 35 });
   expect(appRes.body.days.at(-1)).toEqual({ date: "2025-11-01", minutes: 20 });
+  expect(appRes.body.earliest_date).toBe("2025-01-01");
 
-  const museRes = await call<{ days: { date: string; minutes: number }[] }>(
-    "muse",
+  const museRes = await call<{
+    days: { date: string; minutes: number }[];
+    earliest_date: string | null;
+  }>("muse", "GET", "workout-days");
+  expect(museRes.status).toBe(200);
+  expect(museRes.body.days).toHaveLength(305);
+  expect(museRes.body.earliest_date).toBe("2025-01-01");
+});
+
+test("workout-days: earliest_date は実施済み運動と体重の最古日を返し、記録がなければ null", async () => {
+  const empty = await call<{ days: unknown[]; earliest_date: string | null }>(
+    "app",
     "GET",
     "workout-days",
   );
-  expect(museRes.status).toBe(200);
-  expect(museRes.body.days).toHaveLength(305);
+  expect(empty.body).toEqual({ days: [], earliest_date: null });
+
+  // 体重が null の体調行は対象外、体重がある行だけを対象にする
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO health (date, sleep_hours) VALUES ('2024-01-01', 7)"),
+    env.DB.prepare("INSERT INTO health (date, weight_kg) VALUES ('2024-06-15', 65.2)"),
+    env.DB.prepare("INSERT INTO health (date, weight_kg) VALUES ('2028-01-01', 60.0)"),
+  ]);
+  const weightOnly = await call<{ days: unknown[]; earliest_date: string | null }>(
+    "app",
+    "GET",
+    "workout-days",
+  );
+  expect(weightOnly.body).toEqual({ days: [], earliest_date: "2024-06-15" });
+
+  await env.DB.prepare(
+    "INSERT INTO workouts (id, date, title, minutes, kcal, status) VALUES ('w-old', '2024-03-10', 'ラン', 20, 150, 'done')",
+  ).run();
+  const withOlderWorkout = await call<{
+    days: { date: string; minutes: number }[];
+    earliest_date: string | null;
+  }>("app", "GET", "workout-days");
+  expect(withOlderWorkout.body.earliest_date).toBe("2024-03-10");
 });

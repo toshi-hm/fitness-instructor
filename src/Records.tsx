@@ -13,6 +13,7 @@ import { HistorySearch } from "./HistorySearch.tsx";
 import { GROUPS } from "./howto.ts";
 import { ICON } from "./icons.ts";
 import { MilestoneTile } from "./MilestoneTile.tsx";
+import { MonthTile } from "./MonthTile.tsx";
 import { muscleBalance } from "./muscleBalance.ts";
 import { type HowToFilter, musclesFromGroups } from "./muscles.ts";
 import { showToast } from "./toast.ts";
@@ -724,6 +725,7 @@ export const Records = ({ onOpenDay, onOpenHowTo }: OpenDay & OpenHowTo) => {
             />
             <MilestoneTile />
             <WeekCompareTile />
+            <MonthTile onOpenHowTo={onOpenHowTo} />
           </div>
           <Modal title="日ごとの表" open={table} onClose={() => setTable(false)}>
             {table && (

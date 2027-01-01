@@ -121,12 +121,32 @@ export interface WorkoutDay {
   minutes: number;
 }
 
+export interface WorkoutDaysResponse {
+  days: WorkoutDay[];
+  earliest_date: string | null;
+}
+
+const workoutDaysQuery = () => ({
+  queryKey: ["days", "workout-days"] as const,
+  queryFn: () => request<WorkoutDaysResponse>("GET", "workout-days"),
+});
+
 /** 全期間の実施済み運動の日別合計。記録の変更で一緒に読み直すよう、キーは days で始める */
 export const useWorkoutDays = () =>
   useQuery({
-    queryKey: ["days", "workout-days"],
-    queryFn: () => request<{ days: WorkoutDay[] }>("GET", "workout-days"),
+    ...workoutDaysQuery(),
     select: (data) => data.days,
+  });
+
+/** 全期間の実施済み運動の日別合計と、運動・体重の最も古い日付 */
+export const useWorkoutDaysWithEarliest = () => useQuery(workoutDaysQuery());
+
+/** 指定期間の日ごとの記録（API は 1 回 31 日まで） */
+export const useDaysRange = (from: string, to: string) =>
+  useQuery<DaysResponse>({
+    queryKey: ["days", from, to],
+    queryFn: ({ signal }) =>
+      request<DaysResponse>("GET", `days?from=${from}&to=${to}`, undefined, signal),
   });
 
 /** 今日までの length 日分。API は 1 回 31 日までなので 30 日ずつ読む */
