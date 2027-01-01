@@ -3,8 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import type { Workout } from "../shared/schema.ts";
 import { addDays, formatDate, today, useAction, useDays } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
+import { ICON } from "./icons.ts";
 import { showToast } from "./toast.ts";
-import { Accordion } from "./ui.tsx";
+import { Accordion, Amount, Icon, Stat } from "./ui.tsx";
 import { assignWeek, pendingWeek, saveWeek } from "./weekPlan.ts";
 
 export const WeekPlan = ({
@@ -106,9 +107,9 @@ export const WeekPlan = ({
   return (
     <Accordion title="1週間分をまとめて入れる">
       <div className="grid gap-2">
-        <p className="text-xs text-sub">今日から7日間で、運動する日を選んでください。</p>
+        <p className="text-note text-sub">運動する日を選んでください。</p>
         {!history && (
-          <p className="text-xs text-sub">履歴が読めるまでは、メニューの並び順で選びます。</p>
+          <p className="text-note text-sub">履歴が読めるまでは、メニューの並び順で選びます。</p>
         )}
         {!ready && !days.isError && (
           <p role="status" className="text-sm">
@@ -122,10 +123,11 @@ export const WeekPlan = ({
           return (
             <label
               key={date}
-              className="flex min-h-12 items-center gap-2 rounded-2xl bg-soft p-2 text-sm"
+              className={`flex min-h-12 items-center gap-4 rounded-2xl px-4 py-2 text-sm ${blocked ? "" : "bg-soft"}`}
             >
               <input
                 type="checkbox"
+                className="size-6 shrink-0 accent-accent"
                 checked={!blocked && selected.includes(date)}
                 disabled={!ready || busy || blocked || submitted !== null}
                 onChange={(e) =>
@@ -134,18 +136,33 @@ export const WeekPlan = ({
                   )
                 }
               />
-              <span className="grid min-w-0 gap-2">
+              <span className="grid min-w-0 flex-1">
                 <span className="font-bold">{formatDate(date)}</span>
-                <span className="text-xs text-sub">
+                <span className="truncate text-note text-sub">
                   {added
                     ? "登録済み"
                     : blocked
                       ? "運動があるため選べません"
-                      : menu
-                        ? `${menu.title}・${menu.minutes}分`
-                        : "休む日"}
+                      : (menu?.title ?? "休む日")}
                 </span>
               </span>
+              {added ? (
+                <span className="text-accent">
+                  <Icon path={ICON.check} />
+                </span>
+              ) : blocked ? (
+                <span className="text-sub">
+                  <Icon path={ICON.exercise} />
+                </span>
+              ) : menu ? (
+                <Stat icon={ICON.time} label="時間">
+                  <Amount value={menu.minutes} unit="分" />
+                </Stat>
+              ) : (
+                <span className="text-sub">
+                  <Icon path={ICON.sleep} />
+                </span>
+              )}
             </label>
           );
         })}

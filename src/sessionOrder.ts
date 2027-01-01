@@ -40,6 +40,21 @@ export const nextExerciseAfterSet = (
   return null;
 };
 
+/** いまの種目の次に行う、別の種目。残っていなければ null */
+export const upcomingExerciseIndex = (
+  exercises: Exercise[],
+  done: number[],
+  index: number,
+  order: SessionOrder,
+): number | null => {
+  const start = order === "circuit" ? index + 1 : 0;
+  return (
+    exercises
+      .map((_, offset) => (start + offset) % exercises.length)
+      .find((i) => i !== index && hasRemaining(exercises[i], done[i])) ?? null
+  );
+};
+
 export type AutoNextTarget =
   | { kind: "hold"; index: number; set: number; minutes: number }
   | {

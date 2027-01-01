@@ -19,6 +19,7 @@ import {
 } from "./exercises.ts";
 import { findHowTo } from "./howto.ts";
 import { ExerciseName, MovingFigure } from "./HowTo.tsx";
+import { ICON } from "./icons.ts";
 import { clearSessionProgress } from "./leftover.ts";
 import { exerciseLevel } from "./levels.ts";
 import { type SessionOrder, setPrefs, usePrefs } from "./prefs.ts";
@@ -27,6 +28,7 @@ import {
   currentExerciseIndex,
   nextAutoStart,
   nextExerciseAfterSet,
+  upcomingExerciseIndex,
 } from "./sessionOrder.ts";
 import {
   appendExercise,
@@ -38,7 +40,18 @@ import {
 import { exerciseRestSeconds } from "./shorten.ts";
 import { buildSwappedExercise, swapCandidates } from "./swapExercise.ts";
 import { showToast } from "./toast.ts";
-import { Accordion, CountUp, Icon, Ring, Segmented, Slider, Switch } from "./ui.tsx";
+import {
+  Amount,
+  CountUp,
+  Icon,
+  Menu,
+  Modal,
+  Ring,
+  Segmented,
+  Slider,
+  Stat,
+  Switch,
+} from "./ui.tsx";
 import {
   holdCue,
   nextExerciseCue,
@@ -146,7 +159,7 @@ const ExerciseGuide = ({ title, items }: { title: string; items: GuideItem[] }) 
   const id = useId();
   if (items.length === 0) return null;
   return (
-    <section className="panel grid gap-2">
+    <section className="panel grid gap-2 py-2 md:py-2">
       <button
         type="button"
         className="flex min-h-12 w-full items-center justify-between gap-4 text-left text-sm font-semibold"
@@ -158,11 +171,11 @@ const ExerciseGuide = ({ title, items }: { title: string; items: GuideItem[] }) 
           {title}（{items.length}種目）
         </span>
         <span className={`transition duration-300 ease-spring ${open ? "rotate-180" : ""}`}>
-          <Icon path="M6 9l6 6 6-6" />
+          <Icon path={ICON.expand} />
         </span>
       </button>
       {open && (
-        <ul id={id} className="grid gap-4 pt-2">
+        <ul id={id} className="grid gap-4 py-2">
           {items.map(({ howTo, seconds }) => (
             <li key={howTo.name} className="flex items-center gap-4">
               <div className="w-24 shrink-0">
@@ -172,7 +185,7 @@ const ExerciseGuide = ({ title, items }: { title: string; items: GuideItem[] }) 
                 <span className="text-sm">
                   <ExerciseName name={howTo.name} />
                 </span>
-                <span className="num text-xs text-sub">
+                <span className="num text-note text-sub">
                   {howTo.dose.startsWith("左右") ? `左右 ${seconds}秒` : `${seconds}秒`}
                 </span>
               </div>
@@ -195,7 +208,7 @@ export const EffortChoice = ({ value = null }: { value?: number | null }) => (
 
 /** 記録の前に、終えたことが伝わる印 */
 const Celebration = () => (
-  <svg viewBox="0 0 120 120" className="mx-auto size-32 fill-none" aria-hidden="true">
+  <svg viewBox="0 0 120 120" className="mx-auto size-24 fill-none" aria-hidden="true">
     {Array.from({ length: 12 }, (_, i) => (
       <line
         key={i}
@@ -230,7 +243,7 @@ const Stepper = ({
   step,
   min,
   max,
-  disabled,
+  large = false,
   onChange,
 }: {
   label: string;
@@ -238,45 +251,115 @@ const Stepper = ({
   step: number;
   min: number;
   max: number;
-  disabled?: boolean;
+  /** 離れて見る数字（回数）に使う */
+  large?: boolean;
   onChange: (value: number | null) => void;
 }) => {
   const set = (next: number) => onChange(next < min ? null : Math.min(max, next));
   return (
-    <div className="grid gap-2">
-      <span className="text-xs text-sub">{label}</span>
+    <div className="grid min-w-0 flex-1">
+      <span className="text-center text-note text-sub">{label}</span>
       <div className="flex items-center rounded-full border border-line bg-panel/70">
         <button
           type="button"
-          className="size-12 shrink-0 text-xl disabled:opacity-40"
+          className={`grid shrink-0 place-items-center ${large ? "size-16" : "size-12"}`}
           aria-label={`${label}を減らす`}
-          disabled={disabled}
           onClick={() => set((value ?? 0) - step)}
         >
-          −
+          <Icon path={ICON.minus} />
         </button>
         <input
-          className="num w-full min-w-0 bg-transparent text-center text-xl font-bold disabled:opacity-40"
+          className={`num w-full min-w-0 bg-transparent text-center font-bold ${large ? "text-5xl" : "text-figure"}`}
           type="number"
           inputMode={step % 1 === 0 ? "numeric" : "decimal"}
           aria-label={label}
           value={value ?? ""}
-          disabled={disabled}
           onChange={(e) => set(e.target.value === "" ? min - 1 : Number(e.target.value))}
         />
         <button
           type="button"
-          className="size-12 shrink-0 text-xl disabled:opacity-40"
+          className={`grid shrink-0 place-items-center ${large ? "size-16" : "size-12"}`}
           aria-label={`${label}を増やす`}
-          disabled={disabled}
           onClick={() => set((value ?? 0) + step)}
         >
-          ＋
+          <Icon path={ICON.add} />
         </button>
       </div>
     </div>
   );
 };
+
+/** 離れて見る残り時間と回数。unit は数字の下に添える */
+const Dial = ({
+  label,
+  value,
+  unit = "",
+  ratio,
+  wide = false,
+}: {
+  label: string;
+  value: string;
+  unit?: string;
+  ratio: number;
+  wide?: boolean;
+}) => (
+  <div className={`shrink-0 ${wide ? "w-56 short:w-44" : "w-44 short:w-36"}`}>
+    <Ring ratio={ratio}>
+      <span className="block text-body font-semibold text-sub">{label}</span>
+      <p role="timer" className="num font-bold">
+        {/* 1時間を超える時計は、輪に収まるよう小さくする */}
+        <span
+          className={`block leading-none ${value.length > 5 ? "text-4xl" : wide ? "text-6xl short:text-5xl" : "text-5xl short:text-4xl"}`}
+        >
+          {value}
+        </span>
+        {unit && <span className="text-body text-sub">{unit}</span>}
+      </p>
+    </Ring>
+  </div>
+);
+
+/** いまの種目を替える・外す操作。ふだんは閉じておく */
+const ChangeMenu = ({
+  name,
+  original,
+  swaps,
+  removable,
+  onRestore,
+  onSwap,
+  onRemove,
+}: {
+  name: string;
+  /** 替える前の種目名 */
+  original: string | undefined;
+  swaps: { label: string; icon: string; name: string }[];
+  removable: boolean;
+  onRestore: () => void;
+  onSwap: (name: string) => void;
+  onRemove: () => void;
+}) => (
+  <Menu
+    label={`${name}を替える・外す`}
+    icon={ICON.more}
+    items={[
+      ...(original
+        ? [{ label: `元に戻す（${original}）`, icon: ICON.undo, onSelect: onRestore }]
+        : []),
+      ...swaps.map((s) => ({
+        label: `${s.label}（${s.name}）`,
+        icon: s.icon,
+        onSelect: () => onSwap(s.name),
+      })),
+      ...(removable
+        ? [{ label: "外す", icon: ICON.remove, danger: true, onSelect: onRemove }]
+        : []),
+    ]}
+  />
+);
+
+/** 下に留めて、いつでも主な操作を押せるようにする */
+const FOOTER =
+  "glass-float sticky bottom-[max(16px,env(safe-area-inset-bottom))] grid gap-2 rounded-4xl p-4 short:p-2";
 
 export const Session = ({ workout, onClose }: { workout: Workout; onClose: () => void }) => {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -298,6 +381,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
   const { restSeconds, sound, voice, autoNext, order } = usePrefs();
   const [picked, setPicked] = useState<number | null>(null);
   const [finishing, setFinishing] = useState(false);
+  const [configuring, setConfiguring] = useState(false);
   const [swapped, setSwapped] = useState<{ index: number; before: Exercise } | null>(null);
   const [notice, setNotice] = useState<{ id: number; text: string } | null>(null);
   const noticeIdRef = useRef(0);
@@ -601,18 +685,81 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
   );
   // 開いておくのは 1 種目だけ。選んでいなければ、まだ終わっていない最初の種目
   const current = picked ?? currentExerciseIndex(progress.exercises, progress.done, null);
+  // 種目が進んだときや、計測・休憩が始まったときは、いちばん上の大きな数字を見せる
+  const measuringNow = hold !== null;
+  const resting = rest !== null;
+  useEffect(() => {
+    dialog.current?.scrollTo({ top: 0, behavior: "instant" });
+  }, [current, finishing, measuringNow, resting]);
   const left = rest ? rest.end - now : 0;
   const holdLeft = hold ? hold.end - now : 0;
   const repState =
     hold?.phase === "hold" && hold.reps
       ? repProgress(holdLeft, hold.reps.target, hold.reps.repSeconds, hold.reps.sides, null)
       : null;
+  /** 計測中に見せる値。輪と、ほかの種目を開いている間の一覧で使う */
+  const measure = () => {
+    if (!hold) return null;
+    const ratio = holdLeft / (hold.total * 1000);
+    const seconds = (ms: number) => String(Math.max(0, Math.ceil(ms / 1000)));
+    if (hold.phase === "prep")
+      return { label: "準備", value: seconds(holdLeft), unit: "秒", ratio };
+    const set = progress.exercises[hold.index]?.sets ? `${hold.set}セット目` : null;
+    if (!hold.reps || !repState) return { label: set ?? "残り", value: clock(holdLeft), ratio };
+    const repRatio = repState.phaseLeftMs / repState.phaseTotalMs;
+    if (repState.switching)
+      return {
+        label: "反対側へ",
+        value: seconds(repState.phaseLeftMs),
+        unit: "秒",
+        ratio: repRatio,
+      };
+    return {
+      label:
+        hold.reps.sides === 2
+          ? repState.side === 1
+            ? "片側"
+            : "反対側"
+          : hold.reps.repSeconds > REP_SECONDS
+            ? "左右で1回"
+            : (set ?? "回数"),
+      value: String(repState.count),
+      unit: `/ ${hold.reps.target}回`,
+      ratio: repRatio,
+    };
+  };
+  const measured = measure();
+  const currentDone = current === null ? 0 : (progress.done[current] ?? 0);
+  const currentSets = current === null ? 0 : (progress.exercises[current]?.sets ?? 1);
+  const nextSet = currentDone < currentSets ? currentDone + 1 : null;
+  const startTarget =
+    nextSet && !hold ? nextAutoStart(progress.exercises, progress.done, current) : null;
+  const upcoming =
+    current === null
+      ? null
+      : upcomingExerciseIndex(progress.exercises, progress.done, current, order);
+  const upcomingExercise = upcoming === null ? undefined : progress.exercises[upcoming];
   const totalSets = progress.exercises.reduce((n, e) => n + (e.sets ?? 1), 0);
   const doneSets = progress.done.reduce((a, b) => a + b, 0);
   const bests = finishing ? newBests(history, actual) : [];
   const warmup = !finishing && doneSets === 0 && !hold ? selectWarmup(progress.exercises) : [];
   const cooldown = finishing ? selectCooldown(actual) : [];
   const volume = actual.reduce((n, e) => n + (e.weight_kg ?? 0) * (e.reps ?? 0) * (e.sets ?? 1), 0);
+
+  const finish = () => {
+    stopVoice();
+    setHold(null);
+    setRest(null);
+    setFinishing(true);
+  };
+  const stop = () => {
+    stopVoice();
+    setHold(null);
+  };
+  // いまの種目をいちばん上に置く
+  const ordered = progress.exercises
+    .map((e, i) => ({ e, i }))
+    .toSorted((a, b) => Number(b.i === current) - Number(a.i === current));
 
   return (
     <dialog
@@ -627,13 +774,18 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
       }}
     >
       <div
-        className={`mx-auto grid min-h-full max-w-xl gap-4 px-4 pb-4 pt-[max(16px,env(safe-area-inset-top))] ${warmup.length > 0 ? "grid-rows-[auto_auto_1fr_auto]" : "grid-rows-[auto_1fr_auto]"}`}
+        className={`mx-auto grid min-h-full max-w-xl grid-cols-1 gap-4 short:gap-2 px-4 pb-4 pt-[max(16px,env(safe-area-inset-top))] ${warmup.length > 0 ? "grid-rows-[auto_auto_1fr_auto]" : "grid-rows-[auto_1fr_auto]"}`}
       >
-        <header className="flex items-center gap-4">
+        <header className="flex items-center gap-2">
           <div className="grid min-w-0 flex-1 gap-2">
-            <h2 className="truncate text-lg font-bold">{workout.title}</h2>
-            <p className="num text-sm text-sub">
-              経過 {clock(now - progress.startedAt)}、{doneSets} / {totalSets}セット
+            <h2 className="truncate text-body leading-tight font-bold">{workout.title}</h2>
+            <p className="flex gap-4 text-sm leading-tight">
+              <Stat icon={ICON.time} label="経過">
+                <span className="num font-bold">{clock(now - progress.startedAt)}</span>
+              </Stat>
+              <Stat icon={ICON.check} label="終えたセット">
+                <Amount value={`${doneSets} / ${totalSets}`} unit="セット" />
+              </Stat>
             </p>
             <span className="block h-2 overflow-hidden rounded-full bg-line" aria-hidden="true">
               <span
@@ -642,14 +794,24 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
               />
             </span>
           </div>
-          <button type="button" className="btn" onClick={close}>
-            中断する
+          {!finishing && (
+            <button
+              type="button"
+              className="btn-icon"
+              aria-label="運動モードの設定"
+              onClick={() => setConfiguring(true)}
+            >
+              <Icon path={ICON.settings} />
+            </button>
+          )}
+          <button type="button" className="btn-icon" aria-label="中断する" onClick={close}>
+            <Icon path={ICON.close} />
           </button>
         </header>
 
         {finishing ? (
           <form
-            className="grid content-start gap-4"
+            className="flex flex-col gap-4"
             onSubmit={(e) => {
               e.preventDefault();
               const form = new FormData(e.currentTarget);
@@ -677,7 +839,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
             }}
           >
             <Celebration />
-            <h3 className="text-center text-2xl font-bold">おつかれさまでした</h3>
+            <h3 className="text-center text-figure">おつかれさまでした</h3>
             {volume > 0 && (
               <p className="text-center text-sm text-sub">
                 持ち上げた重さの合計{" "}
@@ -698,7 +860,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                     </li>
                   ))}
                 </ul>
-                <p className="text-xs text-sub">直近300件の運動の記録と比べています。</p>
+                <p className="text-note text-sub">直近300件の運動の記録と比べています。</p>
               </section>
             )}
             <ul className="panel grid gap-2 text-sm">
@@ -718,7 +880,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
               </p>
             )}
             <EffortChoice />
-            <label className="grid gap-2 text-xs text-sub">
+            <label className="grid gap-2 text-note text-sub">
               メモ（痛みや気づいたこと）
               <input
                 className="field text-ink"
@@ -727,21 +889,33 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                 defaultValue={workout.note ?? ""}
               />
             </label>
-            <button className="btn-primary min-h-14 text-base" disabled={patch.isPending}>
-              この内容で記録する
-            </button>
-            <button type="button" className="btn" onClick={() => setFinishing(false)}>
-              運動に戻る
-            </button>
-            <ErrorText error={patch.error} />
             <ExerciseGuide title="このあとのストレッチ" items={cooldown} />
+            <footer className={`${FOOTER} mt-auto`}>
+              <ErrorText error={patch.error} />
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  className="btn-icon"
+                  aria-label="運動に戻る"
+                  onClick={() => setFinishing(false)}
+                >
+                  <Icon path={ICON.left} />
+                </button>
+                <button
+                  className="btn-primary with-icon min-h-14 flex-1 text-base"
+                  disabled={patch.isPending}
+                >
+                  <Icon path={ICON.check} />
+                  この内容で記録する
+                </button>
+              </div>
+            </footer>
           </form>
         ) : (
           <>
             <ExerciseGuide title="始める前の準備運動" items={warmup} />
-            <ol className="grid content-start gap-2">
-              {progress.exercises.map((e, i) => {
-                const last = lastTime(history, e.name);
+            <ol className="grid grid-cols-1 content-start gap-2">
+              {ordered.map(({ e, i }) => {
                 const done = progress.done[i] ?? 0;
                 const sets = e.sets ?? 1;
                 if (i !== current) {
@@ -749,27 +923,29 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                     <li key={i}>
                       <button
                         type="button"
-                        className={`panel flex min-h-12 w-full items-center gap-4 py-2 text-left text-sm ${done >= sets ? "text-sub" : ""}`}
+                        className={`panel flex min-h-12 w-full items-center gap-4 py-2 text-left text-sm md:py-2 ${done >= sets ? "text-sub" : ""}`}
                         onClick={() => setPicked(i)}
                       >
                         <span className="min-w-0 flex-1 truncate font-semibold">{e.name}</span>
-                        <span className="num">
-                          {hold?.index === i
-                            ? hold.phase === "prep"
-                              ? `準備 ${Math.max(0, Math.ceil(holdLeft / 1000))}秒`
-                              : repState
-                                ? repState.switching
-                                  ? `反対側 ${Math.max(0, Math.ceil(repState.phaseLeftMs / 1000))}秒`
-                                  : `計測中 ${repState.count} / ${hold.reps!.target}回`
-                                : `計測中 ${clock(holdLeft)}`
-                            : done >= sets
-                              ? "完了"
-                              : `${done} / ${sets}セット`}
-                        </span>
+                        {measured && hold?.index === i ? (
+                          <Stat icon={ICON.time} label="計測中">
+                            {measured.label}{" "}
+                            <Amount value={measured.value} unit={measured.unit ?? ""} />
+                          </Stat>
+                        ) : done >= sets ? (
+                          <span className="text-accent">
+                            <Icon path={ICON.check} />
+                            <span className="sr-only">完了</span>
+                          </span>
+                        ) : (
+                          <Amount value={`${done} / ${sets}`} unit="セット" />
+                        )}
                       </button>
                     </li>
                   );
                 }
+                const last = lastTime(history, e.name);
+                const measuring = hold?.index === i;
                 const found = findHowTo(e.name);
                 const howTo = found?.exact ? found.howTo : null;
                 const next = last?.effort === 1 ? exerciseLevel(e.name).next : undefined;
@@ -777,54 +953,157 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                   done === 0 && hold === null ? swapCandidates(e.name, progress.exercises) : null;
                 const original = swap && swapped?.index === i ? swapped.before : null;
                 const swaps = [
-                  { label: "やさしくする", name: swap?.previous },
-                  { label: "きつくする", name: swap?.next },
-                ].filter((s) => s.name && s.name !== original?.name);
+                  { label: "やさしくする", icon: ICON.down, name: swap?.previous },
+                  { label: "きつくする", icon: ICON.up, name: swap?.next },
+                ].flatMap(({ name, ...s }) =>
+                  name && name !== original?.name ? [{ ...s, name }] : [],
+                );
                 const removable = canRemoveExercise(progress, i, hold?.index ?? null);
+                const changeable = Boolean(original) || swaps.length > 0 || removable;
                 // 入力を消して打ち直す間も、欄を残す
                 const planned = workout.exercises[i];
                 const distance =
                   usesDistance(e) || (planned?.name === e.name && usesDistance(planned));
+                // 距離は下の欄で見せる
+                const note = distance ? withDistance(e.note, null) : e.note;
                 // 自重の種目は回数だけでよい。重りを付けた記録があれば重量も出す
                 const weighted =
-                  (!distance && (!howTo || howTo.gear)) ||
-                  e.weight_kg ||
-                  (workout.exercises[i]?.name === e.name && workout.exercises[i]?.weight_kg) ||
-                  last?.exercise.weight_kg;
+                  !e.minutes &&
+                  ((!distance && (!howTo || howTo.gear)) ||
+                    e.weight_kg ||
+                    (planned?.name === e.name && planned?.weight_kg) ||
+                    last?.exercise.weight_kg);
                 return (
-                  <li key={i} className="panel grid animate-appear gap-4">
+                  <li key={i} className="panel grid animate-appear grid-cols-1 gap-4">
                     <div className="flex items-center gap-4">
-                      <div className="min-w-0 flex-1">
-                        <h3 className="text-lg font-bold">
+                      <div className="grid min-w-0 flex-1 gap-2">
+                        <h3 className="text-figure">
                           <ExerciseName name={e.name} />
-                          {done >= sets && (
-                            <span className="inline-block animate-pop pl-2 text-sm text-accent">
-                              完了
-                            </span>
-                          )}
                         </h3>
-                        <p className="text-sm text-sub">
-                          {[
-                            e.minutes && formatDuration(e.minutes),
-                            e.note,
-                            last &&
-                              `前回 ${formatDate(last.date)} ${describe({ ...last.exercise, note: null })}`,
-                          ]
-                            .filter(Boolean)
-                            .join("、")}
-                        </p>
+                        {(e.sets || rest) && (
+                          <p className="flex flex-wrap items-baseline gap-x-2">
+                            {e.sets && (
+                              <span className="text-xl">
+                                <Amount
+                                  value={`${Math.min(done + 1, sets)} / ${sets}`}
+                                  unit="セット目"
+                                />
+                              </span>
+                            )}
+                            {rest && (
+                              <span className="text-note font-semibold text-accent">
+                                休憩のあと
+                              </span>
+                            )}
+                          </p>
+                        )}
+                        {note && <p className="text-sm">{note}</p>}
+                        {last && (
+                          <p className="text-note text-sub">
+                            前回 {formatDate(last.date)}{" "}
+                            {describe({ ...last.exercise, note: null })}
+                          </p>
+                        )}
                       </div>
                       {howTo && (
-                        <div className="w-32 shrink-0">
+                        <div className="w-32 shrink-0 short:w-24">
                           <MovingFigure howTo={howTo} />
                         </div>
                       )}
                     </div>
-                    {next && (
-                      <p className="text-sm text-sub">前回は楽でした。次は{next}も試せます</p>
+                    {measuring && measured ? (
+                      <div className="grid animate-pop justify-center">
+                        <Dial {...measured} wide />
+                      </div>
+                    ) : (
+                      rest && (
+                        <div className="flex animate-pop items-center gap-4">
+                          <Dial
+                            label="休憩"
+                            value={clock(left)}
+                            ratio={left / (rest.total * 1000)}
+                          />
+                          <div className="grid flex-1 gap-2">
+                            <button
+                              type="button"
+                              className="btn min-h-14 px-2"
+                              onClick={() =>
+                                setRest({ ...rest, end: rest.end + 30_000, total: rest.total + 30 })
+                              }
+                            >
+                              ＋30秒
+                            </button>
+                            <button
+                              type="button"
+                              className="btn with-icon min-h-14 px-2"
+                              onClick={() => {
+                                stopVoice();
+                                if (rest.auto && startNext()) sayNext();
+                                else setRest(null);
+                              }}
+                            >
+                              <Icon small path={ICON.skip} />
+                              とばす
+                            </button>
+                          </div>
+                        </div>
+                      )
+                    )}
+                    {next && !measuring && !rest && (
+                      <p className="text-note text-sub">前回は楽でした。次は{next}も試せます</p>
+                    )}
+                    {((!measuring && (e.minutes || !distance || e.reps)) || changeable) && (
+                      <div className="flex items-end gap-2">
+                        {e.minutes ? (
+                          <p
+                            className={`num flex-1 text-center leading-tight font-bold ${rest ? "text-figure" : "text-5xl"}`}
+                          >
+                            {formatDuration(e.minutes)}
+                          </p>
+                        ) : (
+                          !measuring &&
+                          (!distance || e.reps) && (
+                            <Stepper
+                              label="回数"
+                              value={e.reps ?? null}
+                              step={1}
+                              min={1}
+                              max={1000}
+                              large={!rest}
+                              onChange={(reps) => update(i, { reps: reps && Math.round(reps) })}
+                            />
+                          )
+                        )}
+                        {changeable && (
+                          <div className={`ml-auto ${e.minutes || rest ? "" : "pb-2"}`}>
+                            <ChangeMenu
+                              name={e.name}
+                              original={original?.name}
+                              swaps={swaps}
+                              removable={removable}
+                              onRestore={() => {
+                                if (original) replace(i, original);
+                                setSwapped(null);
+                              }}
+                              onSwap={(name) => swapTo(i, name)}
+                              onRemove={() => remove(i)}
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    {weighted && (
+                      <Stepper
+                        label="重量 kg"
+                        value={e.weight_kg ?? null}
+                        step={2.5}
+                        min={0.1}
+                        max={500}
+                        onChange={(weight_kg) => update(i, { weight_kg })}
+                      />
                     )}
                     {distance && (
-                      <div className="grid gap-2">
+                      <div className="grid">
                         <Stepper
                           label="距離 km"
                           value={distanceOf(e.note)}
@@ -839,140 +1118,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                         />
                       </div>
                     )}
-                    {e.minutes ? (
-                      hold?.index === i ? (
-                        <div className="flex animate-pop items-center gap-4">
-                          <div className="w-28">
-                            <Ring ratio={holdLeft / (hold.total * 1000)}>
-                              <span className="text-xs text-sub">
-                                {hold.phase === "prep"
-                                  ? "準備"
-                                  : e.sets
-                                    ? `${hold.set}セット目`
-                                    : "残り"}
-                              </span>
-                              <p role="timer" className="num text-2xl leading-tight font-bold">
-                                {hold.phase === "prep"
-                                  ? `${Math.max(0, Math.ceil(holdLeft / 1000))}秒`
-                                  : clock(holdLeft)}
-                              </p>
-                            </Ring>
-                          </div>
-                          <button
-                            type="button"
-                            className="btn flex-1"
-                            onClick={() => {
-                              stopVoice();
-                              setHold(null);
-                            }}
-                          >
-                            やめる
-                          </button>
-                        </div>
-                      ) : (
-                        done < sets && (
-                          <button
-                            type="button"
-                            className="btn-primary"
-                            disabled={hold !== null}
-                            onClick={() => startHold(holdFor(i, done + 1, e.minutes!))}
-                          >
-                            {e.sets
-                              ? `${done + 1}セット目を計る（${formatDuration(e.minutes)}）`
-                              : `計る（${formatDuration(e.minutes)}）`}
-                          </button>
-                        )
-                      )
-                    ) : (
-                      <>
-                        <div className="grid grid-cols-2 gap-4">
-                          {weighted && (
-                            <Stepper
-                              label="重量 kg"
-                              value={e.weight_kg ?? null}
-                              step={2.5}
-                              min={0.1}
-                              max={500}
-                              onChange={(weight_kg) => update(i, { weight_kg })}
-                            />
-                          )}
-                          {(!distance || e.reps) && (
-                            <Stepper
-                              label="回数"
-                              value={e.reps ?? null}
-                              step={1}
-                              min={1}
-                              max={1000}
-                              disabled={hold?.index === i}
-                              onChange={(reps) => update(i, { reps: reps && Math.round(reps) })}
-                            />
-                          )}
-                        </div>
-                        {hold?.index === i ? (
-                          <div className="flex animate-pop items-center gap-4">
-                            <div className="w-28">
-                              <Ring
-                                ratio={
-                                  hold.phase === "prep"
-                                    ? holdLeft / (hold.total * 1000)
-                                    : repState
-                                      ? repState.phaseLeftMs / repState.phaseTotalMs
-                                      : 0
-                                }
-                              >
-                                <span className="text-xs text-sub">
-                                  {hold.phase === "prep"
-                                    ? "準備"
-                                    : repState?.switching
-                                      ? "反対側"
-                                      : hold.reps?.sides === 2
-                                        ? repState?.side === 1
-                                          ? "片側"
-                                          : "反対側"
-                                        : (hold.reps?.repSeconds ?? 0) > REP_SECONDS
-                                          ? "左右で1回"
-                                          : e.sets
-                                            ? `${hold.set}セット目`
-                                            : "回数"}
-                                </span>
-                                <p role="timer" className="num text-2xl leading-tight font-bold">
-                                  {hold.phase === "prep"
-                                    ? `${Math.max(0, Math.ceil(holdLeft / 1000))}秒`
-                                    : repState?.switching
-                                      ? `${Math.max(0, Math.ceil(repState.phaseLeftMs / 1000))}秒`
-                                      : `${repState?.count ?? 0} / ${hold.reps?.target ?? e.reps}`}
-                                </p>
-                              </Ring>
-                            </div>
-                            <button
-                              type="button"
-                              className="btn flex-1"
-                              onClick={() => {
-                                stopVoice();
-                                setHold(null);
-                              }}
-                            >
-                              やめる
-                            </button>
-                          </div>
-                        ) : (
-                          e.reps &&
-                          done < sets && (
-                            <button
-                              type="button"
-                              className="btn-primary"
-                              disabled={hold !== null}
-                              onClick={() =>
-                                startHold(repsFor(i, done + 1, e.reps!, e.note, howTo?.name))
-                              }
-                            >
-                              {e.sets ? `${done + 1}セット目を数える` : "数える"}
-                            </button>
-                          )
-                        )}
-                      </>
-                    )}
-                    <div className="flex flex-wrap gap-2">
+                    <div className="grid grid-cols-[repeat(auto-fit,minmax(3rem,1fr))] gap-2">
                       {Array.from({ length: sets }, (_, k) => k + 1).map((set) => (
                         <button
                           key={set}
@@ -980,78 +1126,51 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                           aria-pressed={set <= done}
                           aria-label={`${e.name} ${set}セット目`}
                           // 別の種目を計っている間に押すと、その計測が消えてしまう
-                          disabled={hold !== null && hold.index !== i}
-                          className={`num min-h-12 min-w-12 rounded-full border-2 px-2 font-bold transition duration-300 ease-spring active:scale-90 disabled:opacity-40 ${set <= done ? "scale-105 border-accent bg-accent text-on-accent" : "border-line"}`}
+                          disabled={hold !== null && !measuring}
+                          className={`num with-icon min-h-14 rounded-full border-2 font-bold transition duration-300 ease-spring active:scale-90 disabled:opacity-40 ${set <= done ? "border-accent bg-accent text-on-accent" : set === done + 1 ? "border-accent" : "border-line"}`}
                           onClick={() => tick(i, set)}
                         >
-                          {e.sets ? set : "できた"}
+                          {set <= done ? <Icon path={ICON.check} /> : e.sets ? set : "できた"}
                         </button>
                       ))}
                     </div>
-                    {(original || swaps.length > 0 || removable) && (
-                      <div className="flex flex-wrap gap-2">
-                        {original && (
-                          <button
-                            type="button"
-                            className="btn text-xs"
-                            onClick={() => {
-                              replace(i, original);
-                              setSwapped(null);
-                            }}
-                          >
-                            元に戻す（{original.name}）
-                          </button>
-                        )}
-                        {swaps.map(({ label, name }) => (
-                          <button
-                            key={label}
-                            type="button"
-                            className="btn text-xs text-sub"
-                            onClick={() => swapTo(i, name!)}
-                          >
-                            {label}（{name}）
-                          </button>
-                        ))}
-                        {removable && (
-                          <button
-                            type="button"
-                            className="btn text-xs text-sub"
-                            onClick={() => remove(i)}
-                          >
-                            外す
-                          </button>
-                        )}
-                      </div>
-                    )}
                   </li>
                 );
               })}
             </ol>
             <div ref={pickerAreaRef}>
-              {progress.exercises.length < 30 && (
-                <ExercisePicker
-                  selectRef={pickerRef}
-                  history={history}
-                  onSelect={(name) => {
-                    const before = progressRef.current;
-                    const next = appendExercise(before, name, history);
-                    if (next === before) return;
-                    const nextPicked = pickedAfterAppend(
-                      before,
-                      pickedRef.current,
-                      holdRef.current !== null,
-                    );
-                    pickedRef.current = nextPicked;
-                    setPicked(nextPicked);
-                    progressRef.current = next;
-                    setProgress(next);
-                    announce(`${name}を足しました`);
-                    requestAnimationFrame(() =>
-                      pickerAreaRef.current?.scrollIntoView({ block: "nearest" }),
-                    );
-                  }}
-                />
-              )}
+              <div className="flex gap-2">
+                {progress.exercises.length < 30 && (
+                  <ExercisePicker
+                    selectRef={pickerRef}
+                    history={history}
+                    onSelect={(name) => {
+                      const before = progressRef.current;
+                      const next = appendExercise(before, name, history);
+                      if (next === before) return;
+                      const nextPicked = pickedAfterAppend(
+                        before,
+                        pickedRef.current,
+                        holdRef.current !== null,
+                      );
+                      pickedRef.current = nextPicked;
+                      setPicked(nextPicked);
+                      progressRef.current = next;
+                      setProgress(next);
+                      announce(`${name}を足しました`);
+                      requestAnimationFrame(() =>
+                        pickerAreaRef.current?.scrollIntoView({ block: "nearest" }),
+                      );
+                    }}
+                  />
+                )}
+                {nextSet && (
+                  <button type="button" className="btn with-icon shrink-0 grow" onClick={finish}>
+                    <Icon small path={ICON.goal} />
+                    運動を終える
+                  </button>
+                )}
+              </div>
               <div role="status" aria-atomic="true">
                 {notice && (
                   <p key={notice.id} className="mt-2 text-sm text-accent">
@@ -1060,102 +1179,93 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                 )}
               </div>
             </div>
-            <footer className="glass-float sticky bottom-[max(16px,env(safe-area-inset-bottom))] rounded-4xl p-4">
-              {rest ? (
-                <div className="flex animate-pop items-center gap-4">
-                  <div className="w-24">
-                    <Ring ratio={left / (rest.total * 1000)}>
-                      <span className="text-xs text-sub">休憩</span>
-                      <p role="timer" className="num text-xl leading-tight font-bold">
-                        {clock(left)}
-                      </p>
-                    </Ring>
-                  </div>
-                  <div className="grid flex-1 grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      className="btn"
-                      onClick={() =>
-                        setRest({ ...rest, end: rest.end + 30_000, total: rest.total + 30 })
-                      }
-                    >
-                      ＋30秒
-                    </button>
-                    <button
-                      type="button"
-                      className="btn"
-                      onClick={() => {
-                        stopVoice();
-                        if (rest.auto && startNext()) sayNext();
-                        else setRest(null);
-                      }}
-                    >
-                      とばす
-                    </button>
-                  </div>
-                </div>
+            <footer className={FOOTER}>
+              {current !== null && (
+                <p className="flex min-w-0 items-center gap-2 text-sm leading-tight short:px-2 short:pt-2">
+                  <span className="shrink-0 text-note leading-tight text-sub">
+                    {upcomingExercise ? "次の種目" : "最後の種目です"}
+                  </span>
+                  <span className="truncate font-bold">{upcomingExercise?.name}</span>
+                </p>
+              )}
+              {hold ? (
+                <button type="button" className="btn with-icon min-h-14 text-base" onClick={stop}>
+                  <Icon path={ICON.stop} />
+                  やめる
+                </button>
+              ) : current !== null && nextSet ? (
+                <button
+                  type="button"
+                  className="btn-primary with-icon min-h-14 text-base"
+                  onClick={() => {
+                    if (startTarget) startHold(toHold(startTarget));
+                    else tick(current, nextSet);
+                  }}
+                >
+                  <Icon path={startTarget ? ICON.play : ICON.check} />
+                  {progress.exercises[current]?.sets ? `${nextSet}セット目` : ""}
+                  {startTarget
+                    ? `${progress.exercises[current]?.sets ? "を" : ""}${startTarget.kind === "hold" ? "計る" : "数える"}`
+                    : `${progress.exercises[current]?.sets ? "が" : ""}できた`}
+                </button>
               ) : (
-                <div className="grid gap-2">
-                  <Accordion title={`休憩 ${restSeconds}秒`}>
-                    <Slider
-                      label="休憩の長さ"
-                      text={`${restSeconds}秒`}
-                      value={restSeconds}
-                      min={15}
-                      max={300}
-                      step={15}
-                      onChange={(value) => setPrefs({ restSeconds: value })}
-                    />
-                    {progress.exercises.length > 1 && (
-                      <Segmented
-                        legend="進め方"
-                        name="order"
-                        options={[
-                          { value: "straight", label: "同じ種目を続ける" },
-                          { value: "circuit", label: "1セットずつ順番に" },
-                        ]}
-                        defaultValue={order}
-                        onChange={(value) => setPrefs({ order: value as SessionOrder })}
-                      />
-                    )}
-                    <Switch
-                      label="タイマーの終わりに音を鳴らす"
-                      checked={sound}
-                      onChange={(value) => setPrefs({ sound: value })}
-                    />
-                    <Switch
-                      label="声で知らせる"
-                      checked={voice}
-                      onChange={(value) => {
-                        if (value) prepareVoice();
-                        else stopVoice();
-                        setPrefs({ voice: value });
-                      }}
-                    />
-                    <Switch
-                      label="次のセットを自動で始める"
-                      checked={autoNext}
-                      onChange={(value) => setPrefs({ autoNext: value })}
-                    />
-                  </Accordion>
-                  <button
-                    type="button"
-                    className="btn-primary"
-                    onClick={() => {
-                      stopVoice();
-                      setHold(null);
-                      setRest(null);
-                      setFinishing(true);
-                    }}
-                  >
-                    運動を終える
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  className="btn-primary with-icon min-h-14 text-base"
+                  onClick={finish}
+                >
+                  <Icon path={ICON.goal} />
+                  運動を終える
+                </button>
               )}
             </footer>
           </>
         )}
       </div>
+      <Modal title="運動モードの設定" open={configuring} onClose={() => setConfiguring(false)}>
+        <Slider
+          label="休憩の長さ"
+          text={`${restSeconds}秒`}
+          value={restSeconds}
+          min={15}
+          max={300}
+          step={15}
+          onChange={(value) => setPrefs({ restSeconds: value })}
+        />
+        {progress.exercises.length > 1 && (
+          <Segmented
+            legend="進め方"
+            name="order"
+            options={[
+              { value: "straight", label: "同じ種目を続ける" },
+              { value: "circuit", label: "1セットずつ順番に" },
+            ]}
+            defaultValue={order}
+            onChange={(value) => setPrefs({ order: value as SessionOrder })}
+          />
+        )}
+        <div className="grid">
+          <Switch
+            label="タイマーの終わりに音を鳴らす"
+            checked={sound}
+            onChange={(value) => setPrefs({ sound: value })}
+          />
+          <Switch
+            label="声で知らせる"
+            checked={voice}
+            onChange={(value) => {
+              if (value) prepareVoice();
+              else stopVoice();
+              setPrefs({ voice: value });
+            }}
+          />
+          <Switch
+            label="次のセットを自動で始める"
+            checked={autoNext}
+            onChange={(value) => setPrefs({ autoNext: value })}
+          />
+        </div>
+      </Modal>
     </dialog>
   );
 };
