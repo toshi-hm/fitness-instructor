@@ -13,19 +13,20 @@ const gap = (a: Point3, b: Point3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] 
 const skin = (scene: Scene) => rig.skin.map((point) => skinPoint(point, scene.poses, rig));
 const sceneOf = (name: string, index = 0) => stage(findHowTo(name)!.howTo, rig).still(index);
 
-test("人体: 全種目の途中でも、骨の長さが変わらず、関節がつながり、急に飛ばない", () => {
-  const limbs = ["Left", "Right"].flatMap((side) =>
-    [
-      ["Arm", "ForeArm"],
-      ["ForeArm", "Hand"],
-      ["UpLeg", "Leg"],
-      ["Leg", "Foot"],
-    ].map(([a, b]) => [bone(side + a), bone(side + b)] as const),
-  );
-  const jumps: object[] = [];
-  let lengthError = 0;
-  for (const howTo of HOW_TO) {
-    const { name } = howTo;
+// 種目ごとに分け、遅い環境でも制限時間に収める
+const limbs = ["Left", "Right"].flatMap((side) =>
+  [
+    ["Arm", "ForeArm"],
+    ["ForeArm", "Hand"],
+    ["UpLeg", "Leg"],
+    ["Leg", "Foot"],
+  ].map(([a, b]) => [bone(side + a), bone(side + b)] as const),
+);
+test.each(HOW_TO.map((howTo) => [howTo.name, howTo] as const))(
+  "人体: %s の途中でも、骨の長さが変わらず、関節がつながり、急に飛ばない",
+  (_, howTo) => {
+    const jumps: object[] = [];
+    let lengthError = 0;
     const set = stage(howTo, rig);
     const count = set.poses.length * 48;
     const scenes = Array.from({ length: count }, (_, i) => set.at(i / count));
@@ -46,13 +47,13 @@ test("人体: 全種目の途中でも、骨の長さが変わらず、関節が
         for (const [c, column] of turn.entries())
           flip = Math.max(flip, gap(column, next[k]!.turn[c]!));
       }
-      if (jump > 6 || flip > 1) jumps.push({ name, i, jump, flip });
+      if (jump > 6 || flip > 1) jumps.push({ i, jump, flip });
     }
-  }
-  expect(jumps).toEqual([]);
-  // NaN も、ここで落とす
-  expect(lengthError).toBeLessThan(0.001);
-});
+    expect(jumps).toEqual([]);
+    // NaN も、ここで落とす
+    expect(lengthError).toBeLessThan(0.001);
+  },
+);
 
 test("人体: 床に沈まず、どの向きから見ても枠に収まる", () => {
   for (const howTo of HOW_TO) {
