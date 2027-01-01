@@ -4,7 +4,7 @@ import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, expect, test } from "bun:test";
 
 import { BODY_FIELDS, type BodyKey } from "../shared/body.ts";
-import type { CalendarResponse, DaysResponse, Workout } from "../shared/schema.ts";
+import type { CalendarResponse, DaysResponse, MyMenu, Workout } from "../shared/schema.ts";
 import type { Env } from "./env.ts";
 import worker from "./index.ts";
 
@@ -1115,4 +1115,134 @@ test("ワークアウト: 同じ種目だけの予定は実施済みにし、ほ
       ["ランニング3km", "planned", 20],
     ].toSorted(),
   );
+});
+
+const MY_MENU = {
+  title: "いつもの筋トレ",
+  minutes: 20,
+  kcal: null,
+  exercises: [{ name: "スクワット", sets: 3, reps: 10 }],
+};
+const readMyMenus = async () =>
+  (await call<{ menus: MyMenu[] }>("app", "GET", "my-menus")).body.menus;
+
+test("マイメニューを追加・改名・削除しても別の件と設定は残る", async () => {
+  await call("app", "PUT", "profile", { profile: "そのまま" });
+  const first = await call<{ id: string }>("app", "POST", "my-menus", MY_MENU);
+  const second = await call<{ id: string }>("app", "POST", "my-menus", { ...MY_MENU, minutes: 25 });
+  expect(first.status).toBe(201);
+  expect(second.status).toBe(201);
+  expect(await readMyMenus()).toHaveLength(2);
+  expect(
+    (await call("app", "PATCH", `my-menus/${first.body.id}`, { title: "朝の筋トレ" })).status,
+  ).toBe(200);
+  expect((await readMyMenus()).find((m) => m.id === first.body.id)?.title).toBe("朝の筋トレ");
+  expect((await readMyMenus()).find((m) => m.id === second.body.id)?.minutes).toBe(25);
+  expect((await call("app", "DELETE", `my-menus/${first.body.id}`)).status).toBe(200);
+  expect((await readMyMenus()).map((m) => m.id)).toEqual([second.body.id]);
+  expect(
+    await env.DB.prepare("SELECT value FROM settings WHERE key = 'profile'").first("value"),
+  ).toBe("そのまま");
+  expect((await call("app", "DELETE", `my-menus/${first.body.id}`)).status).toBe(404);
+  expect(
+    (await call("app", "PATCH", `my-menus/${first.body.id}`, { title: "消した件" })).status,
+  ).toBe(404);
+  expect(await readMyMenus()).toHaveLength(1);
+});
+
+test("マイメニューは Muse と health のトークンでは読めず変更もできない", async () => {
+  const id = crypto.randomUUID();
+  for (const role of ["muse", "health"] as const) {
+    for (const [method, path, body] of [
+      ["GET", "my-menus", undefined],
+      ["POST", "my-menus", MY_MENU],
+      ["PATCH", `my-menus/${id}`, { title: "変更" }],
+      ["DELETE", `my-menus/${id}`, undefined],
+    ] as const) {
+      expect((await call(role, method, path, body)).status).toBe(403);
+    }
+  }
+  expect(await readMyMenus()).toEqual([]);
+});
+
+test("同じ内容の二重登録を名前や null・キー順に関係なく拒む", async () => {
+  await call("app", "POST", "my-menus", MY_MENU);
+  expect(
+    (
+      await call("app", "POST", "my-menus", {
+        ...MY_MENU,
+        title: "別の名前",
+        exercises: [{ reps: 10, sets: 3, name: "スクワット", note: null }],
+      })
+    ).status,
+  ).toBe(409);
+  expect(await readMyMenus()).toHaveLength(1);
+});
+
+test("種目が空なら題名も比べ、同じ時間の別の運動は保存できる", async () => {
+  const menu = { ...MY_MENU, exercises: [] };
+  expect((await call("app", "POST", "my-menus", menu)).status).toBe(201);
+  expect((await call("app", "POST", "my-menus", { ...menu, title: "ウォーキング" })).status).toBe(
+    201,
+  );
+  expect((await call("app", "POST", "my-menus", menu)).status).toBe(409);
+  expect(await readMyMenus()).toHaveLength(2);
+});
+
+test("マイメニューは30件までで削除したら追加できる", async () => {
+  for (let minutes = 1; minutes <= 30; minutes++) {
+    expect((await call("app", "POST", "my-menus", { ...MY_MENU, minutes })).status).toBe(201);
+  }
+  expect((await call("app", "POST", "my-menus", { ...MY_MENU, minutes: 31 })).status).toBe(409);
+  const menus = await readMyMenus();
+  expect(menus).toHaveLength(30);
+  await call("app", "DELETE", `my-menus/${menus[0]?.id}`);
+  expect((await call("app", "POST", "my-menus", { ...MY_MENU, minutes: 31 })).status).toBe(201);
+  expect(await readMyMenus()).toHaveLength(30);
+});
+
+test("マイメニューの不正な値と余計なフィールドを拒む", async () => {
+  for (const patch of [
+    { title: " " },
+    { minutes: 0 },
+    { minutes: 601 },
+    { kcal: -1 },
+    { exercises: [{ name: "スクワット", sets: 0 }] },
+    { exercises: Array.from({ length: 31 }, () => ({ name: "スクワット" })) },
+    { date: DATE },
+    { id: crypto.randomUUID() },
+  ]) {
+    expect((await call("app", "POST", "my-menus", { ...MY_MENU, ...patch })).status).toBe(400);
+  }
+  const { body } = await call<{ id: string }>("app", "POST", "my-menus", MY_MENU);
+  for (const patch of [
+    {},
+    { title: " " },
+    { title: "a".repeat(101) },
+    { title: "変更", minutes: 25 },
+  ]) {
+    expect((await call("app", "PATCH", `my-menus/${body.id}`, patch)).status).toBe(400);
+  }
+  expect((await call("app", "DELETE", "my-menus/invalid")).status).toBe(400);
+  expect((await readMyMenus())[0]?.title).toBe(MY_MENU.title);
+});
+
+test("同時に別のマイメニューを追加・変更・削除しても他の変更は残る", async () => {
+  const results = await Promise.all(
+    [20, 25, 30].map((minutes) =>
+      call<{ id: string }>("app", "POST", "my-menus", { ...MY_MENU, minutes }),
+    ),
+  );
+  const ids = results.map((r) => r.body.id);
+  await Promise.all([
+    call("app", "PATCH", `my-menus/${ids[0]}`, { title: "変更済み" }),
+    call("app", "DELETE", `my-menus/${ids[1]}`),
+    call("app", "POST", "my-menus", { ...MY_MENU, minutes: 35 }),
+  ]);
+  const menus = await readMyMenus();
+  expect(menus).toHaveLength(3);
+  expect(menus.find((m) => m.id === ids[0])?.title).toBe("変更済み");
+  expect(menus.find((m) => m.id === ids[1])).toBeUndefined();
+  expect(menus.find((m) => m.id === ids[2])?.minutes).toBe(30);
+  expect(menus.some((m) => m.minutes === 35)).toBe(true);
 });
