@@ -4,6 +4,7 @@ import { BODY_FIELDS } from "../shared/body.ts";
 import type { Day, Exercise } from "../shared/schema.ts";
 import { activity } from "./activity.ts";
 import { addDays, formatDate, today, useHistory, useRecentDays } from "./api.ts";
+import { BestTile } from "./BestTile.tsx";
 import { Chart } from "./Chart.tsx";
 import { ErrorText } from "./ErrorText.tsx";
 import { ICON } from "./icons.ts";
@@ -505,6 +506,13 @@ export const Records = ({ onOpenDay }: OpenDay) => {
             <ExerciseProgress />
             <MuscleTile days={days} length={length} />
             <ActivityTile onOpenDay={onOpenDay} />
+            <BestTile
+              renderDate={(date) => (
+                <DateButton date={date} onOpenDay={onOpenDay}>
+                  <time dateTime={date}>{date}</time>
+                </DateButton>
+              )}
+            />
             <WeekCompareTile />
           </div>
           <Modal title="日ごとの表" open={table} onClose={() => setTable(false)}>
