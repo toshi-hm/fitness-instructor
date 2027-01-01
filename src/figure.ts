@@ -133,10 +133,10 @@ const swap = (p: FullPose, front = false): FullPose => {
   const other = (part: Limb) => (front ? mirror(part, CENTER) : part);
   const flip = (degrees: number) => (front ? 180 - degrees : degrees);
   return {
+    ...p,
     hip: front ? [CENTER * 2 - p.hip[0], p.hip[1]] : p.hip,
     torso: flip(p.torso),
     neck: flip(p.neck),
-    curve: p.curve,
     twist: -p.twist,
     leg: other(p.leg2),
     leg2: other(p.leg),
