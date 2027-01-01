@@ -1,4 +1,4 @@
-/** やり方の図。棒人間を、関節の角度か手足の着く位置で表す */
+/** やり方の図の姿勢と動き。体を、関節の角度か手足の着く位置で表す */
 type Point = [x: number, y: number];
 /** 付け根側と先側の角度（0 = 右、90 = 下）か、先端の位置と曲がる向き */
 type Limb = [upper: number, lower: number] | { to: Point; bend: 1 | -1 };
@@ -12,6 +12,8 @@ export interface Pose {
   neck?: number;
   /** 背中のふくらみ。正なら背中側（四つんばいでは上）、負なら逆 */
   curve?: number;
+  /** 腰に対する胸のひねり。正なら、leg・arm の側の肩を前に出す */
+  twist?: number;
   leg: Limb;
   leg2?: Limb;
   arm: Limb;
@@ -19,7 +21,17 @@ export interface Pose {
   /** 足首からつま先への角度 */
   toe?: number;
   toe2?: number;
+  /** 付け根から見た奥行き。ひざひじ・先端・つま先の順で、手前が負。省くと向きごとの既定になる */
+  depth?: Partial<Record<Side, Depth>>;
 }
+const SIDES = ["leg", "leg2", "arm", "arm2"] as const;
+type Side = (typeof SIDES)[number];
+type Depth = [joint: number, end: number, toe?: number];
+type FullPose = Required<Pose> & {
+  depth: Record<Side, [number, number, number]>;
+  /** 先端が床や物に着いている度合い。角度で動かす手足は 0 */
+  fixed: Record<Side, number>;
+};
 
 export interface Motion {
   /** 順に動き、最後からはじめに戻る。1 つだけなら止まる種目 */
@@ -30,7 +42,7 @@ export interface Motion {
   front?: boolean;
   /** 床の線を描かない（真上から見た図など） */
   floor?: false;
-  /** 横からの図で、顔が上（仰向け）か手前（横向き寝）を向く。省くと、立つと右・うつ伏せで下 */
+  /** 顔が上（仰向け）か手前（横向き寝）を向く。省くと、横からの図で立つと右、真上の図と寝た図で下 */
   face?: "up" | "side";
   /** 正面からの図で、床に座って上体を後ろへ倒す */
   seated?: true;
@@ -39,8 +51,6 @@ export interface Motion {
 const TORSO = 27;
 const LEG = 19;
 const ARM = 13;
-/** 横からの図で、奥の手足をずらす量。重なって 1 本に見えるのを防ぐ */
-const DEPTH: Point = [4, -2];
 const CENTER = 60;
 /** 1 つの姿勢から次までのコマ数と時間 */
 const STEPS = 16;
@@ -71,22 +81,48 @@ const mirror = (part: Limb, axis: number): Limb =>
     ? [180 - part[0], 180 - part[1]]
     : { to: [axis * 2 - part.to[0], part.to[1]], bend: part.bend === 1 ? -1 : 1 };
 
+const perSide = <T>(value: (side: Side) => T) =>
+  Object.fromEntries(SIDES.map((side) => [side, value(side)])) as Record<Side, T>;
+const OPPOSITE = { leg: "leg2", leg2: "leg", arm: "arm2", arm2: "arm" } as const;
+
 /** 省いた側を補う */
-const complete = (pose: Pose, front = false): Required<Pose> => {
+const complete = (pose: Pose, motion: View): FullPose => {
+  const { front = false } = motion;
   const other = (part: Limb) => (front ? mirror(part, pose.hip[0]) : part);
-  const toe = pose.toe ?? (front ? 60 : 10);
+  const toe = pose.toe ?? (!front ? 10 : motion.floor === false ? 88 : 60);
+  const limbs = {
+    leg: pose.leg,
+    leg2: pose.leg2 ?? other(pose.leg),
+    arm: pose.arm,
+    arm2: pose.arm2 ?? other(pose.arm),
+  };
+  const depthOf = (side: Side): [number, number, number] => {
+    const isLeg = side.startsWith("leg");
+    const usual = ((): Depth => {
+      if (motion.face === "side") return [0, 0, -5.5];
+      if (!front || motion.floor === false) return [0, 0];
+      // ひざは前、ひじは後ろに出る
+      if (!motion.seated) return isLeg ? [-4, -1, -7] : [2, -2];
+      return isLeg ? [-13, -20, -25] : [-7, -15];
+    })();
+    const own = pose.depth?.[side];
+    const [joint, end, toe] = own ?? pose.depth?.[OPPOSITE[side]] ?? usual;
+    return [joint, end, toe ?? end];
+  };
   return {
     ...pose,
+    ...limbs,
+    depth: perSide(depthOf),
+    fixed: perSide((side) => (Array.isArray(limbs[side]) ? 0 : 1)),
     curve: pose.curve ?? 0,
+    twist: pose.twist ?? 0,
     neck: pose.neck ?? pose.torso,
-    leg2: pose.leg2 ?? other(pose.leg),
-    arm2: pose.arm2 ?? other(pose.arm),
     toe,
     toe2: pose.toe2 ?? (front ? 180 - toe : toe),
   };
 };
 
-const swap = (p: Required<Pose>, front = false): Required<Pose> => {
+const swap = (p: FullPose, front = false): FullPose => {
   const other = (part: Limb) => (front ? mirror(part, CENTER) : part);
   const flip = (degrees: number) => (front ? 180 - degrees : degrees);
   return {
@@ -94,10 +130,13 @@ const swap = (p: Required<Pose>, front = false): Required<Pose> => {
     torso: flip(p.torso),
     neck: flip(p.neck),
     curve: p.curve,
+    twist: -p.twist,
     leg: other(p.leg2),
     leg2: other(p.leg),
     arm: other(p.arm2),
     arm2: other(p.arm),
+    depth: perSide((side) => p.depth[OPPOSITE[side]]),
+    fixed: perSide((side) => p.fixed[OPPOSITE[side]]),
     toe: flip(p.toe2),
     toe2: flip(p.toe),
   };
@@ -105,27 +144,26 @@ const swap = (p: Required<Pose>, front = false): Required<Pose> => {
 
 const shoulder = (p: Pose) => move(p.hip, p.torso, TORSO - 3);
 
-/** 描く線。どの姿勢でも線と点の数が同じなので、間を動かせる */
-export const draw = (pose: Pose, front = false) => {
-  const p = complete(pose, front);
+type View = Pick<Motion, "front" | "floor" | "face" | "seated">;
+/** 体の線。どの姿勢でも線と点の数が同じなので、間を動かせる */
+export const draw = (pose: Pose, motion: View = {}) => trace(complete(pose, motion), motion.front);
+const trace = (p: FullPose, front = false) => {
   const neck = move(p.hip, p.torso, TORSO);
   // 正面からの図では、左右の付け根を腰と肩の幅だけ離す
   const wide = (root: Point, width: number) => (front ? add(root, [width, 0]) : root);
-  const far = (points: Point[]) => (front ? points : points.map((point) => add(point, DEPTH)));
   const leg = (part: Limb, width: number, toe: number) => {
     const points = limb(wide(p.hip, width), part, LEG);
     return [...points, move(points[2], toe, 6)];
   };
   const arm = (part: Limb, width: number) => limb(wide(shoulder(p), width), part, ARM);
   const near = [leg(p.leg, 4, p.toe), arm(p.arm, 7)];
-  const back = [far(leg(p.leg2, -4, p.toe2)), far(arm(p.arm2, -7))];
+  const back = [leg(p.leg2, -4, p.toe2), arm(p.arm2, -7)];
   const spine = [0, 0.25, 0.5, 0.75, 1].map((t) =>
     move(mixPoint(p.hip, neck, t), p.torso - 90, t * (1 - t) * 4 * p.curve),
   );
   const head = move(neck, p.neck, 7);
   return {
     head,
-    face: move(head, p.neck + 90, 7),
     body: front
       ? [
           wide(p.hip, -4),
@@ -139,6 +177,9 @@ export const draw = (pose: Pose, front = false) => {
       : spine,
     near,
     back,
+    depth: p.depth,
+    fixed: p.fixed,
+    twist: p.twist,
   };
 };
 
@@ -148,7 +189,7 @@ const mixPoint = (a: Point, b: Point, t: number): Point => [mix(a[0], b[0], t), 
 const turn = (a: number, b: number, t: number) =>
   a + (((((b - a + 180) % 360) + 360) % 360) - 180) * t;
 
-const blend = (a: Required<Pose>, b: Required<Pose>, t: number): Required<Pose> => {
+const blend = (a: FullPose, b: FullPose, t: number): FullPose => {
   const part = (key: "leg" | "leg2" | "arm" | "arm2"): Limb => {
     const [from, to] = [a[key], b[key]];
     // 着いている手足は、着いたまま動かす
@@ -169,18 +210,25 @@ const blend = (a: Required<Pose>, b: Required<Pose>, t: number): Required<Pose> 
     torso: turn(a.torso, b.torso, t),
     neck: turn(a.neck, b.neck, t),
     curve: mix(a.curve, b.curve, t),
+    twist: mix(a.twist, b.twist, t),
     leg: part("leg"),
     leg2: part("leg2"),
     arm: part("arm"),
     arm2: part("arm2"),
+    depth: perSide((side) => {
+      const [x, y] = [a.depth[side], b.depth[side]];
+      return [mix(x[0], y[0], t), mix(x[1], y[1], t), mix(x[2], y[2], t)];
+    }),
+    fixed: perSide((side) => mix(a.fixed[side], b.fixed[side], t)),
     toe: turn(a.toe, b.toe, t),
     toe2: turn(a.toe2, b.toe2, t),
   };
 };
 
 /** くり返しの 1 周分のコマと秒数。関節の角度で動かすので、途中で手足の長さが変わらない */
-export const animate = ({ poses, alternate, front }: Motion) => {
-  const own = poses.map((pose) => complete(pose, front));
+export const animate = (motion: Motion) => {
+  const { poses, alternate, front } = motion;
+  const own = poses.map((pose) => complete(pose, motion));
   const all = alternate ? [...own, ...own.map((pose) => swap(pose, front))] : own;
   const at = (progress: number) => {
     const index = (((progress % 1) + 1) % 1) * all.length;
@@ -188,7 +236,7 @@ export const animate = ({ poses, alternate, front }: Motion) => {
     const next = all[(Math.floor(index) + 1) % all.length]!;
     // それぞれの姿勢で少し止める
     const t = Math.min(1, Math.max(0, (index % 1) * 1.4 - 0.2));
-    return draw(blend(pose, next, t * t * (3 - 2 * t)), front);
+    return trace(blend(pose, next, t * t * (3 - 2 * t)), front);
   };
   const frames = Array.from({ length: all.length * STEPS }, (_, i) => at(i / (all.length * STEPS)));
   return { frames, poses: all, seconds: all.length * SECONDS, at };
@@ -199,148 +247,49 @@ const LEAN = (30 * Math.PI) / 180;
 
 export type Point3 = [x: number, y: number, z: number];
 type Shape = ReturnType<typeof draw>;
-export interface FigureLine {
-  points: Point3[];
-  width: number;
-  color: "accent" | "ink" | "line";
-  floor?: true;
-}
-
 /** 元の姿勢に厚みを付ける。正面の手足は、長さを保って少し前へ曲げる */
-export const lift = (shape: Shape, { front = false, face, seated }: Motion) => {
-  const facing = face === "up" ? -1 : 1;
+export const lift = (shape: Shape, { front = false, seated }: View) => {
   const hipY = shape.body[0]![1];
   const [cos, sin] = [Math.cos(LEAN), Math.sin(LEAN)];
   /** 座る図の上体を、腰を軸に後ろへ倒す */
   const lean = ([x, y, z]: Point3): Point3 =>
     seated ? [x, hipY + (y - hipY) * cos + z * sin, z * cos - (y - hipY) * sin] : [x, y, z];
-  const part = (points: Point[], depth: number, isLeg: boolean): Point3[] => {
-    if (!front) return points.map(([x, y]) => [x, y, depth]);
-    const depths = !seated ? [0, -4, -1, -7] : isLeg ? [0, -13, -20, -25] : [0, -7, -15];
+  const part = (points: Point[], side: Side): Point3[] => {
+    const isLeg = side.startsWith("leg");
+    const root = front ? 0 : (isLeg ? 4 : 7) * (side.endsWith("2") ? 1 : -1);
+    const depths = [0, ...shape.depth[side]];
     const result: Point3[] = [];
     for (const [i, [x, y]] of points.entries()) {
       const previous = points[i - 1];
-      const root = result[i - 1];
-      if (!previous || !root) {
-        result.push([x, y, 0]);
+      const from = result[i - 1];
+      if (!previous || !from) {
+        result.push([x, y, root]);
         continue;
       }
       const length = Math.hypot(x - previous[0], y - previous[1]);
       const dz = (depths[i] ?? 0) - (depths[i - 1] ?? 0);
       const scale = Math.sqrt(Math.max(0, length ** 2 - dz ** 2)) / (length || 1);
       result.push([
-        root[0] + (x - previous[0]) * scale,
-        root[1] + (y - previous[1]) * scale,
-        root[2] + dz,
+        from[0] + (x - previous[0]) * scale,
+        from[1] + (y - previous[1]) * scale,
+        from[2] + dz,
       ]);
     }
     return isLeg ? result : result.map(lean);
   };
   return {
-    head: lean([...shape.head, front ? -2 : 0]),
-    nose:
-      front || face === "side"
-        ? lean([...shape.head, front ? -9 : -7])
-        : ([
-            shape.head[0] + (shape.face[0] - shape.head[0]) * facing,
-            shape.head[1] + (shape.face[1] - shape.head[1]) * facing,
-            0,
-          ] as Point3),
-    body: shape.body.map(([x, y], i) => lean([x, y, front && i === 3 ? 2 : 0])),
-    near: shape.near.map((points, i) => part(points, i === 0 ? -4 : -7, i === 0)),
-    back: shape.back.map((points, i) => part(points, i === 0 ? 4 : 7, i === 0)),
+    head: lean([...shape.head, 0]),
+    body: shape.body.map(([x, y]) => lean([x, y, 0])),
+    near: shape.near.map((points, i) => part(points, i === 0 ? "leg" : "arm")),
+    back: shape.back.map((points, i) => part(points, i === 0 ? "leg2" : "arm2")),
   };
 };
 
-/** 真上の図は床に垂直な軸、それ以外は画面の縦軸で回す */
-export const rotate = ([x, y, z]: Point3, degrees: number, overhead = false): Point3 => {
+/** 床に垂直な軸で回したときの、画面での位置。z は奥 */
+export const rotate = ([x, y, z]: Point3, degrees: number): Point3 => {
   const a = ((((degrees % 360) + 360) % 360) * Math.PI) / 180;
   const [c, s] = [Math.cos(a), Math.sin(a)];
-  return overhead
-    ? [60 + (x - 60) * c - (y - 50) * s, 50 + (x - 60) * s + (y - 50) * c, z]
-    : [60 + (x - 60) * c + z * s, y, z * c - (x - 60) * s];
-};
-
-export const figureLines = (
-  shape: Shape,
-  motion: Motion & { weight?: boolean; bench?: [number, number, number] },
-): FigureLine[] => {
-  const { head, nose, body, near, back } = lift(shape, motion);
-  const lines: FigureLine[] = [];
-  const line = (points: Point3[], width: number, color: FigureLine["color"] = "accent") =>
-    lines.push({ points, width, color });
-  for (const parts of [back, near]) {
-    for (const points of parts) {
-      for (let i = 1; i < points.length; i++) line([points[i - 1]!, points[i]!], 5);
-      const joint = points[1]!;
-      line([joint, joint], 9);
-    }
-  }
-  for (let i = 1; i < body.length; i++) line([body[i - 1]!, body[i]!], 5);
-  if (!motion.front) {
-    // 横からの図でも、回すと肩と腰の幅が見える
-    for (const i of [0, 1]) line([back[i]![0]!, near[i]![0]!], 5);
-  }
-  line([head, head], 12);
-  if (motion.floor !== false) line([nose, nose], 4, "ink");
-  if (motion.weight) {
-    for (const parts of motion.poses[0]?.arm2 ? [near] : [back, near]) {
-      const hand = parts[1]![2]!;
-      line([hand, hand], 8, "ink");
-    }
-  }
-  if (motion.floor !== false) {
-    const floor = (points: Point3[]) =>
-      lines.push({ points, width: 2, color: "line", floor: true });
-    for (const z of [-16, 16])
-      floor([
-        [4, 96, z],
-        [116, 96, z],
-      ]);
-    for (const x of [4, 116])
-      floor([
-        [x, 96, -16],
-        [x, 96, 16],
-      ]);
-  }
-  if (motion.bench) {
-    const [x, y, width] = motion.bench;
-    for (const z of [-8, 8])
-      line(
-        [
-          [x, y, z],
-          [x + width, y, z],
-        ],
-        4,
-        "line",
-      );
-    for (const end of [x, x + width])
-      line(
-        [
-          [end, y, -8],
-          [end, y, 8],
-        ],
-        4,
-        "line",
-      );
-  }
-  return lines;
-};
-
-/** どの向きでも同じ縮尺。床・台も含めて線の太さまで枠内に収める */
-export const figureScale = (frames: FigureLine[][], overhead: boolean) => {
-  let scale = 1;
-  for (const lines of frames) {
-    for (const { points, width } of lines) {
-      for (const [x, y, z] of points) {
-        const radius = overhead ? Math.hypot(x - 60, y - 50) : Math.hypot(x - 60, z);
-        scale = Math.min(scale, (60 - width / 2 - 2) / (radius || 1));
-        if (overhead) scale = Math.min(scale, (50 - width / 2 - 2) / (radius || 1));
-        else scale = Math.min(scale, (50 - width / 2 - 2) / (Math.abs(y - 50) || 1));
-      }
-    }
-  }
-  return scale;
+  return [60 + (x - 60) * c + z * s, y, z * c - (x - 60) * s];
 };
 
 export const directionOf = (degrees: number, front = false, overhead = false) => {
@@ -360,9 +309,6 @@ export const directionOf = (degrees: number, front = false, overhead = false) =>
     ? `真上・${Math.round(((degrees % 360) + 360) % 360)}度`
     : directions[Math.round(angle / 45) % 8]!;
 };
-
-/** 手前と体は元の色を保ち、腰幅より奥へ行くと sub にする */
-export const accentAt = (depth: number) => Math.max(0, Math.min(100, 100 - depth * 25));
 
 /** 止まっているときは進めない。ゆっくりのときは半分の速さで進める */
 export const advanceTime = (time: number, deltaMs: number, slow: boolean, paused: boolean) =>

@@ -1,24 +1,14 @@
-import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
 
 import { today, useAction } from "./api.ts";
+import { avatarState, loadAvatar, paintAvatar, subscribeAvatar } from "./avatar.ts";
+import { stage } from "./avatarPose.ts";
 import { BodyMap } from "./BodyMap.tsx";
 import { STRETCH_NAMES } from "./cooldown.ts";
 import { planFromHowTo } from "./dose.ts";
 import { ErrorText } from "./ErrorText.tsx";
-import {
-  accentAt,
-  advanceTime,
-  animate,
-  directionOf,
-  draw,
-  type FigureLine,
-  figureLines,
-  figureScale,
-  isFigureTap,
-  nextPoseIndex,
-  rotate,
-} from "./figure.ts";
+import { advanceTime, directionOf, isFigureTap, nextPoseIndex } from "./figure.ts";
 import { findHowTo, GROUPS, HOW_TO, type HowTo, searchHowTo } from "./howto.ts";
 import { ICON } from "./icons.ts";
 import { exerciseLevel } from "./levels.ts";
@@ -35,82 +25,68 @@ import { toggleFavorite, useFavorites } from "./stored.ts";
 import { showToast } from "./toast.ts";
 import { Accordion, Icon, Modal, Segmented, Switch } from "./ui.tsx";
 
-type Shape = ReturnType<typeof draw>;
-
-/** 図を作る線。点も、長さ 0 の線として描く */
-const linesOf = ({ head, body, near, back }: Shape, { weight, poses }: HowTo) => {
-  const limbs = (parts: Shape["near"], color: string) => [
-    ...parts.map((points) => ({ points, width: 5, color })),
-    // ひざとひじ
-    ...parts.flatMap(([, joint]) => (joint ? [{ points: [joint, joint], width: 9, color }] : [])),
-  ];
-  // 反対の手を別に動かす種目では、手前の手だけがおもりを持つ
-  const arms = weight ? [...(poses[0]?.arm2 ? [] : back.slice(1)), ...near.slice(1)] : [];
-  return [
-    ...limbs(back, "stroke-sub"),
-    { points: body, width: 5, color: "stroke-accent" },
-    { points: [head, head], width: 12, color: "stroke-accent" },
-    ...limbs(near, "stroke-accent"),
-    ...arms.flatMap(([, , hand]) =>
-      hand ? [{ points: [hand, hand], width: 8, color: "stroke-ink" }] : [],
-    ),
-  ];
+/** 人体の素材。読み込むまでは null。失敗していたら、開き直したときにもう一度読む */
+const useAvatar = (open = true) => {
+  useEffect(() => {
+    if (open) loadAvatar();
+  }, [open]);
+  return useSyncExternalStore(subscribeAvatar, avatarState);
 };
-const join = (points: [number, number][]) =>
-  points.map((p) => p.map((v) => v.toFixed(1)).join(",")).join(" ");
+
+/** はじめの向き。少し斜めから見て、体の厚みと顔が見えるようにする */
+const startYaw = (howTo: HowTo) => (howTo.front || howTo.face === "side" ? 335 : 25);
 
 /** 一覧は動いた先に、はじめの姿勢を薄く重ねる */
 const Figure = memo(({ howTo }: { howTo: HowTo }) => {
-  const [first, second] = howTo.poses.map((pose) => linesOf(draw(pose, howTo.front), howTo));
-  if (!first) return null;
-  const lines = (shape: typeof first) =>
-    shape.map(({ points, width, color }, i) => (
-      <polyline key={i} points={join(points)} strokeWidth={width} className={color} />
-    ));
-  return (
-    <svg
-      viewBox="0 0 120 100"
-      className="block w-full fill-none"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {howTo.floor !== false && <path d="M4 96H116" className="stroke-line" strokeWidth="2" />}
-      {howTo.bench && (
-        <path
-          d={`M${howTo.bench[0]} ${howTo.bench[1]}h${howTo.bench[2]}`}
-          className="stroke-line"
-          strokeWidth="4"
-        />
-      )}
-      {second && <g opacity="0.25">{lines(first)}</g>}
-      {lines(second ?? first)}
-    </svg>
-  );
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const { model } = useAvatar();
+  useEffect(() => {
+    const image = canvas.current;
+    if (!image || !model) return;
+    // 画面に近づいたものから描く
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry?.isIntersecting) return;
+        observer.disconnect();
+        const set = stage(howTo, model.rig);
+        const first = { scene: set.still(0) };
+        paintAvatar(
+          image,
+          model,
+          startYaw(howTo),
+          set,
+          howTo.poses.length > 1 ? [{ ...first, opacity: 0.25 }, { scene: set.still(1) }] : [first],
+        );
+      },
+      { rootMargin: "300px" },
+    );
+    observer.observe(image);
+    return () => observer.disconnect();
+  }, [howTo, model]);
+  return <canvas ref={canvas} className="block aspect-6/5 w-full" aria-hidden="true" />;
 });
 
-/** 回転と動きは SVG に直接反映する */
+/** 回転と動きは canvas に直接描く */
 const RotatingFigure = memo(
   ({
     howTo,
     animated,
+    open,
     compact = false,
   }: {
     howTo: HowTo;
     animated: boolean;
+    open?: boolean;
     compact?: boolean;
   }) => {
-    const svg = useRef<SVGSVGElement>(null);
+    const canvas = useRef<HTMLCanvasElement>(null);
+    const { model, failed } = useAvatar(open);
     // 閉じて開き直しても、アニメーションを切り替えても、向きを保つ
-    const yaw = useRef(0);
+    const yaw = useRef(startYaw(howTo));
     const facesViewer = howTo.front || howTo.face === "side";
     const hasMotion = howTo.poses.length > 1;
     const scroll = useRef<HTMLDivElement>(null);
-    const prepared = useMemo(() => {
-      const { frames, poses, seconds, at } = animate(howTo);
-      const lines = frames.map((frame) => figureLines(frame, howTo));
-      return { lines, poses, seconds, at, scale: figureScale(lines, howTo.floor === false) };
-    }, [howTo]);
+    const prepared = useMemo(() => model && stage(howTo, model.rig), [howTo, model]);
     const [paused, setPaused] = useState(false);
     const [slow, setSlow] = useState(false);
     const pausedRef = useRef(false);
@@ -132,18 +108,14 @@ const RotatingFigure = memo(
     };
     const advancePose = () => {
       if (!hasMotion) return;
-      stepRef.current = nextPoseIndex(stepRef.current, prepared.poses.length);
+      stepRef.current = nextPoseIndex(stepRef.current, prepared?.poses.length ?? 1);
       controls.current?.paint();
     };
     useEffect(() => {
-      const image = svg.current;
+      const image = canvas.current;
       const control = scroll.current;
-      if (!image || !control) return;
-      const { lines: frames, poses, seconds, at, scale } = prepared;
-      const group = document.createElementNS("http://www.w3.org/2000/svg", "g");
-      const ghost = document.createElementNS("http://www.w3.org/2000/svg", "g");
-      ghost.setAttribute("opacity", "0.25");
-      image.replaceChildren(ghost, group);
+      if (!image || !control || !model || !prepared) return;
+      const { poses, seconds } = prepared;
       let time = 0;
       let last = 0;
       let request = 0;
@@ -152,52 +124,13 @@ const RotatingFigure = memo(
       let tap: { id: number; x: number; y: number; left: number; moved: boolean } | null = null;
       let settle: ReturnType<typeof setTimeout> | undefined;
       const center = 360 * 100;
-      const nodesOf = (parent: SVGGElement, lines: FigureLine[]) =>
-        lines.map(({ width }) => {
-          const node = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
-          node.setAttribute("stroke-width", String(width));
-          parent.append(node);
-          return node;
-        });
-      const render = (parent: SVGGElement, nodes: SVGPolylineElement[], lines: FigureLine[]) => {
-        const depths = lines.map((line, i) => {
-          const points = line.points.map((point) =>
-            rotate(point, yaw.current, howTo.floor === false),
-          );
-          const node = nodes[i]!;
-          node.setAttribute(
-            "points",
-            join(points.map(([x, y]) => [60 + (x - 60) * scale, 50 + (y - 50) * scale])),
-          );
-          const depth = points.reduce((sum, p) => sum + p[2], 0) / points.length;
-          const accent = accentAt(depth);
-          node.setAttribute(
-            "stroke",
-            line.color === "accent"
-              ? `color-mix(in oklab, var(--color-accent) ${accent}%, var(--color-sub))`
-              : `var(--color-${line.color})`,
-          );
-          return { node, depth, floor: line.floor ?? false };
-        });
-        depths.sort((a, b) => Number(b.floor) - Number(a.floor) || b.depth - a.depth);
-        for (const [i, { node }] of depths.entries()) {
-          if (parent.childNodes[i] !== node)
-            parent.insertBefore(node, parent.childNodes[i] ?? null);
-        }
-      };
-      const nodes = nodesOf(group, frames[0]!);
       // 止めているときは、はじめの姿勢を薄く重ねて、どこから動くかを見せる
-      const before =
-        !animated && howTo.poses[1]
-          ? figureLines(draw(howTo.poses[0]!, howTo.front), howTo).filter((l) => l.color !== "line")
-          : [];
-      const ghosts = nodesOf(ghost, before);
+      const before = !animated && hasMotion ? [{ scene: prepared.still(0), opacity: 0.25 }] : [];
       const paint = () => {
-        const shape = animated
-          ? at(time / (seconds * 1000))
-          : draw(poses[stepRef.current] ?? poses[0]!, howTo.front);
-        render(ghost, ghosts, before);
-        render(group, nodes, figureLines(shape, howTo));
+        const scene = animated
+          ? prepared.at(time / (seconds * 1000))
+          : prepared.still(stepRef.current);
+        paintAvatar(image, model, yaw.current, prepared, [...before, { scene }]);
       };
       const tick = (now: number) => {
         if (last) time = advanceTime(time, now - last, slowRef.current, pausedRef.current);
@@ -220,6 +153,7 @@ const RotatingFigure = memo(
       // 閉じた dialog の中では scrollLeft を変えられないので、幅が決まるたびに同じ向きの中央へ置く
       const sizer = new ResizeObserver(() => {
         if (!pointer) control.scrollLeft = center + yaw.current;
+        paint();
       });
       sizer.observe(control);
       document.addEventListener("visibilitychange", resume);
@@ -346,7 +280,7 @@ const RotatingFigure = memo(
         control.removeEventListener("pointerup", up);
         control.removeEventListener("pointercancel", cancel);
       };
-    }, [howTo, animated, hasMotion, prepared, facesViewer]);
+    }, [howTo, animated, hasMotion, model, prepared, facesViewer]);
     const btnClass = (active: boolean) =>
       `grid size-11 shrink-0 place-items-center rounded-full border transition duration-300 ease-spring active:scale-95 ${
         active
@@ -356,14 +290,19 @@ const RotatingFigure = memo(
     return (
       <div className={`grid ${compact ? "gap-0" : "gap-2"}`} data-swipe="off">
         <div className="relative">
-          <svg
-            ref={svg}
-            viewBox="0 0 120 100"
-            className="pointer-events-none block w-full fill-none"
-            strokeLinecap="round"
-            strokeLinejoin="round"
+          <canvas
+            ref={canvas}
+            className="pointer-events-none block aspect-6/5 w-full"
             aria-hidden="true"
           />
+          {failed && (
+            <p
+              className="absolute inset-0 grid place-items-center text-note text-sub"
+              role="status"
+            >
+              図を読み込めませんでした。通信を確認して、開き直してください。
+            </p>
+          )}
           <div
             ref={scroll}
             role="slider"
@@ -371,8 +310,8 @@ const RotatingFigure = memo(
             aria-label={`${howTo.name}の図を回す`}
             aria-valuemin={0}
             aria-valuemax={359}
-            aria-valuenow={0}
-            aria-valuetext={directionOf(0, facesViewer, howTo.floor === false)}
+            aria-valuenow={startYaw(howTo)}
+            aria-valuetext={directionOf(startYaw(howTo), facesViewer, howTo.floor === false)}
             aria-orientation="horizontal"
             className="absolute inset-0 cursor-grab overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden active:cursor-grabbing"
           >
@@ -481,8 +420,13 @@ const Detail = ({
         </p>
       )}
       <div className="relative">
-        <div className="mx-auto w-full max-w-56">
-          <RotatingFigure key={howTo.name} howTo={howTo} animated={active && motion} />
+        <div className="mx-auto w-full max-w-72">
+          <RotatingFigure
+            key={howTo.name}
+            howTo={howTo}
+            animated={active && motion}
+            open={active}
+          />
         </div>
         <button
           type="button"
