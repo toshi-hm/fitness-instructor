@@ -156,7 +156,10 @@ export const HOW_TO: HowTo[] = [
     ],
     tips: ["腰を反らせて上げない。お尻の力で上げる。", "かかとで床を押す。"],
     face: "up",
-    poses: [ON_BACK, { hip: [57, 74], torso: 31, leg: { to: [30, 90], bend: 1 }, arm: [160, 175] }],
+    poses: [
+      ON_BACK,
+      { stop: true, hip: [57, 74], torso: 31, leg: { to: [30, 90], bend: 1 }, arm: [160, 175] },
+    ],
   },
   {
     name: "カーフレイズ",
@@ -171,7 +174,7 @@ export const HOW_TO: HowTo[] = [
     tips: ["反動を使わない。", "親指の付け根に体重をのせ、足首を外に倒さない。"],
     poses: [
       { ...STAND, toe: 10 },
-      { ...STAND, hip: [59, 47], leg: { to: [59, 85], bend: -1 }, toe: 60 },
+      { stop: true, ...STAND, hip: [59, 47], leg: { to: [59, 85], bend: -1 }, toe: 60 },
     ],
   },
   {
@@ -313,6 +316,7 @@ export const HOW_TO: HowTo[] = [
     poses: [
       { ...ON_BACK, leg: { to: [30, 90], bend: 1 }, leg2: [-155, -155], toe2: -65 },
       {
+        stop: true,
         hip: [57, 74],
         torso: 31,
         leg: { to: [30, 90], bend: 1 },
@@ -336,7 +340,7 @@ export const HOW_TO: HowTo[] = [
     ],
     tips: ["腰を反らせず、お腹に力を入れておく。", "高く上げるより、お尻に効く位置で止める。"],
     alternate: true,
-    poses: [ON_FOURS, { ...ON_FOURS, leg2: [195, -85], toe2: 180 }],
+    poses: [ON_FOURS, { stop: true, ...ON_FOURS, leg2: [195, -85], toe2: 180 }],
   },
   {
     name: "ウォールシット",
@@ -368,6 +372,7 @@ export const HOW_TO: HowTo[] = [
       "着地でひざを内側に入れない。",
       "ひざや足首に痛みがあるときは、普通のスクワットにする。",
     ],
+    tempo: "quick",
     poses: [
       { hip: [43, 71], torso: -58, leg: { to: [58, 90], bend: -1 }, arm: [125, 115] },
       { hip: [58, 44], torso: -90, leg: [90, 95], arm: [30, -45], toe: 75 },
@@ -400,6 +405,7 @@ export const HOW_TO: HowTo[] = [
         arm2: [10, -160],
       },
       {
+        stop: true,
         hip: [54, 88],
         torso: -8,
         leg: [220, 220],
@@ -433,6 +439,7 @@ export const HOW_TO: HowTo[] = [
         depth: { leg: [-12, -1, -6], leg2: [-12, -1, -6] },
       },
       {
+        stop: true,
         hip: [54, 84],
         torso: -8,
         leg: [219, 150],
@@ -489,6 +496,7 @@ export const HOW_TO: HowTo[] = [
     ],
     front: true,
     alternate: true,
+    tempo: "quick",
     poses: [
       {
         hip: [76, 58],
@@ -634,6 +642,7 @@ export const HOW_TO: HowTo[] = [
         toe2: 120,
       },
       {
+        stop: true,
         hip: [59, 47],
         torso: -90,
         leg: { to: [59, 85], bend: -1 },
@@ -683,6 +692,7 @@ export const HOW_TO: HowTo[] = [
         depth: { leg: [18.6, 18.6], leg2: [18.6, 18.6], arm: [12.6, 24.6], arm2: [12.6, 24.6] },
       },
       {
+        stop: true,
         hip: [60, 48],
         torso: -90,
         leg: [10, 80],
@@ -690,15 +700,6 @@ export const HOW_TO: HowTo[] = [
         arm: [-60, -80],
         arm2: [-120, -100],
         depth: { leg: [5, 8], leg2: [18.6, 18.6], arm: [12.6, 24.6], arm2: [12.6, 24.6] },
-      },
-      {
-        hip: [60, 48],
-        torso: -90,
-        leg: [80, 92],
-        leg2: [100, 88],
-        arm: [-60, -80],
-        arm2: [-120, -100],
-        depth: { leg: [18.6, 18.6], leg2: [18.6, 18.6], arm: [12.6, 24.6], arm2: [12.6, 24.6] },
       },
     ],
   },
@@ -768,6 +769,7 @@ export const HOW_TO: HowTo[] = [
         arm: { to: [48, 69], bend: 1 },
       },
       {
+        stop: true,
         hip: [46, 68],
         torso: -90,
         leg: [2, 2],
@@ -889,7 +891,7 @@ export const HOW_TO: HowTo[] = [
     front: true,
     poses: [
       { ...STAND, hip: [60, 52], leg: { to: [66, 90], bend: -1 }, arm: [80, 85] },
-      { ...STAND, hip: [60, 52], leg: { to: [66, 90], bend: -1 }, arm: [2, 6] },
+      { stop: true, ...STAND, hip: [60, 52], leg: { to: [66, 90], bend: -1 }, arm: [2, 6] },
     ],
     weight: true,
     gear: true,
@@ -1178,7 +1180,7 @@ export const HOW_TO: HowTo[] = [
     ],
     poses: [
       { hip: [52, 88], torso: 0, leg: [180, 180], arm: [-60, 45], toe: 170 },
-      { hip: [52, 88], torso: -20, leg: [180, 180], arm: [-80, 25], toe: 170 },
+      { stop: true, hip: [52, 88], torso: -20, leg: [180, 180], arm: [-80, 25], toe: 170 },
     ],
   },
   {
@@ -1194,7 +1196,7 @@ export const HOW_TO: HowTo[] = [
     tips: ["高く上げすぎない。腰が痛むときは中止する。", "目線は床に向け、首を反らせない。"],
     poses: [
       { hip: [52, 88], torso: 0, leg: [180, 180], arm: [0, 0], toe: 170 },
-      { hip: [52, 88], torso: -18, leg: [198, 198], arm: [-22, -22], toe: 190 },
+      { stop: true, hip: [52, 88], torso: -18, leg: [198, 198], arm: [-22, -22], toe: 190 },
     ],
   },
   {
@@ -1267,7 +1269,7 @@ export const HOW_TO: HowTo[] = [
     tips: ["肩をすくめず、首を長く保つ。", "腰を反らせすぎないように、お腹に軽く力を入れる。"],
     poses: [
       { hip: [52, 88], torso: 0, leg: [180, 180], arm: [4, 4], toe: 170 },
-      { hip: [52, 88], torso: -12, leg: [180, 180], arm: [-32, -32], toe: 170 },
+      { stop: true, hip: [52, 88], torso: -12, leg: [180, 180], arm: [-32, -32], toe: 170 },
     ],
   },
   {
@@ -1318,7 +1320,14 @@ export const HOW_TO: HowTo[] = [
     hold: "towel",
     poses: [
       { hip: [60, 52], torso: -90, leg: { to: [64, 90], bend: -1 }, arm: [-60, -70], toe: 80 },
-      { hip: [60, 52], torso: -90, leg: { to: [64, 90], bend: -1 }, arm: [25, -80], toe: 80 },
+      {
+        stop: true,
+        hip: [60, 52],
+        torso: -90,
+        leg: { to: [64, 90], bend: -1 },
+        arm: [25, -80],
+        toe: 80,
+      },
     ],
   },
   {
@@ -1372,7 +1381,7 @@ export const HOW_TO: HowTo[] = [
     ],
     tips: ["腰を反らせたり、ひねったりしない。", "高く上げるより、ぶれないことを優先する。"],
     alternate: true,
-    poses: [ON_FOURS, { ...ON_FOURS, leg2: [184, 180], arm: [-14, -10] }],
+    poses: [ON_FOURS, { stop: true, ...ON_FOURS, leg2: [184, 180], arm: [-14, -10] }],
   },
   {
     name: "デッドバグ",
@@ -1454,6 +1463,7 @@ export const HOW_TO: HowTo[] = [
     ],
     tips: ["お尻を高く上げない。", "はじめはゆっくりでよい。"],
     alternate: true,
+    tempo: "quick",
     poses: [
       { ...PUSH_UP, leg2: { to: [19, 89], bend: -1 }, leg: { to: [19, 89], bend: -1 } },
       {
@@ -1475,6 +1485,7 @@ export const HOW_TO: HowTo[] = [
     ],
     tips: ["手で頭を引っぱらず、お腹の力で上体をひねる。", "腰が床から浮かない範囲で脚を伸ばす。"],
     face: "up",
+    tempo: "quick",
     poses: [
       {
         ...ON_BACK,
@@ -1544,6 +1555,7 @@ export const HOW_TO: HowTo[] = [
     ],
     tips: ["腰が床から浮くときは、脚の位置を少し高くする。", "息を止めずに続ける。"],
     face: "up",
+    tempo: "quick",
     poses: [
       {
         ...ON_BACK,
@@ -1691,6 +1703,7 @@ export const HOW_TO: HowTo[] = [
     ],
     front: true,
     floor: false,
+    tempo: "quick",
     poses: [
       {
         hip: [60, 52],
@@ -1827,6 +1840,7 @@ export const HOW_TO: HowTo[] = [
       "距離や時間は少しずつ増やす。すねやひざが痛むときは休む。",
     ],
     hold: "fist",
+    tempo: "quick",
     poses: [
       {
         hip: [56, 52],
@@ -1858,6 +1872,7 @@ export const HOW_TO: HowTo[] = [
       "いつもより少し広い歩幅で、かかとから着地する。",
     ],
     tips: ["歩き始めの 5分はゆっくり。", "暑い日は水分をとる。"],
+    tempo: "quick",
     poses: [
       { ...STAND, leg: [68, 76], leg2: [108, 118], arm: [115, 85], arm2: [65, 35] },
       { ...STAND, leg: [108, 118], leg2: [68, 76], arm: [65, 35], arm2: [115, 85] },
@@ -1877,7 +1892,7 @@ export const HOW_TO: HowTo[] = [
     tips: ["反動をつけない。", "ひざは軽く曲げてもよい。痛みを感じるまで伸ばさない。"],
     poses: [
       { hip: [38, 87], torso: -88, leg: [2, 2], arm: [40, 20], toe: -85 },
-      { hip: [38, 87], torso: -38, leg: [2, 2], arm: [15, 15], toe: -85 },
+      { stop: true, hip: [38, 87], torso: -38, leg: [2, 2], arm: [15, 15], toe: -85 },
     ],
   },
   {
@@ -1905,6 +1920,7 @@ export const HOW_TO: HowTo[] = [
         arm2: [5, -5],
       },
       {
+        stop: true,
         hip: [58, 52],
         torso: -90,
         leg: [92, -108],
@@ -1944,6 +1960,7 @@ export const HOW_TO: HowTo[] = [
         arm2: { to: [81, 30], bend: 1 },
       },
       {
+        stop: true,
         hip: [64, 57],
         torso: -72,
         leg: { to: [72, 90], bend: -1 },
@@ -1981,6 +1998,7 @@ export const HOW_TO: HowTo[] = [
         toe2: 178,
       },
       {
+        stop: true,
         hip: [62, 74],
         torso: -85,
         leg: { to: [76, 90], bend: -1 },
@@ -2017,6 +2035,7 @@ export const HOW_TO: HowTo[] = [
         arm2: [170, 175],
       },
       {
+        stop: true,
         ...ON_BACK,
         leg: [-110, 165],
         leg2: [-75, 175],
@@ -2078,6 +2097,7 @@ export const HOW_TO: HowTo[] = [
         toe: 178,
       },
       {
+        stop: true,
         hip: [36, 80],
         torso: -12,
         curve: 4,
@@ -2112,6 +2132,7 @@ export const HOW_TO: HowTo[] = [
         toe: 175,
       },
       {
+        stop: true,
         hip: [52, 88],
         torso: -42,
         curve: -4,
@@ -2139,7 +2160,7 @@ export const HOW_TO: HowTo[] = [
     ],
     poses: [
       { ...STAND, arm: [115, 95] },
-      { hip: [58, 52], torso: -84, leg: { to: [58, 90], bend: -1 }, arm: [138, 132] },
+      { stop: true, hip: [58, 52], torso: -84, leg: { to: [58, 90], bend: -1 }, arm: [138, 132] },
     ],
   },
   {
@@ -2155,6 +2176,7 @@ export const HOW_TO: HowTo[] = [
       "立ち上がり、余裕があれば真上に軽く跳ぶ。",
     ],
     tips: ["腰が落ちないようにお腹に力を入れる。", "きつければ、足を片方ずつ動かすだけでもよい。"],
+    tempo: "quick",
     poses: [
       { hip: [58, 46], torso: -90, leg: [90, 92], arm: [30, -45], toe: 60 },
       {
@@ -2187,6 +2209,7 @@ export const HOW_TO: HowTo[] = [
       "音やひざへの負担が気になるときは、跳ばずに足を横に踏み出す。",
     ],
     front: true,
+    tempo: "quick",
     poses: [
       { hip: [60, 52], torso: -90, leg: { to: [64, 90], bend: -1 }, arm: [85, 88] },
       { hip: [60, 50], torso: -90, leg: { to: [76, 90], bend: -1 }, arm: [-45, -75] },
@@ -2209,6 +2232,7 @@ export const HOW_TO: HowTo[] = [
     ],
     alternate: true,
     hold: "fist",
+    tempo: "quick",
     poses: [
       { ...STAND, leg2: { to: [57, 90], bend: -1 }, arm2: [88, 88] },
       {
@@ -2245,6 +2269,7 @@ export const HOW_TO: HowTo[] = [
         toe: 10,
       },
       {
+        stop: true,
         hip: [60, 75],
         torso: -21,
         leg: { to: [24, 89], bend: -1 },
@@ -2276,6 +2301,7 @@ export const HOW_TO: HowTo[] = [
       "慣れてきたら、ひざを少しずつ高く上げる。",
     ],
     alternate: true,
+    tempo: "quick",
     poses: [
       { ...STAND, leg2: { to: [57, 90], bend: -1 }, arm2: [88, 88] },
       {
@@ -2304,6 +2330,7 @@ export const HOW_TO: HowTo[] = [
     ],
     front: true,
     alternate: true,
+    tempo: "quick",
     poses: [
       {
         hip: [60, 52],
@@ -2339,6 +2366,7 @@ export const HOW_TO: HowTo[] = [
     ],
     alternate: true,
     hold: "fist",
+    tempo: "quick",
     poses: [
       {
         hip: [56, 54],
@@ -2375,6 +2403,7 @@ export const HOW_TO: HowTo[] = [
     ],
     front: true,
     alternate: true,
+    tempo: "quick",
     poses: [
       {
         hip: [60, 52],
@@ -2408,6 +2437,7 @@ export const HOW_TO: HowTo[] = [
       "半分ほどたったら、後ろ回しに切り替える。",
     ],
     tips: ["肩をすくめず、肩甲骨ごと動かす意識で行う。", "痛みがあるときは、円を小さくする。"],
+    tempo: "round",
     poses: [
       { ...STAND, hip: [58, 54], arm: [-65, -115] },
       { ...STAND, hip: [58, 54], arm: [0, 0] },
@@ -2442,6 +2472,7 @@ export const HOW_TO: HowTo[] = [
         arm: [84, 88],
       },
       {
+        stop: true,
         hip: [60, 52],
         torso: -90,
         neck: -40,
@@ -2477,6 +2508,7 @@ export const HOW_TO: HowTo[] = [
         arm: [84, 88],
       },
       {
+        stop: true,
         hip: [60, 52],
         torso: -108,
         leg: { to: [68, 90], bend: -1 },
@@ -2512,6 +2544,7 @@ export const HOW_TO: HowTo[] = [
         arm2: [68, 28],
       },
       {
+        stop: true,
         hip: [46, 68],
         torso: -90,
         leg: { to: [64, 90], bend: -1 },
@@ -2550,6 +2583,7 @@ export const HOW_TO: HowTo[] = [
         depth: { leg: [-15, 2] },
       },
       {
+        stop: true,
         hip: [60, 48],
         torso: -90,
         leg: [48, 118],
@@ -2577,6 +2611,7 @@ export const HOW_TO: HowTo[] = [
     poses: [
       ON_BACK,
       {
+        stop: true,
         hip: [54, 88],
         torso: 0,
         leg: [-50, 170],

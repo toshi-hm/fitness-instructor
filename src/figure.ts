@@ -23,11 +23,14 @@ export interface Pose {
   toe2?: number;
   /** 付け根から見た奥行き。ひざひじ・先端・つま先の順で、手前が負。省くと向きごとの既定になる */
   depth?: Partial<Record<Side, Depth>>;
+  /** この姿勢でしばらく止める。省くと、止まらずに次へ動く */
+  stop?: true;
 }
 const SIDES = ["leg", "leg2", "arm", "arm2"] as const;
 type Side = (typeof SIDES)[number];
 type Depth = [joint: number, end: number, toe?: number];
-type FullPose = Required<Pose> & {
+type FullPose = Required<Omit<Pose, "stop">> & {
+  stop?: true;
   depth: Record<Side, [number, number, number]>;
   /** 先端が床や物に着いている度合い。角度で動かす手足は 0 */
   fixed: Record<Side, number>;
@@ -38,6 +41,8 @@ export interface Motion {
   poses: Pose[];
   /** 続けて、左右を入れ替えた動きも見せる */
   alternate?: boolean;
+  /** 動きの速さ。quick はリズムよく続ける動き、round は同じ速さで回す動き。省くと、ゆっくり動く */
+  tempo?: "quick" | "round";
   /** 正面から見た図 */
   front?: boolean;
   /** 床の線を描かない（真上から見た図など） */
@@ -52,9 +57,11 @@ const TORSO = 27;
 const LEG = 19;
 const ARM = 13;
 const CENTER = 60;
-/** 1 つの姿勢から次までのコマ数と時間 */
+/** 1 つの姿勢から次までのコマ数 */
 const STEPS = 16;
-const SECONDS = 1.6;
+/** 次の姿勢まで動く秒数と、止める姿勢で止まる秒数 */
+const MOVE = { slow: 1.15, quick: 0.7, round: 0.7 };
+const STOP = 1.2;
 
 const add = ([x, y]: Point, [dx, dy]: Point): Point => [x + dx, y + dy];
 const move = (from: Point, degrees: number, length: number): Point => {
@@ -126,10 +133,10 @@ const swap = (p: FullPose, front = false): FullPose => {
   const other = (part: Limb) => (front ? mirror(part, CENTER) : part);
   const flip = (degrees: number) => (front ? 180 - degrees : degrees);
   return {
+    ...p,
     hip: front ? [CENTER * 2 - p.hip[0], p.hip[1]] : p.hip,
     torso: flip(p.torso),
     neck: flip(p.neck),
-    curve: p.curve,
     twist: -p.twist,
     leg: other(p.leg2),
     leg2: other(p.leg),
@@ -227,19 +234,29 @@ const blend = (a: FullPose, b: FullPose, t: number): FullPose => {
 
 /** くり返しの 1 周分のコマと秒数。関節の角度で動かすので、途中で手足の長さが変わらない */
 export const animate = (motion: Motion) => {
-  const { poses, alternate, front } = motion;
+  const { poses, alternate, front, tempo = "slow" } = motion;
   const own = poses.map((pose) => complete(pose, motion));
   const all = alternate ? [...own, ...own.map((pose) => swap(pose, front))] : own;
+  const move = MOVE[tempo];
+  /** それぞれの姿勢になる秒数。最後は 1 周の長さ */
+  const starts = [0];
+  for (const { stop } of all) starts.push(starts.at(-1)! + (stop ? STOP : 0) + move);
+  const seconds = starts.at(-1)!;
   const at = (progress: number) => {
-    const index = (((progress % 1) + 1) % 1) * all.length;
-    const pose = all[Math.floor(index)]!;
-    const next = all[(Math.floor(index) + 1) % all.length]!;
-    // それぞれの姿勢で少し止める
-    const t = Math.min(1, Math.max(0, (index % 1) * 1.4 - 0.2));
-    return trace(blend(pose, next, t * t * (3 - 2 * t)), front);
+    const time = (((progress % 1) + 1) % 1) * seconds;
+    const index = Math.max(
+      0,
+      starts.findLastIndex((start, i) => i < all.length && start <= time),
+    );
+    const pose = all[index]!;
+    const next = all[(index + 1) % all.length]!;
+    const t = Math.max(0, 1 - (starts[index + 1]! - time) / move);
+    return trace(blend(pose, next, tempo === "round" ? t : t * t * (3 - 2 * t)), front);
   };
   const frames = Array.from({ length: all.length * STEPS }, (_, i) => at(i / (all.length * STEPS)));
-  return { frames, poses: all, seconds: all.length * SECONDS, at };
+  /** 動きを止めて見せる姿勢 */
+  const still = (index: number) => trace(all[index % all.length]!, front);
+  return { frames, poses: all, seconds, at, still };
 };
 
 /** 座る図で上体を後ろへ倒す角度 */

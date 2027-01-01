@@ -494,7 +494,7 @@ export const ASPECT = 120 / 100;
 
 /** 種目の動きと、どの向きから見ても全体が収まる見え方 */
 export const stage = (motion: Exercise, rig: Rig) => {
-  const { at, poses, seconds } = animate(motion);
+  const { at, still, poses, seconds } = animate(motion);
   const overhead = motion.front === true && motion.floor === false;
   const scene = (shape: ReturnType<typeof draw>): Scene => {
     const bones = solve(shape, motion, rig);
@@ -511,8 +511,12 @@ export const stage = (motion: Exercise, rig: Rig) => {
     }
   };
   const samples = poses.length * 2;
-  for (let i = 0; i < samples; i++) {
-    const { poses: bones, props: things } = scene(at(i / samples));
+  const shapes = [
+    ...poses.map((_, i) => still(i)),
+    ...Array.from({ length: samples }, (_, i) => at((i + 0.5) / samples)),
+  ];
+  for (const shape of shapes) {
+    const { poses: bones, props: things } = scene(shape);
     for (const point of rig.skin) include(skinPoint(point, bones, rig));
     for (const { turn, at: middle } of things)
       for (const x of [-1, 1])
@@ -544,7 +548,7 @@ export const stage = (motion: Exercise, rig: Rig) => {
     /** 0〜1 で 1 周する */
     at: (progress: number) => scene(at(progress)),
     /** 動きを止めて見せる姿勢 */
-    still: (index: number) => scene(at(index / poses.length)),
+    still: (index: number) => scene(still(index)),
     mat,
   };
 };
