@@ -16,6 +16,8 @@ export interface Rig {
 
 /** 足の裏と背中が着く高さ */
 export const FLOOR = 94;
+/** 手のひらを床に着けたときの、手首の高さ */
+const PALM = 0.7;
 
 export const add = (a: Point3, b: Point3, k = 1): Point3 => [
   a[0] + b[0] * k,
@@ -40,6 +42,9 @@ const smooth = (from: number, to: number, v: number) => {
   return t * t * (3 - 2 * t);
 };
 
+/** 真裏を向く角度では、どちら回りにも決まらない。上限に張り付いたまま反対側へ飛ばないよう、0 に戻していく */
+const limited = (angle: number, limit: readonly [number, number]) =>
+  clamp(angle, limit) * smooth(Math.PI, rad(120), Math.abs(angle));
 const clamp = (v: number, [low, high]: readonly [number, number]) =>
   Math.min(high, Math.max(low, v));
 const rad = (degrees: number) => (degrees * Math.PI) / 180;
@@ -189,7 +194,19 @@ const solve = (shape: ReturnType<typeof draw>, motion: Exercise, rig: Rig): Bone
   attach("Neck", "Spine2", nod(0.5));
   attach("Head", "Neck", nod(1));
 
-  for (const near of [true, false]) {
+  // 脚まで決めて体を床に合わせてから、手をつく
+  for (const [limbPart, near] of [
+    ["leg", true],
+    ["leg", false],
+    ["arm", true],
+    ["arm", false],
+  ] as const) {
+    if (limbPart === "arm" && near)
+      settle(
+        rig.bones.map(({ name }) => poses.get(name)),
+        rig,
+        overhead,
+      );
     const side = near === nearIsLeft ? "Left" : "Right";
     const out = times(chestLeft, side === "Left" ? 1 : -1);
     const parts = near ? lifted.near : lifted.back;
@@ -256,8 +273,7 @@ const solve = (shape: ReturnType<typeof draw>, motion: Exercise, rig: Rig): Bone
     };
     const restOf = (...names: string[]) => names.map((n) => rest(side + n)) as Point3[];
 
-    // 脚
-    {
+    if (limbPart === "leg") {
       const [hip, knee, ankle, toe] = restOf("UpLeg", "Leg", "Foot", "ToeBase") as [
         Point3,
         Point3,
@@ -355,10 +371,7 @@ const solve = (shape: ReturnType<typeof draw>, motion: Exercise, rig: Rig): Bone
         `${side}Foot`,
         multiply(around(apply(footTurn, [1, 0, 0]), -press), footTurn),
       );
-    }
-
-    // 腕
-    {
+    } else {
       const [collar, shoulder, elbow, wrist, finger, little, index1] = restOf(
         "Shoulder",
         "Arm",
@@ -370,6 +383,9 @@ const solve = (shape: ReturnType<typeof draw>, motion: Exercise, rig: Rig): Bone
       ) as [Point3, Point3, Point3, Point3, Point3, Point3, Point3];
       const points = parts[1]!.map(world) as [Point3, Point3, Point3];
       const key = near ? "arm" : "arm2";
+      // 角度で動かす腕も、まっすぐ下ろして床に届くなら、体を支えている
+      const press = (direction: Point3) => (motion.weight ? 0 : smooth(0.7, 0.88, direction[1]));
+      const reaching = Math.max(shape.fixed[key], press(unit(sub(points[2], points[1]))));
       // 腕を上げると、肩も一緒に上がる
       const rise = smooth(0, 1, dot(unit(sub(points[1], points[0])), chestUp));
       const clavicle = multiply(
@@ -404,11 +420,7 @@ const solve = (shape: ReturnType<typeof draw>, motion: Exercise, rig: Rig): Bone
           );
         },
         // 床につく手は、手のひらが床に触れる高さにそろえる
-        ([x, y, z]) => [
-          x,
-          overhead ? y : y + (FLOOR - 3 - y) * smooth(10, 5, FLOOR - y) * shape.fixed[key],
-          z,
-        ],
+        ([x, y, z]) => [x, y + (FLOOR - PALM - y) * smooth(14, 4, FLOOR - y) * reaching, z],
         LIMIT.elbow,
       );
       const restPole = across(sub(elbow, lerp(shoulder, wrist, 0.5)), unit(sub(wrist, shoulder)));
@@ -433,15 +445,16 @@ const solve = (shape: ReturnType<typeof draw>, motion: Exercise, rig: Rig): Bone
       );
       // 床・壁・台に手をつく
       const onWall = (motion.wall ?? 0) > 60;
-      const touching = (top: number) => smooth(11, 6, Math.abs(top - end[1]));
+      const touching = (top: number) => smooth(18, 3, Math.abs(top - end[1]));
       const support = onWall
         ? 1
         : Math.max(touching(FLOOR), motion.bench ? touching(motion.bench[1]) : 0);
-      // まっすぐ下ろして床に届く腕は、体を支えている
-      const pressing = motion.weight ? 0 : smooth(0.7, 0.88, fore[1]);
+      const pressing = press(fore);
       const planting = overhead ? pressing : Math.max(shape.fixed[key], pressing);
-      const flat = motion.hold ? 0 : planting * support;
-      const ahead: Point3 = onWall ? UP : overhead ? [0, 0, 1] : [1, 0, 0];
+      // 仰向けで体の横に置いた手は、足のほうを向く。向きが変わる境目では、力を抜く
+      const back = face === "up" ? smooth(0.4, 0.8, -fore[0]) : 0;
+      const flat = motion.hold ? 0 : planting * support * Math.abs(1 - 2 * back);
+      const ahead: Point3 = onWall ? UP : overhead ? [0, 0, 1] : [back > 0.5 ? -1 : 1, 0, 0];
       const fingers = unit(lerp(fore, ahead, flat));
       // 床に寝かせた腕は、手のひらを下に向ける
       const resting =
@@ -459,9 +472,9 @@ const solve = (shape: ReturnType<typeof draw>, motion: Exercise, rig: Rig): Bone
       const medial = times(cross(fore, flexing), inner);
       const edge = across(cross(fingers, palm), fore);
       const level = cross(edge, fore);
-      const wristBend = clamp(Math.atan2(dot(fingers, level), dot(fingers, fore)), LIMIT.wrist);
+      const wristBend = limited(Math.atan2(dot(fingers, level), dot(fingers, fore)), LIMIT.wrist);
       const wristSide = clamp(Math.asin(clamp(dot(fingers, edge), [-1, 1])), LIMIT.wristSide);
-      const rolled = clamp(Math.atan2(dot(level, flexing), dot(level, medial)), LIMIT.forearm);
+      const rolled = limited(Math.atan2(dot(level, flexing), dot(level, medial)), LIMIT.forearm);
       const base2 = add(times(medial, Math.cos(rolled)), flexing, Math.sin(rolled));
       const edge2 = cross(fore, base2);
       const straightened = add(times(fore, Math.cos(wristBend)), base2, Math.sin(wristBend));
@@ -481,7 +494,9 @@ const solve = (shape: ReturnType<typeof draw>, motion: Exercise, rig: Rig): Bone
       const twist = apply(around(fore, half), fromElbow);
       place(`${side}ForeArm`, joint, turnTo([restFore, restPole], [fore, twist]));
       place(`${side}Hand`, end, hand);
-      const curl = (grip && !shape.fixed[key]) || motion.hold ? 1.25 : 0.25 * (1 - flat);
+      /** 床や台に着けて、指を開いている度合い */
+      const spread = Math.max(flat, resting);
+      const curl = (grip && !shape.fixed[key]) || motion.hold ? 1.25 : 0.25 - 0.35 * spread;
       const knuckles = unit(sub(little, index1));
       for (const bone of rig.bones) {
         if (!bone.name.startsWith(`${side}Hand`) || bone.name === `${side}Hand`) continue;
@@ -489,12 +504,17 @@ const solve = (shape: ReturnType<typeof draw>, motion: Exercise, rig: Rig): Bone
         const parent = rig.bones[bone.parent]!.name;
         const amount = (side === "Left" ? 1 : -1) * curl * (thumb ? 0.6 : 1);
         const bend = around(knuckles, amount);
-        attach(bone.name, parent, multiply(poses.get(parent)!.turn, bend));
+        // 床につくときは、親指が手のひらより下に出ないように開く
+        const open = around(
+          unit(restFinger),
+          bone.name.endsWith("Thumb1") ? -inner * 0.45 * spread : 0,
+        );
+        attach(bone.name, parent, multiply(poses.get(parent)!.turn, multiply(open, bend)));
       }
     }
   }
   const result = rig.bones.map(({ name }) => poses.get(name)!);
-  settle(result, rig, overhead);
+  settle(result, rig, overhead, true);
   return result;
 };
 
@@ -512,12 +532,21 @@ export const skinPoint = (
   return sum;
 };
 
-/** 体のいちばん低い所を床に合わせる。跳んだりぶら下がったりして離れているときは、そのままにする */
-const settle = (poses: BonePose[], rig: Rig, overhead: boolean) => {
-  const low = Math.max(...rig.skin.map((point) => skinPoint(point, poses, rig)[1]));
+/**
+ * 体のいちばん低い所を床に合わせる。跳んだりぶら下がったりして離れているときは、そのままにする。
+ * まだ決めていない骨の皮膚は見ない。raise なら、沈んだときに持ち上げるだけにする
+ */
+const settle = (poses: (BonePose | undefined)[], rig: Rig, overhead: boolean, raise = false) => {
+  const known = poses as BonePose[];
+  const low = Math.max(
+    ...rig.skin
+      .filter(({ bones }) => bones.every(([i]) => poses[i]))
+      .map((point) => skinPoint(point, known, rig)[1]),
+  );
   const gap = FLOOR - low;
-  const move = overhead || gap < 3 ? gap : Math.max(0, (3 * (9 - gap)) / 6);
-  for (const pose of poses) pose.at = [pose.at[0], pose.at[1] + move, pose.at[2]];
+  const fit = overhead || gap < 3 ? gap : Math.max(0, (3 * (9 - gap)) / 6);
+  const move = raise ? Math.min(0, gap) : fit;
+  for (const pose of poses) if (pose) pose.at = [pose.at[0], pose.at[1] + move, pose.at[2]];
 };
 
 /** 人のほかに描くもの。箱は中心と 3 辺の半分、棒は両端と太さで表す */

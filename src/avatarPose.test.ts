@@ -165,6 +165,61 @@ test.each([
   }
 });
 
+test("人体の手: 体を支える手と、床に置く手は、手のひらが床に着く", () => {
+  const floats = new Float32Array(model.vertices);
+  const bytes = new Uint8Array(model.vertices);
+  /** 手の甲と手のひらの皮膚。指は含めない */
+  const palmOf = (side: string) =>
+    Array.from({ length: model.firstHair }, (_, i) => ({
+      at: [floats[i * 8]!, floats[i * 8 + 1]!, floats[i * 8 + 2]!] as Point3,
+      bones: [0, 1, 2, 3].map((n): [number, number] => [
+        bytes[i * 32 + 24 + n]!,
+        bytes[i * 32 + 28 + n]! / 255,
+      ]),
+    })).filter(({ bones }) =>
+      bones.some(([b, weight]) => b === bone(`${side}Hand`) && weight > 0.5),
+    );
+  const palms = [palmOf("Left"), palmOf("Right")];
+  // 種目と、手を床に着けている姿勢の番号
+  const resting: Record<string, number[]> = {
+    ヒップリフト: [0, 1],
+    片足ヒップリフト: [0, 1],
+    ドンキーキック: [0, 1],
+    ファイヤーハイドラント: [0, 1],
+    腕立て伏せ: [0, 1],
+    膝つき腕立て伏せ: [0, 1],
+    パイクプッシュアップ: [0, 1],
+    ダイヤモンドプッシュアップ: [0, 1],
+    プランクショルダータップ: [0],
+    リバースプランク: [0],
+    プランク: [0],
+    プランクジャック: [0, 1],
+    バードドッグ: [0],
+    レッグレイズ: [0, 1],
+    マウンテンクライマー: [0, 1],
+    フラッターキック: [0, 1],
+    リバースクランチ: [0, 1],
+    ベアプランク: [0],
+    お尻のストレッチ: [0],
+    猫と牛のポーズ: [0, 1],
+    チャイルドポーズ: [1],
+    コブラのポーズ: [0, 1],
+    バーピー: [1, 2],
+    インチワーム: [1, 2],
+    ひざ抱えのポーズ: [0],
+  };
+  const floating = Object.entries(resting).flatMap(([name, indexes]) =>
+    indexes.flatMap((index) => {
+      const { poses } = sceneOf(name, index);
+      const gaps = palms.map(
+        (palm) => FLOOR - Math.max(...palm.map((point) => skinPoint(point, poses, rig)[1])),
+      );
+      return Math.max(...gaps) < 1.3 ? [] : [`${name} ${index}: ${gaps.join(" ")}`];
+    }),
+  );
+  expect(floating).toEqual([]);
+});
+
 /** 線分 pq が、三角形 abc を突き抜けるか */
 const pierces = (p: Point3, q: Point3, [a, b, c]: Point3[]) => {
   const cross = (u: Point3, v: Point3): Point3 => [
