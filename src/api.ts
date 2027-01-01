@@ -17,6 +17,7 @@ import type {
   MealPatch,
   MyMenu,
   MyMenuInput,
+  MyMenuPatch,
   NewWorkout,
   PlanExercises,
   Schedule,
@@ -220,8 +221,8 @@ const actions = {
     request("PUT", `health/${date}`, patch),
   putProfile: (profile: string) => request("PUT", "profile", { profile }),
   addMyMenu: (menu: MyMenuInput) => request<{ id: string }>("POST", "my-menus", menu),
-  renameMyMenu: ({ id, title }: { id: string; title: string }) =>
-    request("PATCH", `my-menus/${id}`, { title }),
+  patchMyMenu: ({ id, ...patch }: MyMenuPatch & { id: string }) =>
+    request("PATCH", `my-menus/${id}`, patch),
   deleteMyMenu: (id: string) => request("DELETE", `my-menus/${id}`),
   putGoals: (goals: Goals) => request("PUT", "goals", goals),
   disconnectGoogle: () => request("DELETE", "google"),
@@ -238,7 +239,7 @@ export const useAction = <K extends keyof Actions>(name: K) => {
       input: Parameters<Actions[K]>[0],
     ) => Promise<Awaited<ReturnType<Actions[K]>>>,
     onSuccess: () =>
-      name === "addMyMenu" || name === "renameMyMenu" || name === "deleteMyMenu"
+      name === "addMyMenu" || name === "patchMyMenu" || name === "deleteMyMenu"
         ? client.invalidateQueries({ queryKey: ["my-menus"] })
         : refresh(client),
     // 保存されたのに応答だけ届かないことがある。読み直してから押せるようにし、二重に入れない

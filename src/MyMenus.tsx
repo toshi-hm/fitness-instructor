@@ -3,6 +3,8 @@ import { useState } from "react";
 import type { MyMenu, MyMenuInput } from "../shared/schema.ts";
 import { useAction, useMyMenus } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
+import { ExerciseRows } from "./ExerciseRows.tsx";
+import { readExercises } from "./exercises.ts";
 import { ICON } from "./icons.ts";
 import { showToast } from "./toast.ts";
 import { Amount, Icon, Modal, Stat } from "./ui.tsx";
@@ -19,21 +21,50 @@ export const MyMenus = ({
   onPick: (menu: MyMenuInput) => void;
 }) => {
   const menus = useMyMenus(open);
-  const rename = useAction("renameMyMenu");
+  const add = useAction("addMyMenu");
+  const patch = useAction("patchMyMenu");
   const remove = useAction("deleteMyMenu");
-  const [editing, setEditing] = useState<MyMenu | null>(null);
+  const [editing, setEditing] = useState<MyMenu | "new" | null>(null);
+  const [missing, setMissing] = useState(false);
+  const saved = editing === "new" ? null : editing;
   const close = () => {
     setEditing(null);
-    rename.reset();
+    setMissing(false);
+    add.reset();
+    patch.reset();
     remove.reset();
   };
-  const pending = busy || rename.isPending || remove.isPending;
-  if (!menus.data?.length && !menus.error) return null;
+  const pending = busy || add.isPending || patch.isPending || remove.isPending;
+  const finish = (message: string) => {
+    close();
+    showToast(message);
+  };
+  const submit = (form: FormData) => {
+    const exercises = readExercises(form);
+    // 種目なしで保存済みのものは、種目なしのまま名前や時間を直せる
+    const empty = exercises.length === 0;
+    setMissing(empty && saved?.exercises.length !== 0);
+    if (empty && saved?.exercises.length !== 0) return;
+    const input = {
+      title: String(form.get("title")),
+      minutes: Number(form.get("minutes")),
+      kcal: form.get("kcal") ? Number(form.get("kcal")) : null,
+    };
+    const onSuccess = () => finish("マイメニューを保存しました");
+    if (saved)
+      patch.mutate({ id: saved.id, ...input, ...(!empty && { exercises }) }, { onSuccess });
+    else add.mutate({ ...input, exercises }, { onSuccess });
+  };
   return (
     <section className="grid gap-2" aria-label="マイメニュー">
       <h3 className="with-icon justify-start text-note text-sub">
         <Icon small path={ICON.save} />
-        <span>マイメニュー（押すと、そのまま{done ? "記録します" : "予定に入ります"}）</span>
+        <span>
+          マイメニュー
+          {menus.data?.length
+            ? `（押すと、そのまま${done ? "記録します" : "予定に入ります"}）`
+            : "（よくやる運動を、種目を選んで作れます）"}
+        </span>
       </h3>
       <ErrorText error={menus.error} />
       {menus.error && (
@@ -79,54 +110,94 @@ export const MyMenus = ({
           </button>
         </div>
       ))}
-      <Modal title="マイメニューを編集" open={editing !== null} onClose={close}>
+      <button
+        type="button"
+        className="btn with-icon"
+        disabled={pending}
+        onClick={() => setEditing("new")}
+      >
+        <Icon small path={ICON.add} />
+        マイメニューを作る
+      </button>
+      <Modal
+        title={saved ? "マイメニューを編集" : "マイメニューを作る"}
+        open={editing !== null}
+        onClose={close}
+      >
         {editing && (
           <form
-            key={editing.id}
-            className="grid gap-4"
+            key={saved?.id}
+            className="grid grid-cols-2 gap-4"
             onSubmit={(e) => {
               e.preventDefault();
-              rename.mutate(
-                { id: editing.id, title: String(new FormData(e.currentTarget).get("title")) },
-                {
-                  onSuccess: () => {
-                    close();
-                    showToast("名前を変えました");
-                  },
-                },
-              );
+              submit(new FormData(e.currentTarget));
             }}
           >
-            <label className="grid gap-2 text-xs text-sub">
+            <label className="col-span-2 grid gap-2 text-xs text-sub">
               名前
               <input
                 className="field text-ink"
                 name="title"
-                defaultValue={editing.title}
+                defaultValue={saved?.title}
                 required
                 maxLength={100}
               />
             </label>
-            <button className="btn-primary" disabled={pending}>
-              名前を変える
-            </button>
-            <button
-              type="button"
-              className="btn with-icon text-alert"
-              disabled={pending}
-              onClick={() =>
-                remove.mutate(editing.id, {
-                  onSuccess: () => {
-                    close();
-                    showToast("マイメニューを削除しました");
-                  },
-                })
-              }
-            >
-              <Icon small path={ICON.remove} />
-              削除する
-            </button>
-            <ErrorText error={rename.error ?? remove.error} />
+            <label className="grid gap-2 text-xs text-sub">
+              分
+              <input
+                className="field text-ink"
+                name="minutes"
+                type="number"
+                inputMode="numeric"
+                min="1"
+                max="600"
+                required
+                defaultValue={saved?.minutes ?? 30}
+              />
+            </label>
+            <label className="grid gap-2 text-xs text-sub">
+              消費 kcal（任意）
+              <input
+                className="field text-ink"
+                name="kcal"
+                type="number"
+                inputMode="numeric"
+                min="0"
+                max="5000"
+                defaultValue={saved?.kcal ?? ""}
+              />
+            </label>
+            <div className="col-span-2 grid gap-2">
+              <p className="text-xs text-sub">種目（選ぶと、その種目に合う欄が出ます）</p>
+              <ExerciseRows initial={saved?.exercises} sortable />
+            </div>
+            <div className="col-span-2 grid gap-2">
+              <ErrorText
+                error={missing ? new Error("種目を選んでください") : (add.error ?? patch.error)}
+              />
+              <button className="btn-primary" disabled={pending}>
+                保存する
+              </button>
+              {saved && (
+                <>
+                  <button
+                    type="button"
+                    className="btn with-icon text-alert"
+                    disabled={pending}
+                    onClick={() =>
+                      remove.mutate(saved.id, {
+                        onSuccess: () => finish("マイメニューを削除しました"),
+                      })
+                    }
+                  >
+                    <Icon small path={ICON.remove} />
+                    削除する
+                  </button>
+                  <ErrorText error={remove.error} />
+                </>
+              )}
+            </div>
           </form>
         )}
       </Modal>

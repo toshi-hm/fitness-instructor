@@ -99,11 +99,18 @@ const Row = ({
   exercise,
   label,
   record,
+  first,
+  last,
+  onMove,
   onRemove,
 }: {
   exercise: Exercise;
   label: string;
   record: boolean;
+  first: boolean;
+  last: boolean;
+  /** 渡すと、上下に動かすボタンを出す */
+  onMove?: (by: -1 | 1, name: string) => void;
   onRemove: () => void;
 }) => {
   // 名前を自分で入力した種目も、名前から数え方を決める
@@ -116,8 +123,8 @@ const Row = ({
       className="grid gap-2 border-t border-line pt-4 outline-none"
     >
       <legend className="sr-only">{label}</legend>
-      <div className="flex items-end gap-2">
-        <label className="grid grow gap-2 text-note text-sub">
+      <div className="flex flex-wrap items-end justify-end gap-2">
+        <label className="grid min-w-0 grow basis-40 gap-2 text-note text-sub">
           種目名
           <input
             className="field text-ink"
@@ -128,14 +135,30 @@ const Row = ({
             onChange={(e) => setTyped(e.target.value)}
           />
         </label>
-        <button
-          type="button"
-          className="btn-icon"
-          aria-label={`${exercise.name || label}を外す`}
-          onClick={onRemove}
-        >
-          <Icon path={ICON.remove} />
-        </button>
+        <div className="flex gap-2">
+          {onMove &&
+            ([-1, 1] as const).map((by) => (
+              <button
+                key={by}
+                type="button"
+                className="btn-icon aria-disabled:opacity-50"
+                // disabled にすると、端まで動かしたときにフォーカスが外れる
+                aria-disabled={by < 0 ? first : last}
+                aria-label={`${current.name || label}を${by < 0 ? "上" : "下"}へ動かす`}
+                onClick={() => onMove(by, current.name || label)}
+              >
+                <Icon path={by < 0 ? ICON.up : ICON.down} />
+              </button>
+            ))}
+          <button
+            type="button"
+            className="btn-icon"
+            aria-label={`${exercise.name || label}を外す`}
+            onClick={onRemove}
+          >
+            <Icon path={ICON.remove} />
+          </button>
+        </div>
       </div>
       <div className="grid grid-cols-3 gap-2">
         {usesDistance(current) ? (
@@ -173,13 +196,23 @@ const Row = ({
 export const ExerciseRows = ({
   initial = [],
   record = false,
+  sortable = false,
 }: {
   initial?: Exercise[];
   /** 「した運動を記録」で使う。よくする種目のボタンを出す */
   record?: boolean;
+  /** 種目の順番を変えられるようにする */
+  sortable?: boolean;
 }) => {
   const { data: history = [] } = useHistory();
   const [rows, setRows] = useState(() => initial.map((exercise, id) => ({ id, exercise })));
+  const [moved, setMoved] = useState("");
+  const move = (from: number, by: -1 | 1, name: string) => {
+    const to = from + by;
+    if (to < 0 || to >= rows.length) return;
+    setRows(rows.toSpliced(from, 1).toSpliced(to, 0, ...rows.slice(from, from + 1)));
+    setMoved(`${name}を${to + 1}番目にしました`);
+  };
   const add = (name: string) => {
     // 前回走った時間は引き継がない。「かかった時間」と食い違うため
     const last = record && usesDistance({ name }) ? undefined : lastTime(history, name)?.exercise;
@@ -205,9 +238,17 @@ export const ExerciseRows = ({
           exercise={exercise}
           label={`種目 ${i + 1}`}
           record={record}
+          first={i === 0}
+          last={i === rows.length - 1}
+          onMove={sortable && rows.length > 1 ? (by, name) => move(i, by, name) : undefined}
           onRemove={() => setRows(rows.filter((r) => r.id !== id))}
         />
       ))}
+      {sortable && (
+        <p role="status" className="sr-only">
+          {moved}
+        </p>
+      )}
       {rows.length < 30 && <ExercisePicker history={history} allowCustom onSelect={add} />}
     </div>
   );
