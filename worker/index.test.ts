@@ -1246,3 +1246,50 @@ test("同時に別のマイメニューを追加・変更・削除しても他�
   expect(menus.find((m) => m.id === ids[2])?.minutes).toBe(30);
   expect(menus.some((m) => m.minutes === 35)).toBe(true);
 });
+
+test("workout-days: 300件を超えても全期間の実施済みだけを日付順で合計し、権限を守る", async () => {
+  const base = Date.parse("2025-01-01");
+  const stmts = Array.from({ length: 305 }, (_, i) => {
+    const date = new Date(base + i * 86_400_000).toISOString().slice(0, 10);
+    return env.DB.prepare(
+      "INSERT INTO workouts (id, date, title, minutes, kcal, status) VALUES (?, ?, 'ラン', 20, 150, 'done')",
+    ).bind(`w-${i}`, date);
+  });
+  // 同じ日の2回目（合計される）と、未実施・中止（含まれない）
+  stmts.push(
+    env.DB.prepare(
+      "INSERT INTO workouts (id, date, title, minutes, kcal, status) VALUES ('w-dup', '2025-01-01', '散歩', 15, 50, 'done')",
+    ),
+    env.DB.prepare(
+      "INSERT INTO workouts (id, date, title, minutes, kcal, status) VALUES ('w-plan', '2026-01-01', '予定', 30, 200, 'planned')",
+    ),
+    env.DB.prepare(
+      "INSERT INTO workouts (id, date, title, minutes, kcal, status) VALUES ('w-prop', '2026-01-02', '提案', 30, 200, 'proposed')",
+    ),
+    env.DB.prepare(
+      "INSERT INTO workouts (id, date, title, minutes, kcal, status) VALUES ('w-skip', '2026-01-03', '見送り', 30, 200, 'skipped')",
+    ),
+  );
+  await env.DB.batch(stmts);
+
+  expect((await call("none", "GET", "workout-days")).status).toBe(401);
+  expect((await call("health", "GET", "workout-days")).status).toBe(403);
+
+  const appRes = await call<{ days: { date: string; minutes: number }[] }>(
+    "app",
+    "GET",
+    "workout-days",
+  );
+  expect(appRes.status).toBe(200);
+  expect(appRes.body.days).toHaveLength(305);
+  expect(appRes.body.days[0]).toEqual({ date: "2025-01-01", minutes: 35 });
+  expect(appRes.body.days.at(-1)).toEqual({ date: "2025-11-01", minutes: 20 });
+
+  const museRes = await call<{ days: { date: string; minutes: number }[] }>(
+    "muse",
+    "GET",
+    "workout-days",
+  );
+  expect(museRes.status).toBe(200);
+  expect(museRes.body.days).toHaveLength(305);
+});

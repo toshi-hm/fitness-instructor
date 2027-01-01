@@ -63,11 +63,13 @@ const Figure = ({
   levels,
   clipId,
   offsetX,
+  onSelect,
 }: {
   regions: readonly Region[];
   levels: MuscleLevels;
   clipId: string;
   offsetX: number;
+  onSelect?: ((muscle: Muscle) => void) | undefined;
 }) => {
   const active = regions
     .map((r) => ({ ...r, level: levels[r.muscle] ?? 0 }))
@@ -94,26 +96,55 @@ const Figure = ({
         strokeWidth="1.5"
         strokeLinejoin="round"
       />
+      {/* 小さい部位も押せるよう、まわりまで受ける。部位の中を押したときは、その部位を優先する */}
+      {onSelect &&
+        (["stroke", "fill"] as const).map((hit) => (
+          <g key={hit} className="cursor-pointer fill-none" strokeWidth="12" pointerEvents={hit}>
+            {regions.map(({ muscle, d }) => (
+              <g key={muscle} data-muscle={muscle} onClick={() => onSelect(muscle)}>
+                <path d={d} />
+                <path d={d} transform="translate(100 0) scale(-1 1)" />
+              </g>
+            ))}
+          </g>
+        ))}
     </g>
   );
 };
 
-/** 前と後ろの体の図。部位ごとの濃さ（1〜3）で塗る。名前は呼び出し側で文字として出す */
+/**
+ * 前と後ろの体の図。部位ごとの濃さ（1〜3）で塗る。名前は呼び出し側で文字として出す。
+ * onSelect を渡すと部位を押せる。読み上げとキーボードでは選べないので、名前のボタンも並べる
+ */
 export const BodyMap = ({
   levels,
   labels = false,
   className = "w-full",
+  onSelect,
 }: {
   levels: MuscleLevels;
   labels?: boolean;
   className?: string;
+  onSelect?: (muscle: Muscle) => void;
 }) => {
   const id = useId();
   return (
     <span className={`block ${className}`} aria-hidden="true">
       <svg viewBox="0 0 212 222" className="block h-auto w-full">
-        <Figure regions={FRONT_REGIONS} levels={levels} clipId={`${id}-front`} offsetX={0} />
-        <Figure regions={BACK_REGIONS} levels={levels} clipId={`${id}-back`} offsetX={112} />
+        <Figure
+          regions={FRONT_REGIONS}
+          levels={levels}
+          clipId={`${id}-front`}
+          offsetX={0}
+          onSelect={onSelect}
+        />
+        <Figure
+          regions={BACK_REGIONS}
+          levels={levels}
+          clipId={`${id}-back`}
+          offsetX={112}
+          onSelect={onSelect}
+        />
       </svg>
       {labels && (
         <span className="grid grid-cols-2 text-center text-note">

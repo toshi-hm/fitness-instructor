@@ -1,4 +1,5 @@
 import { Fragment, memo, useEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 
 import { today, useAction } from "./api.ts";
 import { BodyMap } from "./BodyMap.tsx";
@@ -21,10 +22,17 @@ import {
 import { findHowTo, GROUPS, HOW_TO, type HowTo, searchHowTo } from "./howto.ts";
 import { ICON } from "./icons.ts";
 import { exerciseLevel } from "./levels.ts";
-import { musclesFromTarget } from "./muscles.ts";
+import {
+  type HowToFilter,
+  type Muscle,
+  MUSCLE_LABEL,
+  MUSCLES,
+  musclesFromTarget,
+  worksMuscle,
+} from "./muscles.ts";
 import { useMotionOn } from "./prefs.ts";
 import { showToast } from "./toast.ts";
-import { Icon, Modal, Segmented, Switch } from "./ui.tsx";
+import { Accordion, Icon, Modal, Segmented, Switch } from "./ui.tsx";
 
 type Shape = ReturnType<typeof draw>;
 
@@ -551,9 +559,46 @@ export const ExerciseName = ({ name }: { name: string }) => {
   );
 };
 
-export const HowToList = () => {
+/** 体の図と部位の名前。どちらで選んでも同じ。選んだ部位をもう一度押すと外れる */
+const MusclePicker = ({
+  muscle,
+  onChange,
+}: {
+  muscle: Muscle | null;
+  onChange: (muscle: Muscle | null) => void;
+}) => {
+  const toggle = (next: Muscle) => onChange(next === muscle ? null : next);
+  return (
+    <div className="grid items-center gap-4 md:grid-cols-[auto_1fr]">
+      <BodyMap
+        levels={Object.fromEntries(MUSCLES.map((m) => [m, m === muscle ? 3 : 1]))}
+        labels
+        className="mx-auto w-full max-w-72"
+        onSelect={toggle}
+      />
+      <div role="group" aria-label="部位" className="grid grid-cols-3 gap-2 lg:grid-cols-6">
+        {[null, ...MUSCLES].map((m) => (
+          <button
+            key={m}
+            type="button"
+            aria-pressed={m === muscle}
+            className={`min-h-12 rounded-full border text-sm font-semibold transition duration-300 ease-spring active:scale-95 ${m === muscle ? "border-accent bg-accent text-on-accent" : "border-line bg-panel/70 hover:bg-panel"}`}
+            onClick={() => (m ? toggle(m) : onChange(null))}
+          >
+            {m ? MUSCLE_LABEL[m] : "すべて"}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+/** filter は、ほかの画面から部位を選んで開いたときの、はじめの絞り込み */
+export const HowToList = ({ filter }: { filter?: HowToFilter | undefined }) => {
   const [query, setQuery] = useState("");
-  const [group, setGroup] = useState<string>(GROUPS[0]);
+  const [group, setGroup] = useState<string>(GROUPS.find((g) => g === filter) ?? GROUPS[0]);
+  const [muscle, setMuscle] = useState(MUSCLES.find((m) => m === filter) ?? null);
+  const search = useRef<HTMLDivElement>(null);
   const [noGear, setNoGear] = useState(true);
   const [selected, setSelected] = useState("");
   const [open, setOpen] = useState(false);
@@ -578,12 +623,16 @@ export const HowToList = () => {
     );
   };
   const word = query.normalize("NFKC").trim();
-  const matched = word === "" ? HOW_TO.filter((h) => h.group === group) : searchHowTo(word);
-  const shown = noGear ? matched.filter((h) => !h.gear) : matched;
+  const found =
+    word !== "" ? searchHowTo(word) : muscle ? HOW_TO : HOW_TO.filter((h) => h.group === group);
+  const matched = muscle ? found.filter((h) => worksMuscle(h.target, muscle)) : found;
+  // 力こぶのように器具の種目しかない部位は、0件にせず器具の種目を出す
+  const onlyGear = muscle !== null && matched.length > 0 && matched.every((h) => h.gear);
+  const shown = noGear && !onlyGear ? matched.filter((h) => !h.gear) : matched;
   // 有酸素とストレッチは1つのタブに多く並ぶので、見出しで分ける
   const stretches = shown.filter((h) => STRETCH_NAMES.has(h.name));
   const sections =
-    word === "" && stretches.length > 0
+    word === "" && !muscle && stretches.length > 0
       ? [
           { title: "有酸素", items: shown.filter((h) => !STRETCH_NAMES.has(h.name)) },
           { title: "ストレッチ", items: stretches },
@@ -592,7 +641,7 @@ export const HowToList = () => {
   const hiddenByGear = word !== "" && shown.length === 0 && matched.length > 0;
   return (
     <div className="flex grow flex-col gap-2 md:gap-4">
-      <div className="grid gap-2 md:grid-cols-2 md:gap-4">
+      <div ref={search} className="grid items-end gap-2 md:grid-cols-2 md:gap-4">
         <label className="grid gap-2 text-xs text-sub">
           <span className="with-icon justify-start">
             <Icon small path={ICON.search} />
@@ -606,7 +655,29 @@ export const HowToList = () => {
             onChange={(e) => setQuery(e.target.value)}
           />
         </label>
-        {word === "" && (
+        {muscle && (
+          <div className="flex min-h-12 items-center justify-between gap-2">
+            <h2 className="text-sm font-bold">
+              {MUSCLE_LABEL[muscle]}に効く種目 <span className="num">{shown.length}</span>
+            </h2>
+            <button
+              type="button"
+              className="btn with-icon shrink-0"
+              onClick={() => {
+                flushSync(() => setMuscle(null));
+                // 押したボタンは消えるので、代わりに出る部位の切り替えへ移す
+                const box = search.current;
+                (
+                  box?.querySelector<HTMLElement>("input:checked") ?? box?.querySelector("input")
+                )?.focus();
+              }}
+            >
+              <Icon small path={ICON.close} />
+              部位を外す
+            </button>
+          </div>
+        )}
+        {word === "" && !muscle && (
           <Segmented
             legend="部位"
             hideLegend
@@ -617,10 +688,23 @@ export const HowToList = () => {
           />
         )}
       </div>
+      <Accordion title="体の図で部位をえらぶ">
+        <MusclePicker muscle={muscle} onChange={setMuscle} />
+      </Accordion>
       <Switch label="器具なしの種目だけ" checked={noGear} onChange={setNoGear} />
       <p role="status" className="sr-only">
         {shown.length}種目
       </p>
+      {noGear && onlyGear && (
+        <p className="text-body text-sub">
+          器具なしの種目がないため、器具を使う種目を表示しています。
+        </p>
+      )}
+      {muscle && shown.length === 0 && (
+        <p className="text-body text-sub">
+          {MUSCLE_LABEL[muscle]}に効く「{word}」の種目は見つかりませんでした。
+        </p>
+      )}
       {sections.map(({ title, items }) => (
         <Fragment key={title}>
           {title && <h2 className="pt-2 text-sm font-bold">{title}</h2>}
