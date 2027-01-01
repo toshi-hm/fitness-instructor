@@ -34,6 +34,20 @@
   --color-soft: light-dark(#cfe5d8, #284335);
   /* 数字だけに使う。iPhone と Safari では丸い数字になる */
   --font-num: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
+  /* 文字の段階。見出しは行を詰め、読む文は広げ、補足と単位は小さくする。数値は .num と組み合わせる */
+  --text-head: 1.125rem;
+  --text-head--line-height: 1.35;
+  --text-head--font-weight: 700;
+  --text-body: 0.9375rem;
+  --text-body--line-height: 1.7;
+  --text-note: 0.75rem;
+  --text-note--line-height: 1.6;
+  --text-figure: 1.5rem;
+  --text-figure--line-height: 1.2;
+  --text-figure--font-weight: 700;
+  --text-unit: 0.75rem;
+  --text-unit--line-height: 1;
+  --text-unit--font-weight: 400;
   --ease-spring: linear(0, 0.36 12%, 0.86 28%, 1.05 40%, 1.06 48%, 1.01 66%, 1);
 
   --animate-pop: pop 0.45s var(--ease-spring) both;
@@ -163,6 +177,11 @@
 
 @utility btn-icon {
   @apply btn grid size-12 shrink-0 place-items-center px-0;
+}
+
+/* アイコンと文字を横に並べる */
+@utility with-icon {
+  @apply inline-flex items-center justify-center gap-2 align-middle;
 }
 
 @utility num {

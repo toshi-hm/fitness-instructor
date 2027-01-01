@@ -104,8 +104,8 @@ test("記録なしと片方だけの記録では差を出さない", () => {
 });
 
 test("差は符号と増減の文字で伝え、丸めた負の0は出さない", () => {
-  expect(weekDifference(null, 0, "歩")).toBe("—");
-  expect(weekDifference(1000, 0, "歩")).toBe("+1,000歩 増加");
-  expect(weekDifference(-0.12, 1, "kg")).toBe("−0.1kg 減少");
-  expect(weekDifference(-0.01, 1, "kg")).toBe("±0 変化なし");
+  expect(weekDifference(null, 0)).toBeNull();
+  expect(weekDifference(1000, 0)).toEqual({ trend: "up", text: "1,000" });
+  expect(weekDifference(-0.12, 1)).toEqual({ trend: "down", text: "0.1" });
+  expect(weekDifference(-0.01, 1)).toEqual({ trend: "same", text: "0" });
 });

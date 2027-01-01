@@ -37,10 +37,10 @@ const renderWorkoutRow = (mode: "denied" | "empty" | "saved") => {
 };
 
 test("運動の一覧: 端末の保存が拒否されても運動を始められる", () => {
-  expect(renderWorkoutRow("denied")).toContain(">はじめる</button>");
+  expect(renderWorkoutRow("denied")).toContain(">はじめる</span></button>");
 });
 
 test("運動の一覧: 保存された途中経過がある運動は再開を案内する", () => {
-  expect(renderWorkoutRow("empty")).toContain(">はじめる</button>");
-  expect(renderWorkoutRow("saved")).toContain(">再開する</button>");
+  expect(renderWorkoutRow("empty")).toContain(">はじめる</span></button>");
+  expect(renderWorkoutRow("saved")).toContain(">再開する</span></button>");
 });
