@@ -9,7 +9,7 @@ import {
   animate,
   directionOf,
   draw,
-  faceVisible,
+  type FigureLine,
   figureLines,
   figureScale,
   rotate,
@@ -78,6 +78,9 @@ const Figure = memo(({ howTo }: { howTo: HowTo }) => {
 /** 回転と動きは SVG に直接反映する */
 const RotatingFigure = memo(({ howTo, animated }: { howTo: HowTo; animated: boolean }) => {
   const svg = useRef<SVGSVGElement>(null);
+  // 閉じて開き直しても、アニメーションを切り替えても、向きを保つ
+  const yaw = useRef(0);
+  const facesViewer = howTo.front || howTo.face === "side";
   const scroll = useRef<HTMLDivElement>(null);
   const prepared = useMemo(() => {
     const { frames, seconds, at } = animate(howTo);
@@ -90,14 +93,9 @@ const RotatingFigure = memo(({ howTo, animated }: { howTo: HowTo; animated: bool
     if (!image || !control) return;
     const { lines: frames, seconds, at, scale } = prepared;
     const group = document.createElementNS("http://www.w3.org/2000/svg", "g");
-    const nodes = frames[0]!.map(({ width }) => {
-      const node = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
-      node.setAttribute("stroke-width", String(width));
-      group.append(node);
-      return node;
-    });
-    image.replaceChildren(group);
-    let yaw = 0;
+    const ghost = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    ghost.setAttribute("opacity", "0.25");
+    image.replaceChildren(ghost, group);
     let time = 0;
     let last = 0;
     let request = 0;
@@ -105,18 +103,19 @@ const RotatingFigure = memo(({ howTo, animated }: { howTo: HowTo; animated: bool
     let pointer: { x: number; left: number } | null = null;
     let settle: ReturnType<typeof setTimeout> | undefined;
     const center = 360 * 100;
-    control.scrollLeft = center;
-    const paint = () => {
-      const shape = animated
-        ? at(time / (seconds * 1000))
-        : draw(howTo.poses[1] ?? howTo.poses[0]!, howTo.front);
-      const depths = figureLines(shape, howTo).map((line, i) => {
-        const points = line.points.map((point) => rotate(point, yaw, howTo.floor === false));
-        const node = nodes[i]!;
-        node.setAttribute(
-          "visibility",
-          line.face && !faceVisible(yaw, howTo.front) ? "hidden" : "visible",
+    const nodesOf = (parent: SVGGElement, lines: FigureLine[]) =>
+      lines.map(({ width }) => {
+        const node = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+        node.setAttribute("stroke-width", String(width));
+        parent.append(node);
+        return node;
+      });
+    const render = (parent: SVGGElement, nodes: SVGPolylineElement[], lines: FigureLine[]) => {
+      const depths = lines.map((line, i) => {
+        const points = line.points.map((point) =>
+          rotate(point, yaw.current, howTo.floor === false),
         );
+        const node = nodes[i]!;
         node.setAttribute(
           "points",
           join(points.map(([x, y]) => [60 + (x - 60) * scale, 50 + (y - 50) * scale])),
@@ -129,12 +128,26 @@ const RotatingFigure = memo(({ howTo, animated }: { howTo: HowTo; animated: bool
             ? `color-mix(in oklab, var(--color-accent) ${accent}%, var(--color-sub))`
             : `var(--color-${line.color})`,
         );
-        return { node, depth, floor: line.color === "line" };
+        return { node, depth, floor: line.floor ?? false };
       });
       depths.sort((a, b) => Number(b.floor) - Number(a.floor) || b.depth - a.depth);
       for (const [i, { node }] of depths.entries()) {
-        if (group.childNodes[i] !== node) group.insertBefore(node, group.childNodes[i] ?? null);
+        if (parent.childNodes[i] !== node) parent.insertBefore(node, parent.childNodes[i] ?? null);
       }
+    };
+    const nodes = nodesOf(group, frames[0]!);
+    // 止めているときは、はじめの姿勢を薄く重ねて、どこから動くかを見せる
+    const before =
+      !animated && howTo.poses[1]
+        ? figureLines(draw(howTo.poses[0]!, howTo.front), howTo).filter((l) => l.color !== "line")
+        : [];
+    const ghosts = nodesOf(ghost, before);
+    const paint = () => {
+      const shape = animated
+        ? at(time / (seconds * 1000))
+        : draw(howTo.poses[1] ?? howTo.poses[0]!, howTo.front);
+      render(ghost, ghosts, before);
+      render(group, nodes, figureLines(shape, howTo));
     };
     const tick = (now: number) => {
       if (last) time += now - last;
@@ -153,15 +166,24 @@ const RotatingFigure = memo(({ howTo, animated }: { howTo: HowTo; animated: bool
       resume();
     });
     observer.observe(image);
+    // 閉じた dialog の中では scrollLeft を変えられないので、幅が決まるたびに同じ向きの中央へ置く
+    const sizer = new ResizeObserver(() => {
+      if (!pointer) control.scrollLeft = center + yaw.current;
+    });
+    sizer.observe(control);
     document.addEventListener("visibilitychange", resume);
     const recenter = () => {
       // 慣性が止まってから、同じ向きの中央の周へ戻す
       if (!pointer) control.scrollLeft = center + ((control.scrollLeft - center) % 360);
     };
     const onScroll = () => {
-      yaw = (((control.scrollLeft - center) % 360) + 360) % 360;
-      control.setAttribute("aria-valuenow", String(Math.round(yaw) % 360));
-      control.setAttribute("aria-valuetext", directionOf(yaw, howTo.front, howTo.floor === false));
+      if (!control.clientWidth) return;
+      yaw.current = (((control.scrollLeft - center) % 360) + 360) % 360;
+      control.setAttribute("aria-valuenow", String(Math.round(yaw.current) % 360));
+      control.setAttribute(
+        "aria-valuetext",
+        directionOf(yaw.current, facesViewer, howTo.floor === false),
+      );
       paint();
       if (!("onscrollend" in window)) {
         clearTimeout(settle);
@@ -169,8 +191,14 @@ const RotatingFigure = memo(({ howTo, animated }: { howTo: HowTo; animated: bool
       }
     };
     const onKey = (e: KeyboardEvent) => {
+      if (e.altKey || e.metaKey || e.ctrlKey) return;
       const step = e.shiftKey ? 45 : 15;
-      const delta = { ArrowLeft: -step, ArrowRight: step, Home: -yaw, End: 180 - yaw }[e.key];
+      const delta = {
+        ArrowLeft: -step,
+        ArrowRight: step,
+        Home: -yaw.current,
+        End: 180 - yaw.current,
+      }[e.key];
       if (delta === undefined) return;
       e.preventDefault();
       control.scrollLeft += delta;
@@ -199,6 +227,7 @@ const RotatingFigure = memo(({ howTo, animated }: { howTo: HowTo; animated: bool
     paint();
     return () => {
       observer.disconnect();
+      sizer.disconnect();
       cancelAnimationFrame(request);
       clearTimeout(settle);
       document.removeEventListener("visibilitychange", resume);
@@ -210,7 +239,7 @@ const RotatingFigure = memo(({ howTo, animated }: { howTo: HowTo; animated: bool
       control.removeEventListener("pointerup", up);
       control.removeEventListener("pointercancel", up);
     };
-  }, [howTo, animated, prepared]);
+  }, [howTo, animated, prepared, facesViewer]);
   return (
     <div className="relative grid" data-swipe="off">
       <svg
@@ -229,7 +258,7 @@ const RotatingFigure = memo(({ howTo, animated }: { howTo: HowTo; animated: bool
         aria-valuemin={0}
         aria-valuemax={359}
         aria-valuenow={0}
-        aria-valuetext={directionOf(0, howTo.front, howTo.floor === false)}
+        aria-valuetext={directionOf(0, facesViewer, howTo.floor === false)}
         aria-orientation="horizontal"
         className="absolute inset-0 cursor-grab overflow-x-auto overflow-y-hidden overscroll-x-contain rounded-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden active:cursor-grabbing"
       >

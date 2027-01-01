@@ -5,7 +5,6 @@ import {
   animate,
   directionOf,
   draw,
-  faceVisible,
   figureLines,
   figureScale,
   lift,
@@ -219,7 +218,6 @@ test("やり方の向き: つま先が手前を向く視点を正面と呼び、
       const a = rotate(ankle!, degrees);
       const b = rotate(toe!, degrees);
       const [x, z] = [b[0] - a[0], b[2] - a[2]];
-      expect(faceVisible(degrees, howTo.front)).toBe(z <= 0.000001);
       const expected =
         Math.abs(x) < 0.001
           ? z < 0
@@ -261,7 +259,9 @@ test("顔の印: 首に垂直な前側に付き、後ろからは頭の奥に隠
     const { frames } = animate(howTo);
     if (howTo.floor === false) {
       for (const frame of frames)
-        expect(figureLines(frame, howTo).some((line) => line.face)).toBe(false);
+        expect(
+          figureLines(frame, howTo).some((line) => line.width === 4 && line.color === "ink"),
+        ).toBe(false);
       continue;
     }
     const noses = frames.map((frame) => lift(frame, howTo).nose);
@@ -275,7 +275,20 @@ test("顔の印: 首に垂直な前側に付き、後ろからは頭の奥に隠
       const neckAngle = ((pose.neck ?? pose.torso) * Math.PI) / 180;
       const offset = nose.map((v, i) => v - head[i]!);
       expect(Math.hypot(...offset)).toBeCloseTo(7);
-      expect(offset[0]! * Math.cos(neckAngle) + offset[1]! * Math.sin(neckAngle)).toBeCloseTo(0);
+      // 座る図の首は、画面の奥へも傾く
+      if (!howTo.seated)
+        expect(offset[0]! * Math.cos(neckAngle) + offset[1]! * Math.sin(neckAngle)).toBeCloseTo(0);
+      // 仰向けは上、うつ伏せは下、横向き寝は手前
+      const lying = howTo.steps[0]!.match(/仰向け|うつ伏せ|横向き/)?.[0];
+      if (lying === "仰向け")
+        expect({ name: howTo.name, up: offset[1]! < 0 }).toEqual({ name: howTo.name, up: true });
+      if (lying === "うつ伏せ")
+        expect({ name: howTo.name, down: offset[1]! > 0 }).toEqual({
+          name: howTo.name,
+          down: true,
+        });
+      if (lying === "横向き")
+        expect({ name: howTo.name, z: offset[2] }).toEqual({ name: howTo.name, z: -7 });
       const facing = (Math.atan2(offset[0]!, -offset[2]!) * 180) / Math.PI;
       expect(rotate(nose, facing)[2]).toBeLessThanOrEqual(rotate(head, facing)[2] + 0.000001);
       expect(rotate(nose, facing + 180)[2]).toBeGreaterThanOrEqual(
@@ -286,7 +299,42 @@ test("顔の印: 首に垂直な前側に付き、後ろからは頭の奥に隠
   const bridgeMotion = findHowTo("ヒップリフト")!.howTo;
   const bridge = lift(draw(bridgeMotion.poses[0]!), bridgeMotion);
   expect(bridge.nose[1]).toBeLessThan(bridge.head[1]);
+  const noseOf = (name: string) => {
+    const { howTo } = findHowTo(name)!;
+    const { head, nose } = lift(draw(howTo.poses[0]!), howTo);
+    return [nose[0] - head[0], nose[1] - head[1]] as const;
+  };
+  expect(noseOf("リバースプランク")[1]).toBeLessThan(0);
+  // 手で支えて頭を下げると、顔は足の側を向く
+  expect(noseOf("パイクプッシュアップ")[0]).toBeLessThan(0);
   expect(directionOf(90, true, true)).toBe("真上・90度");
+});
+
+test("座る図: 脚が前に出て、上体が後ろへ傾く", () => {
+  const { howTo } = findHowTo("ロシアンツイスト")!;
+  for (const frame of animate(howTo).frames) {
+    const { head, body, near, back } = lift(frame, howTo);
+    for (const [, knee, ankle] of [near[0]!, back[0]!]) {
+      expect(knee![2]).toBeLessThan(-10);
+      expect(ankle![2]).toBeLessThan(knee![2]);
+    }
+    expect(head[2]).toBeGreaterThan(body[2]![2] + 10);
+  }
+});
+
+test("図の重なり: 床だけに印が付き、台は奥行きで並ぶ", () => {
+  const { howTo } = findHowTo("インクラインプッシュアップ")!;
+  const lines = figureLines(draw(howTo.poses[0]!), howTo).filter((l) => l.color === "line");
+  expect(lines.map((l) => l.floor ?? false)).toEqual([
+    true,
+    true,
+    true,
+    true,
+    false,
+    false,
+    false,
+    false,
+  ]);
 });
 
 test("図の色: 体と手前は accent、奥だけ連続的に sub になる", () => {

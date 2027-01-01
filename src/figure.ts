@@ -30,6 +30,10 @@ export interface Motion {
   front?: boolean;
   /** 床の線を描かない（真上から見た図など） */
   floor?: false;
+  /** 横からの図で、顔が上（仰向け）か手前（横向き寝）を向く。省くと、立つと右・うつ伏せで下 */
+  face?: "up" | "side";
+  /** 正面からの図で、床に座って上体を後ろへ倒す */
+  seated?: true;
 }
 
 const TORSO = 27;
@@ -190,25 +194,29 @@ export const animate = ({ poses, alternate, front }: Motion) => {
   return { frames, seconds: all.length * SECONDS, at };
 };
 
+/** 座る図で上体を後ろへ倒す角度 */
+const LEAN = (30 * Math.PI) / 180;
+
 export type Point3 = [x: number, y: number, z: number];
 type Shape = ReturnType<typeof draw>;
 export interface FigureLine {
   points: Point3[];
   width: number;
   color: "accent" | "ink" | "line";
-  face?: true;
+  floor?: true;
 }
 
 /** 元の姿勢に厚みを付ける。正面の手足は、長さを保って少し前へ曲げる */
-export const lift = (shape: Shape, { front = false, poses }: Motion) => {
-  const first = poses[0]!;
-  const normal = move([0, 0], (first.neck ?? first.torso) + 90, 7);
-  // 最初の姿勢で前を決め、首が動いても入れ替えない。水平な首では上向き
-  const facing =
-    normal[0] < -0.000001 || (Math.abs(normal[0]) < 0.000001 && normal[1] > 0) ? -1 : 1;
-  const part = (points: Point[], depth: number): Point3[] => {
+export const lift = (shape: Shape, { front = false, face, seated }: Motion) => {
+  const facing = face === "up" ? -1 : 1;
+  const hipY = shape.body[0]![1];
+  const [cos, sin] = [Math.cos(LEAN), Math.sin(LEAN)];
+  /** 座る図の上体を、腰を軸に後ろへ倒す */
+  const lean = ([x, y, z]: Point3): Point3 =>
+    seated ? [x, hipY + (y - hipY) * cos + z * sin, z * cos - (y - hipY) * sin] : [x, y, z];
+  const part = (points: Point[], depth: number, isLeg: boolean): Point3[] => {
     if (!front) return points.map(([x, y]) => [x, y, depth]);
-    const depths = [0, -4, -1, -7];
+    const depths = !seated ? [0, -4, -1, -7] : isLeg ? [0, -13, -20, -25] : [0, -7, -15];
     const result: Point3[] = [];
     for (const [i, [x, y]] of points.entries()) {
       const previous = points[i - 1];
@@ -226,20 +234,21 @@ export const lift = (shape: Shape, { front = false, poses }: Motion) => {
         root[2] + dz,
       ]);
     }
-    return result;
+    return isLeg ? result : result.map(lean);
   };
   return {
-    head: [...shape.head, front ? -2 : 0] as Point3,
-    nose: front
-      ? ([...shape.head, -9] as Point3)
-      : ([
-          shape.head[0] + (shape.face[0] - shape.head[0]) * facing,
-          shape.head[1] + (shape.face[1] - shape.head[1]) * facing,
-          0,
-        ] as Point3),
-    body: shape.body.map(([x, y], i): Point3 => [x, y, front && i === 3 ? 2 : 0]),
-    near: shape.near.map((points, i) => part(points, i === 0 ? -4 : -7)),
-    back: shape.back.map((points, i) => part(points, i === 0 ? 4 : 7)),
+    head: lean([...shape.head, front ? -2 : 0]),
+    nose:
+      front || face === "side"
+        ? lean([...shape.head, front ? -9 : -7])
+        : ([
+            shape.head[0] + (shape.face[0] - shape.head[0]) * facing,
+            shape.head[1] + (shape.face[1] - shape.head[1]) * facing,
+            0,
+          ] as Point3),
+    body: shape.body.map(([x, y], i) => lean([x, y, front && i === 3 ? 2 : 0])),
+    near: shape.near.map((points, i) => part(points, i === 0 ? -4 : -7, i === 0)),
+    back: shape.back.map((points, i) => part(points, i === 0 ? 4 : 7, i === 0)),
   };
 };
 
@@ -273,8 +282,7 @@ export const figureLines = (
     for (const i of [0, 1]) line([back[i]![0]!, near[i]![0]!], 5);
   }
   line([head, head], 12);
-  if (motion.floor !== false)
-    lines.push({ points: [nose, nose], width: 4, color: "ink", face: true });
+  if (motion.floor !== false) line([nose, nose], 4, "ink");
   if (motion.weight) {
     for (const parts of motion.poses[0]?.arm2 ? [near] : [back, near]) {
       const hand = parts[1]![2]!;
@@ -282,24 +290,18 @@ export const figureLines = (
     }
   }
   if (motion.floor !== false) {
+    const floor = (points: Point3[]) =>
+      lines.push({ points, width: 2, color: "line", floor: true });
     for (const z of [-16, 16])
-      line(
-        [
-          [4, 96, z],
-          [116, 96, z],
-        ],
-        2,
-        "line",
-      );
+      floor([
+        [4, 96, z],
+        [116, 96, z],
+      ]);
     for (const x of [4, 116])
-      line(
-        [
-          [x, 96, -16],
-          [x, 96, 16],
-        ],
-        2,
-        "line",
-      );
+      floor([
+        [x, 96, -16],
+        [x, 96, 16],
+      ]);
   }
   if (motion.bench) {
     const [x, y, width] = motion.bench;
@@ -361,7 +363,3 @@ export const directionOf = (degrees: number, front = false, overhead = false) =>
 
 /** 手前と体は元の色を保ち、腰幅より奥へ行くと sub にする */
 export const accentAt = (depth: number) => Math.max(0, Math.min(100, 100 - depth * 25));
-
-/** 後頭部からは鼻を見せない */
-export const faceVisible = (degrees: number, front = false) =>
-  rotate(front ? [60, 0, -1] : [61, 0, 0], degrees)[2] <= 0.000001;
