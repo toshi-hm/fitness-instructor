@@ -10,9 +10,10 @@ import { Chart } from "./Chart.tsx";
 import { ErrorText } from "./ErrorText.tsx";
 import { copyOf } from "./exercises.ts";
 import { HistorySearch } from "./HistorySearch.tsx";
+import { GROUPS } from "./howto.ts";
 import { ICON } from "./icons.ts";
 import { muscleBalance } from "./muscleBalance.ts";
-import { musclesFromGroups } from "./muscles.ts";
+import { type HowToFilter, musclesFromGroups } from "./muscles.ts";
 import { showToast } from "./toast.ts";
 import {
   Accordion,
@@ -31,6 +32,10 @@ import { type WeightForecast, weightForecast } from "./weightForecast.ts";
 
 interface OpenDay {
   onOpenDay: (date: string) => void;
+}
+
+interface OpenHowTo {
+  onOpenHowTo: (filter: HowToFilter) => void;
 }
 
 const PERIODS = [7, 30, 90] as const;
@@ -87,17 +92,17 @@ const ActivityGrid = ({
   </span>
 );
 
+/** ほかのタブを開く、文字のボタン */
+const LINK =
+  "min-h-12 min-w-12 text-left font-semibold underline decoration-accent decoration-dotted decoration-2 underline-offset-4";
+
 /** 押すと、その日を「今日」タブで開く */
 const DateButton = ({
   date,
   children,
   onOpenDay,
 }: { date: string; children: ReactNode } & OpenDay) => (
-  <button
-    type="button"
-    className="min-h-12 min-w-12 text-left font-semibold underline decoration-accent decoration-dotted decoration-2 underline-offset-4"
-    onClick={() => onOpenDay(date)}
-  >
+  <button type="button" className={LINK} onClick={() => onOpenDay(date)}>
     {children}
   </button>
 );
@@ -256,7 +261,7 @@ const METRICS = [
   { key: "minutes", label: "時間", unit: "分" },
 ] as const;
 
-const MuscleTile = ({ days, length }: { days: Day[]; length: number }) => {
+const MuscleTile = ({ days, length, onOpenHowTo }: { days: Day[]; length: number } & OpenHowTo) => {
   const { data: history, error } = useHistory();
   const end = today();
   const rows = muscleBalance(
@@ -299,9 +304,10 @@ const MuscleTile = ({ days, length }: { days: Day[]; length: number }) => {
         </span>
       }
     >
-      <BodyMap levels={levels} labels className="mx-auto w-44" />
+      <BodyMap levels={levels} labels className="mx-auto w-full max-w-72" onSelect={onOpenHowTo} />
       <p className="text-sm text-sub">
         直近{length}日の完了した運動。セット数のない種目は1セットです。
+        図や部位の名前を押すと、効く種目を「やり方」で開きます。
       </p>
       {[
         { title: "筋トレ", items: rows.slice(0, 4) },
@@ -310,18 +316,29 @@ const MuscleTile = ({ days, length }: { days: Day[]; length: number }) => {
         <section key={title} className="grid gap-2">
           <h3 className="text-sm font-bold">{title}</h3>
           <dl className="grid gap-2">
-            {items.map((r) => (
-              <div
-                key={r.group}
-                className={`flex flex-wrap items-center justify-between gap-2 ${r.sets === 0 ? "text-sub" : ""}`}
-              >
-                <dt className="text-sm">{r.group}</dt>
-                <dd className="text-right text-sm">
-                  <span className={`num ${r.sets > 0 ? "font-bold" : ""}`}>{r.sets}セット</span>
-                  <span className="block text-xs text-sub">最後の実施: {lastLabel(r.last)}</span>
-                </dd>
-              </div>
-            ))}
+            {items.map((r) => {
+              const group = GROUPS.find((g) => g === r.group);
+              return (
+                <div
+                  key={r.group}
+                  className={`flex flex-wrap items-center justify-between gap-2 ${r.sets === 0 ? "text-sub" : ""}`}
+                >
+                  <dt className="text-sm">
+                    {group ? (
+                      <button type="button" className={LINK} onClick={() => onOpenHowTo(group)}>
+                        {group}
+                      </button>
+                    ) : (
+                      r.group
+                    )}
+                  </dt>
+                  <dd className="text-right text-sm">
+                    <span className={`num ${r.sets > 0 ? "font-bold" : ""}`}>{r.sets}セット</span>
+                    <span className="block text-xs text-sub">最後の実施: {lastLabel(r.last)}</span>
+                  </dd>
+                </div>
+              );
+            })}
           </dl>
         </section>
       ))}
@@ -580,7 +597,7 @@ const BodyTile = ({
   );
 };
 
-export const Records = ({ onOpenDay }: OpenDay) => {
+export const Records = ({ onOpenDay, onOpenHowTo }: OpenDay & OpenHowTo) => {
   const [length, setLength] = useState<(typeof PERIODS)[number]>(30);
   const { days, goals, mealsFailed, error } = useRecentDays(length);
   const [table, setTable] = useState(false);
@@ -695,7 +712,7 @@ export const Records = ({ onOpenDay }: OpenDay) => {
               goal={goals.intake_kcal}
             />
             <ExerciseProgress />
-            <MuscleTile days={days} length={length} />
+            <MuscleTile days={days} length={length} onOpenHowTo={onOpenHowTo} />
             <ActivityTile onOpenDay={onOpenDay} />
             <BestTile
               renderDate={(date) => (

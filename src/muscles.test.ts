@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
 import { HOW_TO } from "./howto.ts";
-import { MUSCLES, musclesFromGroups, musclesFromTarget } from "./muscles.ts";
+import { MUSCLES, musclesFromGroups, musclesFromTarget, worksMuscle } from "./muscles.ts";
 
 test("全種目の target のすべての語が、必ず1つ以上の部位に対応する", () => {
   const unmapped = HOW_TO.flatMap((h) =>
@@ -29,6 +29,13 @@ test("心肺・全身は全体を淡く塗り、ほかの部位があればそ�
   expect(mixed.quads).toBe(3);
   expect(mixed.hamstrings).toBe(3);
   expect(mixed.chest).toBe(1);
+});
+
+test("どの部位で絞っても1種目以上あり、全身・心肺だけの種目は当たらない", () => {
+  const empty = MUSCLES.filter((m) => !HOW_TO.some((h) => worksMuscle(h.target, m)));
+  expect(empty).toEqual([]);
+  expect(MUSCLES.filter((m) => worksMuscle("全身・心肺", m))).toEqual([]);
+  expect(MUSCLES.filter((m) => worksMuscle("お尻・心肺", m))).toEqual(["glutes"]);
 });
 
 test("グループごとのセット数から3段階の濃さに変換し、0セットは塗らない", () => {

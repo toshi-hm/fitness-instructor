@@ -6,6 +6,7 @@ import { ApiError, GOOGLE_RESULT, today, useAction, useGoogle } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
 import { HowToList } from "./HowTo.tsx";
 import { ICON } from "./icons.ts";
+import type { HowToFilter } from "./muscles.ts";
 import { NATIVE, tellShell } from "./native.ts";
 import { navigate, setPrefs, usePrefs } from "./prefs.ts";
 import { Records } from "./Records.tsx";
@@ -145,8 +146,11 @@ export const App = () => {
   const index = TABS.findIndex((t) => t.id === tab);
   // 「今日」に来たときは、いつも今日の日付から始める。「記録」で日付を押したときだけ、その日を開く
   const [date, setDate] = useState(today);
+  // 「記録」で部位を押したときだけ、「やり方」をその部位で絞って開く
+  const [filter, setFilter] = useState<HowToFilter>();
   const show = (next: Tab, day = today()) => {
     setTab(next);
+    setFilter(undefined);
     if (next === "today") setDate(day);
     scrollTo(0, 0);
   };
@@ -164,16 +168,24 @@ export const App = () => {
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, []);
-  const dayHeading = useRef<HTMLHeadingElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const openDay = (day: string) => {
     // 日をまたいだあとに前の日を開いても、上の onVisible が今日へ動かさないようにする
     lastToday.current = today();
     navigate(() => {
       flushSync(() => show("today", day));
       // 押した日付はシートごと消えるので、キーボードと読み上げの位置を開いた日へ移す
-      dayHeading.current?.focus({ preventScroll: true });
+      heading.current?.focus({ preventScroll: true });
     }, "back");
   };
+  const openHowTo = (next: HowToFilter) =>
+    navigate(() => {
+      flushSync(() => {
+        show("howto");
+        setFilter(next);
+      });
+      heading.current?.focus({ preventScroll: true });
+    });
   // 「今日」の中のスワイプは日付の移動に使う（Today.tsx）
   const neighbor = (step: number) => {
     const next = tab === "today" ? undefined : TABS[index + step];
@@ -265,11 +277,16 @@ export const App = () => {
               <Icon path={ICON.menu} />
             </button>
             {View ? (
-              <h1 key={tab} className="animate-fade pl-2 text-xl font-bold lg:pl-0">
+              <h1
+                key={tab}
+                ref={heading}
+                tabIndex={-1}
+                className="animate-fade rounded-2xl pl-2 text-xl font-bold lg:pl-0"
+              >
                 {label}
               </h1>
             ) : (
-              <DayHeader date={date} onSelect={setDate} headingRef={dayHeading} />
+              <DayHeader date={date} onSelect={setDate} headingRef={heading} />
             )}
           </header>
           <main
@@ -277,7 +294,11 @@ export const App = () => {
             style={{ viewTransitionName: "page" }}
             {...swipe}
           >
-            {View ? <View onOpenDay={openDay} /> : <Today date={date} onSelect={setDate} />}
+            {View ? (
+              <View onOpenDay={openDay} onOpenHowTo={openHowTo} filter={filter} />
+            ) : (
+              <Today date={date} onSelect={setDate} />
+            )}
           </main>
         </div>
       </div>
