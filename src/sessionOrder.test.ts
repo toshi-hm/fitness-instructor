@@ -3,7 +3,12 @@ import { describe, expect, test } from "bun:test";
 import type { Exercise } from "../shared/schema.ts";
 import { BODYWEIGHT_MENUS } from "./menus.ts";
 import type { SessionOrder } from "./prefs.ts";
-import { currentExerciseIndex, nextAutoStart, nextExerciseAfterSet } from "./sessionOrder.ts";
+import {
+  currentExerciseIndex,
+  nextAutoStart,
+  nextExerciseAfterSet,
+  upcomingExerciseIndex,
+} from "./sessionOrder.ts";
 import { nextExerciseCue } from "./voice.ts";
 
 const ex = (name: string, sets: number): Exercise => ({
@@ -162,4 +167,14 @@ describe("nextAutoStart", () => {
     expect(nextAutoStart(list, [0], 0)).toBeNull();
     expect(nextAutoStart([ex("A", 1)], [1], 0)).toBeNull();
   });
+});
+
+test("次の種目: 続けるなら残りの最初、順番に回すなら後ろの未完了。いまの種目は出さない", () => {
+  const all = [ex("A", 2), ex("B", 2), ex("C", 2)];
+  expect(upcomingExerciseIndex(all, [0, 0, 0], 0, "straight")).toBe(1);
+  expect(upcomingExerciseIndex(all, [0, 0, 0], 1, "straight")).toBe(0);
+  expect(upcomingExerciseIndex(all, [1, 1, 0], 1, "circuit")).toBe(2);
+  expect(upcomingExerciseIndex(all, [1, 1, 1], 2, "circuit")).toBe(0);
+  expect(upcomingExerciseIndex(all, [2, 2, 1], 2, "straight")).toBeNull();
+  expect(upcomingExerciseIndex(all, [2, 2, 1], 2, "circuit")).toBeNull();
 });

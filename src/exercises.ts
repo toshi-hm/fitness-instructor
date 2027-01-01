@@ -1,6 +1,7 @@
 import type { Exercise, Workout } from "../shared/schema.ts";
-import { usesDistance, withDistance } from "./distance.ts";
+import { distanceOf, usesDistance, withDistance } from "./distance.ts";
 import { findHowTo } from "./howto.ts";
+import { parseRestSeconds } from "./shorten.ts";
 
 export const EFFORTS = ["楽だった", "ちょうどよい", "きつかった"];
 
@@ -35,25 +36,50 @@ export const lastTime = (history: Workout[], name: string) => {
   return workout && exercise ? { date: workout.date, exercise, effort: workout.effort } : null;
 };
 
+export type BestMetric = "distance" | "weight_kg" | "reps" | "minutes";
+
+/** インターバルは休憩と動く長さの組で比べるため、単独の最高記録には含めない */
+export const bestMetric = (exercises: Exercise[]): BestMetric | undefined => {
+  const comparable = exercises.filter((e) => !parseRestSeconds(e.note));
+  if (comparable.some((e) => (distanceOf(e.note) ?? 0) > 0)) return "distance";
+  return (["weight_kg", "reps", "minutes"] as const).find((k) => comparable.some((e) => e[k]));
+};
+
+export const bestValue = (e: Exercise, metric: BestMetric) => {
+  if (parseRestSeconds(e.note) || ((metric === "reps" || metric === "minutes") && e.weight_kg))
+    return 0;
+  if (metric === "distance") return distanceOf(e.note) ?? 0;
+  const value = e[metric] ?? 0;
+  return metric === "minutes" && value > 0 ? holdSeconds(value) / 60 : value;
+};
+
+export const compareBest = (a: Exercise, b: Exercise, metric: BestMetric) =>
+  bestValue(a, metric) - bestValue(b, metric) ||
+  (metric === "weight_kg" ? (a.reps ?? 0) - (b.reps ?? 0) : 0);
+
+export const bestText = (e: Exercise, metric: BestMetric) =>
+  metric === "distance"
+    ? `${bestValue(e, metric)}km`
+    : describe({
+        name: e.name,
+        [metric]: bestValue(e, metric),
+        ...(metric === "weight_kg" ? { reps: e.reps } : {}),
+      });
+
 /** 記録の最高を超えた種目。はじめて行った種目は比べられないので含めない */
 export const newBests = (history: Workout[], actual: Exercise[]) => {
   const past = history.flatMap((w) => w.exercises);
   return [...new Set(actual.map((e) => e.name))].flatMap((name) => {
     const now = actual.filter((e) => e.name === name);
-    const key = (["weight_kg", "reps", "minutes"] as const).find((k) => now.some((e) => e[k]));
+    const key = bestMetric(now);
     if (!key) return [];
     const top = (exercises: Exercise[]) =>
-      Math.max(
-        0,
-        ...exercises
-          // 回数や時間は、重りを付けた記録とは比べない
-          .filter((e) => e.name === name && (key === "weight_kg" || !e.weight_kg))
-          .map((e) => e[key] ?? 0),
-      );
+      exercises
+        .filter((e) => e.name === name && bestValue(e, key) > 0)
+        .sort((a, b) => compareBest(b, a, key))[0];
     const [best, value] = [top(past), top(now)];
-    if (best === 0 || value <= best) return [];
-    const text = (v: number) => describe({ name, [key]: v });
-    return [{ name, now: text(value), best: text(best) }];
+    if (!best || !value || compareBest(value, best, key) <= 0) return [];
+    return [{ name, now: bestText(value, key), best: bestText(best, key) }];
   });
 };
 
