@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { animate, draw } from "./figure.ts";
+import { animate, directionOf, draw, figureLines, figureScale, lift, rotate } from "./figure.ts";
 import { findHowTo, HOW_TO, searchHowTo, toReading } from "./howto.ts";
 
 test("やり方: 別の呼び方と、名前に含まれる近い種目で見つかる", () => {
@@ -134,6 +134,82 @@ test("やり方の図: 左右を入れ替える種目は、両側の手足が同
   for (const part of [0, 1]) {
     expect(range("near", part)).toBeGreaterThan(5);
     expect(range("near", part)).toBeCloseTo(range("back", part));
+  }
+});
+
+test("やり方の回転: 全種目の途中の姿勢も、どの向きでも枠内で長さを保つ", () => {
+  for (const howTo of HOW_TO) {
+    const motion = animate(howTo);
+    const frames = motion.frames.flatMap((frame, i) => [
+      frame,
+      motion.at((i + 0.5) / motion.frames.length),
+    ]);
+    const lines = frames.map((frame) => figureLines(frame, howTo));
+    const overhead = howTo.floor === false;
+    const scale = figureScale(
+      motion.frames.map((frame) => figureLines(frame, howTo)),
+      overhead,
+    );
+    let outside = 0;
+    let lengthError = 0;
+    let wrapError = 0;
+    for (const [i, shape] of frames.entries()) {
+      const body = lift(shape, howTo.front);
+      for (const points of [...body.near, ...body.back]) {
+        const expected = points.length === 4 ? [19, 19, 6] : [13, 13];
+        for (let j = 1; j < points.length; j++) {
+          const length = Math.hypot(...points[j]!.map((v, k) => v - points[j - 1]![k]!));
+          lengthError = Math.max(lengthError, Math.abs(length - expected[j - 1]!));
+        }
+      }
+      for (const degrees of [0, 45, 90, 135, 180, 225, 270, 315, 360, -90]) {
+        for (const { points, width } of lines[i]!) {
+          for (const point of points) {
+            const turned = rotate(point, degrees, overhead);
+            const [x, y] = [60 + (turned[0] - 60) * scale, 50 + (turned[1] - 50) * scale];
+            if (
+              !turned.every(Number.isFinite) ||
+              x - width / 2 < 0 ||
+              x + width / 2 > 120 ||
+              y - width / 2 < 0 ||
+              y + width / 2 > 100
+            )
+              outside++;
+            if (degrees === 360)
+              wrapError = Math.max(
+                wrapError,
+                ...turned.map((v, k) => Math.abs(v - rotate(point, 0, overhead)[k]!)),
+              );
+          }
+          for (let j = 1; j < points.length; j++) {
+            const [a, b] = [
+              rotate(points[j - 1]!, degrees, overhead),
+              rotate(points[j]!, degrees, overhead),
+            ];
+            const before = Math.hypot(...points[j]!.map((v, k) => v - points[j - 1]![k]!));
+            const after = Math.hypot(...b.map((v, k) => v - a[k]!));
+            lengthError = Math.max(lengthError, Math.abs(before - after));
+          }
+        }
+      }
+    }
+    expect({ name: howTo.name, outside }).toEqual({ name: howTo.name, outside: 0 });
+    expect(lengthError).toBeLessThan(0.000001);
+    expect(wrapError).toBe(0);
+  }
+});
+
+test("やり方の向き: 最初の視点と一周を読み上げ、真横でも正面の図に厚みがある", () => {
+  expect(directionOf(0)).toBe("右側");
+  expect(directionOf(0, true)).toBe("正面");
+  expect(directionOf(45, true)).toBe("右ななめ前");
+  expect(directionOf(360, true)).toBe(directionOf(0, true));
+  expect(directionOf(-90, true)).toBe("左側");
+  expect(directionOf(90, true, true)).toBe("真上・90度");
+  for (const howTo of HOW_TO.filter((h) => h.front && h.floor !== false)) {
+    const { near } = lift(draw(howTo.poses[0]!, true), true);
+    const xs = near.flat().map((p) => rotate(p, 90)[0]);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(4);
   }
 });
 
