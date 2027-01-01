@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import type { Exercise, Workout } from "../shared/schema.ts";
-import { formatDate, useAction, useHistory } from "./api.ts";
+import { formatDate, today, useAction, useHistory } from "./api.ts";
 import { type GuideItem, isStretch, selectCooldown } from "./cooldown.ts";
 import { distanceOf, retitle, usesDistance, withDistance } from "./distance.ts";
 import { DistanceSlider } from "./DistanceSlider.tsx";
@@ -22,6 +22,7 @@ import { ExerciseName, MovingFigure } from "./HowTo.tsx";
 import { ICON } from "./icons.ts";
 import { clearSessionProgress } from "./leftover.ts";
 import { exerciseLevel } from "./levels.ts";
+import { newMilestones } from "./milestones.ts";
 import { type SessionOrder, setPrefs, usePrefs } from "./prefs.ts";
 import {
   type AutoNextTarget,
@@ -742,6 +743,7 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
   const totalSets = progress.exercises.reduce((n, e) => n + (e.sets ?? 1), 0);
   const doneSets = progress.done.reduce((a, b) => a + b, 0);
   const bests = finishing ? newBests(history, actual) : [];
+  const reached = finishing ? newMilestones(history, { ...workout, status: "done" }, today()) : [];
   const warmup = !finishing && doneSets === 0 && !hold ? selectWarmup(progress.exercises) : [];
   const cooldown = finishing ? selectCooldown(actual) : [];
   const volume = actual.reduce((n, e) => n + (e.weight_kg ?? 0) * (e.reps ?? 0) * (e.sets ?? 1), 0);
@@ -862,6 +864,11 @@ export const Session = ({ workout, onClose }: { workout: Workout; onClose: () =>
                 </ul>
                 <p className="text-note text-sub">直近300件の運動の記録と比べています。</p>
               </section>
+            )}
+            {reached.length > 0 && (
+              <p className="rounded-3xl bg-soft p-4 text-center text-sm font-bold">
+                節目に届きました: {reached.map((m) => m.label).join("・")}
+              </p>
             )}
             <ul className="panel grid gap-2 text-sm">
               {actual.map((e, i) => (
