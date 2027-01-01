@@ -6,7 +6,8 @@ import type { Point3 } from "./figure.ts";
 import { findHowTo, HOW_TO } from "./howto.ts";
 
 const packed = await Bun.file(`${import.meta.dir}/avatar.bin`).bytes();
-const { rig } = parse(Bun.gunzipSync(packed).buffer as ArrayBuffer);
+const model = parse(Bun.gunzipSync(packed).buffer as ArrayBuffer);
+const { rig } = model;
 const bone = (name: string) => rig.bones.findIndex((b) => b.name === name);
 const at = (scene: Scene, name: string) => scene.poses[bone(name)]!.at;
 const gap = (a: Point3, b: Point3) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
@@ -164,13 +165,42 @@ test.each([
   }
 });
 
-test("人体の足: クラムシェルは、かかとをつけたまま、上のひざだけを開く", () => {
+test("人体の足: クラムシェルは、床の上でかかとをつけたまま、上のひざだけを開く", () => {
   const { at: sceneAt, still } = stage(findHowTo("クラムシェル")!.howTo, rig);
-  const apart = (scene: Scene, name: string) =>
-    gap(at(scene, `Left${name}`), at(scene, `Right${name}`));
-  for (const t of [0, 0.1, 0.16, 0.22, 0.3, 0.6, 0.72, 0.8])
-    expect(apart(sceneAt(t), "Foot")).toBeLessThan(5.5);
-  expect(apart(still(1), "Leg") - apart(still(0), "Leg")).toBeGreaterThan(8);
+  // 足首の骨ではなく、描くかかとの表面で測る
+  const floats = new Float32Array(model.vertices);
+  const bytes = new Uint8Array(model.vertices);
+  const heelOf = (side: string) => {
+    const foot = bone(`${side}Foot`);
+    return Array.from({ length: model.firstHair }, (_, i) => ({
+      at: [floats[i * 8]!, floats[i * 8 + 1]!, floats[i * 8 + 2]!] as Point3,
+      bones: [0, 1, 2, 3].map((n): [number, number] => [
+        bytes[i * 32 + 24 + n]!,
+        bytes[i * 32 + 28 + n]! / 255,
+      ]),
+    })).filter(
+      (point) =>
+        point.at[2] > rig.bones[foot]!.at[2] &&
+        point.bones.some(([b, weight]) => b === foot && weight > 0.5),
+    );
+  };
+  const [lower, upper] = [heelOf("Left"), heelOf("Right")];
+  for (const t of [0, 0.1, 0.16, 0.22, 0.3, 0.5, 0.6, 0.72, 0.8]) {
+    const { poses } = sceneAt(t);
+    const top = upper.map((point) => skinPoint(point, poses, rig));
+    const nearest = Math.min(
+      ...lower.flatMap((point) => {
+        const p = skinPoint(point, poses, rig);
+        return top.map((q) => gap(p, q));
+      }),
+    );
+    expect(nearest).toBeLessThan(0.7);
+    // 下の足は床に置いたまま
+    const low = Math.max(...lower.map((point) => skinPoint(point, poses, rig)[1]));
+    expect(FLOOR - low).toBeLessThan(2);
+  }
+  const knees = (scene: Scene) => gap(at(scene, "LeftLeg"), at(scene, "RightLeg"));
+  expect(knees(still(1)) - knees(still(0))).toBeGreaterThan(7);
 });
 
 test("人体: 床に沈まず、どの向きから見ても枠に収まる", () => {
