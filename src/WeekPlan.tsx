@@ -15,8 +15,10 @@ interface WeekPlanProps {
   onClose: () => void;
 }
 
+type Source = "menu" | "last" | "next";
+
 export const WeekPlan = (props: WeekPlanProps) => {
-  const [source, setSource] = useState("menu");
+  const [source, setSource] = useState<Source>("menu");
   return (
     <Accordion title="1週間分をまとめて入れる">
       <div className="grid gap-2">
@@ -29,20 +31,29 @@ export const WeekPlan = (props: WeekPlanProps) => {
             options={[
               { value: "menu", label: "おすすめ" },
               { value: "last", label: "先週と同じ" },
+              { value: "next", label: "来週へ" },
             ]}
-            onChange={setSource}
+            onChange={(value) => setSource(value as Source)}
           />
         </fieldset>
-        <WeekList key={source} last={source === "last"} {...props} />
+        <WeekList key={source} source={source} {...props} />
       </div>
     </Accordion>
   );
 };
 
-const WeekList = ({ last, history, busy, onBusy, onClose }: WeekPlanProps & { last: boolean }) => {
+const WeekList = ({
+  source,
+  history,
+  busy,
+  onBusy,
+  onClose,
+}: WeekPlanProps & { source: Source }) => {
+  const copy = source !== "menu";
+  const next = source === "next";
   const [start] = useState(today);
   const dates = Array.from({ length: 7 }, (_, i) => addDays(start, i));
-  const days = useDays(start);
+  const days = useDays(next ? addDays(start, 7) : start);
   const past = useHistory();
   const add = useAction("addWorkout");
   const remove = useAction("deleteWorkout");
@@ -61,19 +72,27 @@ const WeekList = ({ last, history, busy, onBusy, onClose }: WeekPlanProps & { la
   const workouts = days.data?.days.flatMap((d) => d.workouts) ?? [];
   const occupied = new Set(workouts.filter((w) => w.status !== "skipped").map((w) => w.date));
   const savedKeys = new Set(saved.map((s) => s.key));
-  const loadError = days.error ?? (last ? past.error : null);
+  const loadError = days.error ?? (copy ? past.error : null);
   const ready =
     days.data &&
     !days.isPlaceholderData &&
     !days.isFetching &&
     !loadError &&
     !needsRefresh &&
-    (!last || (past.data && !past.isFetching));
-  const copies = last ? lastWeek(past.data ?? [], workouts, start) : [];
+    (!copy || (past.data && !past.isFetching));
+  const copies = copy
+    ? lastWeek(
+        past.data ?? [],
+        workouts,
+        start,
+        next ? start : addDays(start, -7),
+        next ? addDays(start, 7) : start,
+      )
+    : [];
   const selected =
-    picked ?? (last ? copies.map((c) => c.key) : [start, addDays(start, 2), addDays(start, 4)]);
+    picked ?? (copy ? copies.map((c) => c.key) : [start, addDays(start, 2), addDays(start, 4)]);
   const buildPlan = (): (Planned & { key: string })[] =>
-    last
+    copy
       ? copies.filter((c) => !c.blocked && selected.includes(c.key))
       : assignWeek(
           selected.filter((date) => !occupied.has(date)),
@@ -81,7 +100,7 @@ const WeekList = ({ last, history, busy, onBusy, onClose }: WeekPlanProps & { la
         ).map((p) => ({ ...p, key: p.date }));
   const [submitted, setSubmitted] = useState<ReturnType<typeof buildPlan> | null>(null);
   const plan = submitted ?? buildPlan();
-  const rows = last
+  const rows = copy
     ? copies
     : dates.map((date) => ({
         key: date,
@@ -89,15 +108,15 @@ const WeekList = ({ last, history, busy, onBusy, onClose }: WeekPlanProps & { la
         menu: plan.find((p) => p.date === date)?.menu,
         blocked: occupied.has(date) ? "運動があるため選べません" : null,
       }));
-  const open = last
+  const open = copy
     ? plan.filter((p) => copies.some((c) => c.key === p.key && !c.blocked))
     : pendingWeek(plan, workouts);
   const remaining = open.filter((p) => !savedKeys.has(p.key));
-  const unit = last ? "件" : "日分";
+  const unit = copy ? "件" : "日分";
   const reload = async () => {
     setNeedsRefresh(true);
     await days.refetch({ throwOnError: true });
-    if (last && past.isError) await past.refetch({ throwOnError: true });
+    if (copy && past.isError) await past.refetch({ throwOnError: true });
     setNeedsRefresh(false);
   };
   const undo = (inserted: typeof saved) =>
@@ -158,9 +177,13 @@ const WeekList = ({ last, history, busy, onBusy, onClose }: WeekPlanProps & { la
   return (
     <div className="grid gap-2">
       <p className="text-note text-sub">
-        {last ? "今週の同じ曜日に入れます。" : "運動する日を選んでください。"}
+        {next
+          ? "今週した運動を、来週の同じ曜日に入れます。"
+          : copy
+            ? "先週した運動を、今週の同じ曜日に入れます。"
+            : "運動する日を選んでください。"}
       </p>
-      {!last && !history && (
+      {!copy && !history && (
         <p className="text-note text-sub">履歴が読めるまでは、メニューの並び順で選びます。</p>
       )}
       {!ready && !loadError && (
@@ -168,8 +191,10 @@ const WeekList = ({ last, history, busy, onBusy, onClose }: WeekPlanProps & { la
           予定を確認中です
         </p>
       )}
-      {last && past.data && rows.length === 0 && (
-        <p className="text-sm">先週の運動はありません。</p>
+      {copy && past.data && rows.length === 0 && (
+        <p className="text-sm">
+          {next ? "今週した運動はまだありません。" : "先週の運動はありません。"}
+        </p>
       )}
       {rows.map(({ key, date, menu, blocked: reason }) => {
         const added = savedKeys.has(key);
@@ -193,7 +218,7 @@ const WeekList = ({ last, history, busy, onBusy, onClose }: WeekPlanProps & { la
               <span className="truncate text-note text-sub">
                 {[
                   added ? "登録済み" : reason,
-                  (last || (!added && !blocked)) && (menu?.title ?? "休む日"),
+                  (copy || (!added && !blocked)) && (menu?.title ?? "休む日"),
                 ]
                   .filter(Boolean)
                   .join("・")}

@@ -41,21 +41,24 @@ const namesOf = ({ exercises }: Pick<Workout, "exercises">) =>
     .join("\n");
 
 /**
- * 先週（月曜から）に実施した運動を、今週の同じ曜日に置く。history は新しい順。
+ * 元の週（月曜から）に実施した運動を、入れる週の同じ曜日に置く。history は新しい順。
  * きつさ・メモ・消費 kcal・開始時刻は、その日の結果なので引き継がない。
  */
 export const lastWeek = (
   history: Workout[],
   workouts: Pick<Workout, "date" | "status" | "title" | "exercises">[],
   today: string,
+  from = addDays(today, -7),
+  to = today,
 ) => {
-  const dates = weekOf(addDays(today, -7));
+  const source = weekOf(from);
+  const target = weekOf(to);
   const items = history
-    .filter((w) => w.status === "done" && dates.includes(w.date))
+    .filter((w) => w.status === "done" && source.includes(w.date))
     .toReversed()
     .map(({ id, date, title, minutes, exercises }) => ({
       key: id,
-      date: addDays(date, 7),
+      date: target[source.indexOf(date)]!,
       menu: { title, minutes, exercises },
     }));
   // 同じ運動を1日に2回した日もあるので、今週の1件は先週の1件とだけ対にする。題名が同じものを先に見る
