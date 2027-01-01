@@ -345,21 +345,20 @@ export const paintAvatar = (
   model: Model,
   yaw: number,
   { view, mat }: { view: View; mat: Prop },
-  layers: { scene: Scene; opacity?: number }[],
+  scene: Scene,
 ) => {
   const width = Math.round(canvas.clientWidth * Math.min(devicePixelRatio, 3));
   const context = canvas.getContext("2d");
   if (!width || !context) return;
-  if (canvas.width !== width) {
+  const height = Math.round(width / ASPECT);
+  // 幅だけを比べると、初期値の 300×150 と幅が同じときに高さが合わない
+  if (canvas.width !== width || canvas.height !== height) {
     canvas.width = width;
-    canvas.height = Math.round(width / ASPECT);
+    canvas.height = height;
   }
   // iOS は、裏に回したアプリの WebGL を止めることがある
   if (renderer?.lost()) renderer = null;
   renderer ??= create(model);
   context.clearRect(0, 0, canvas.width, canvas.height);
-  for (const { scene, opacity = 1 } of layers) {
-    context.globalAlpha = opacity;
-    context.drawImage(renderer.draw(scene, mat, view, yaw, width), 0, 0);
-  }
+  context.drawImage(renderer.draw(scene, mat, view, yaw, width), 0, 0);
 };

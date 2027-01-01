@@ -33,36 +33,50 @@ const useAvatar = (open = true) => {
   return useSyncExternalStore(subscribeAvatar, avatarState);
 };
 
+/** 一覧は図が多いので、1 秒に 30 コマまでにする（ミリ秒。画面の更新の揺れを見込んで少し短くする） */
+const LIST_FRAME = 30;
+
 /** はじめの向き。少し斜めから見て、体の厚みと顔が見えるようにする */
 const startYaw = (howTo: HowTo) => (howTo.front || howTo.face === "side" ? 335 : 25);
 
-/** 一覧は動いた先に、はじめの姿勢を薄く重ねる */
-const Figure = memo(({ howTo }: { howTo: HowTo }) => {
+/** 一覧の図。見えている間だけ動かす。動かさないときは、動いた先の姿勢を見せる */
+const Figure = memo(({ howTo, animated }: { howTo: HowTo; animated: boolean }) => {
   const canvas = useRef<HTMLCanvasElement>(null);
   const { model } = useAvatar();
+  const moving = animated && howTo.poses.length > 1;
   useEffect(() => {
     const image = canvas.current;
     if (!image || !model) return;
-    // 画面に近づいたものから描く
+    let set: ReturnType<typeof stage> | undefined;
+    let request = 0;
+    // 描く時をずらして、全部の図が同じコマに重ならないようにする
+    let last = performance.now() - Math.random() * LIST_FRAME;
+    const paint = (now: number) => {
+      set ??= stage(howTo, model.rig);
+      const scene = moving ? set.at((now / (set.seconds * 1000)) % 1) : set.still(1);
+      paintAvatar(image, model, startYaw(howTo), set, scene);
+    };
+    const tick = (now: number) => {
+      request = requestAnimationFrame(tick);
+      if (now - last < LIST_FRAME) return;
+      last = now;
+      paint(now);
+    };
     const observer = new IntersectionObserver(
       ([entry]) => {
+        cancelAnimationFrame(request);
         if (!entry?.isIntersecting) return;
-        observer.disconnect();
-        const set = stage(howTo, model.rig);
-        const first = { scene: set.still(0) };
-        paintAvatar(
-          image,
-          model,
-          startYaw(howTo),
-          set,
-          howTo.poses.length > 1 ? [{ ...first, opacity: 0.25 }, { scene: set.still(1) }] : [first],
-        );
+        paint(performance.now());
+        if (moving) request = requestAnimationFrame(tick);
       },
-      { rootMargin: "300px" },
+      { rootMargin: "100px" },
     );
     observer.observe(image);
-    return () => observer.disconnect();
-  }, [howTo, model]);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(request);
+    };
+  }, [howTo, model, moving]);
   return <canvas ref={canvas} className="block aspect-6/5 w-full" aria-hidden="true" />;
 });
 
@@ -124,13 +138,11 @@ const RotatingFigure = memo(
       let tap: { id: number; x: number; y: number; left: number; moved: boolean } | null = null;
       let settle: ReturnType<typeof setTimeout> | undefined;
       const center = 360 * 100;
-      // 止めているときは、はじめの姿勢を薄く重ねて、どこから動くかを見せる
-      const before = !animated && hasMotion ? [{ scene: prepared.still(0), opacity: 0.25 }] : [];
       const paint = () => {
         const scene = animated
           ? prepared.at(time / (seconds * 1000))
           : prepared.still(stepRef.current);
-        paintAvatar(image, model, yaw.current, prepared, [...before, { scene }]);
+        paintAvatar(image, model, yaw.current, prepared, scene);
       };
       const tick = (now: number) => {
         if (last) time = advanceTime(time, now - last, slowRef.current, pausedRef.current);
@@ -602,6 +614,7 @@ export const HowToList = ({ filter }: { filter?: HowToFilter | undefined }) => {
   );
   if (onlyFavorites && favoriteCount === 0) setOnlyFavorites(false);
   const [selected, setSelected] = useState("");
+  const motion = useMotionOn();
   const [open, setOpen] = useState(false);
   const opener = useRef<Element | null>(null);
   const add = useAction("addWorkout");
@@ -776,7 +789,7 @@ export const HowToList = ({ filter }: { filter?: HowToFilter | undefined }) => {
                     setOpen(true);
                   }}
                 >
-                  <Figure howTo={h} />
+                  <Figure howTo={h} animated={motion && !open} />
                   <span className="text-xs leading-normal font-bold text-balance [line-break:strict] md:text-sm">
                     {h.name}
                   </span>
