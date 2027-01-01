@@ -1336,6 +1336,38 @@ test("ワークアウト: 並行送信による登録直後に削除しても同
   expect((await getDay()).workouts).toEqual([]);
 });
 
+test("ワークアウト: 照合競合が続く場合は取り込み済みにせず再送できる", async () => {
+  const { body } = await call<{ id: string }>("app", "POST", "workouts", {
+    date: DATE,
+    title: "ランニング",
+    minutes: 20,
+  });
+  let edits = 0;
+  afterSelect = async (sql) => {
+    if (!sql.includes("SELECT id, date, title, exercises, status FROM workouts")) return;
+    edits += 1;
+    expect(
+      (
+        await call("app", "PATCH", `workouts/${body.id}`, {
+          title: `ランニング ${edits}`,
+        })
+      ).status,
+    ).toBe(200);
+  };
+  expect((await sendRuns(RUN)).status).toBe(500);
+  afterSelect = null;
+  expect(edits).toBe(6);
+  expect(
+    await env.DB.prepare("SELECT id FROM imported_workouts WHERE id = ?").bind(RUN.id).first(),
+  ).toBeNull();
+  expect((await getDay()).workouts).toMatchObject([
+    { id: body.id, status: "planned", minutes: 20 },
+  ]);
+  expect((await sendRuns(RUN)).body.message).toContain("ワークアウト 1 件を記録");
+  expect((await getDay()).workouts).toMatchObject([{ id: body.id, status: "done", minutes: 32 }]);
+  expect((await sendRuns(RUN)).body.message).not.toContain("ワークアウト");
+});
+
 const MY_MENU = {
   title: "いつもの筋トレ",
   minutes: 20,
