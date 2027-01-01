@@ -1,4 +1,5 @@
 import type { NewWorkout, Workout } from "../shared/schema.ts";
+import { addDays, weekOf } from "./api.ts";
 import { findHowTo } from "./howto.ts";
 import { BODYWEIGHT_MENUS } from "./menus.ts";
 import { muscleBalance } from "./muscleBalance.ts";
@@ -28,20 +29,73 @@ export const assignWeek = (dates: string[], history: Workout[] = []) => {
   });
 };
 
-export const pendingWeek = (
-  plan: ReturnType<typeof assignWeek>,
+export interface Planned {
+  date: string;
+  menu: Pick<Workout, "title" | "minutes" | "exercises">;
+}
+
+const namesOf = ({ exercises }: Pick<Workout, "exercises">) =>
+  exercises
+    .map((e) => e.name)
+    .sort()
+    .join("\n");
+
+/**
+ * 先週（月曜から）に実施した運動を、今週の同じ曜日に置く。history は新しい順。
+ * きつさ・メモ・消費 kcal・開始時刻は、その日の結果なので引き継がない。
+ */
+export const lastWeek = (
+  history: Workout[],
+  workouts: Pick<Workout, "date" | "status" | "title" | "exercises">[],
+  today: string,
+) => {
+  const dates = weekOf(addDays(today, -7));
+  const items = history
+    .filter((w) => w.status === "done" && dates.includes(w.date))
+    .toReversed()
+    .map(({ id, date, title, minutes, exercises }) => ({
+      key: id,
+      date: addDays(date, 7),
+      menu: { title, minutes, exercises },
+    }));
+  // 同じ運動を1日に2回した日もあるので、今週の1件は先週の1件とだけ対にする。題名が同じものを先に見る
+  const left = workouts.filter((w) => w.status !== "skipped");
+  const taken = new Set<string>();
+  for (const same of [
+    (w: (typeof left)[number], menu: Planned["menu"]) => w.title === menu.title,
+    (w: (typeof left)[number], menu: Planned["menu"]) =>
+      w.exercises.length > 0 && namesOf(w) === namesOf(menu),
+  ]) {
+    for (const { key, date, menu } of items) {
+      if (taken.has(key)) continue;
+      const index = left.findIndex((w) => w.date === date && same(w, menu));
+      if (index < 0) continue;
+      left.splice(index, 1);
+      taken.add(key);
+    }
+  }
+  return items.map((item) => ({
+    ...item,
+    blocked:
+      item.date < today ? "過ぎた曜日です" : taken.has(item.key) ? "すでに入っています" : null,
+  }));
+};
+
+export const pendingWeek = <T extends { date: string }>(
+  plan: T[],
   workouts: Pick<Workout, "date" | "status">[],
 ) => plan.filter((p) => !workouts.some((w) => w.date === p.date && w.status !== "skipped"));
 
 /** 保存できた日をその都度知らせ、失敗したら残りは送らない。 */
-export const saveWeek = async (
-  plan: ReturnType<typeof assignWeek>,
+export const saveWeek = async <T extends Planned>(
+  plan: T[],
   add: (workout: NewWorkout) => Promise<{ id: string }>,
-  saved: (entry: { date: string; id: string }) => void,
+  saved: (entry: { date: string; id: string }, item: T) => void,
   reload: () => Promise<unknown>,
 ) => {
   try {
-    for (const { date, menu } of plan) {
+    for (const item of plan) {
+      const { date, menu } = item;
       const { id } = await add({
         date,
         title: menu.title,
@@ -49,7 +103,7 @@ export const saveWeek = async (
         exercises: menu.exercises,
         status: "planned",
       });
-      saved({ date, id });
+      saved({ date, id }, item);
     }
   } catch (error) {
     await reload();
