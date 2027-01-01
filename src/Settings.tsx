@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { GOOGLE_RESULT, today, useAction, useDays, useGoogle } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
+import { ExportTile } from "./ExportTile.tsx";
 import { GoalsForm } from "./Goals.tsx";
 import { markUnsaved } from "./swipe.ts";
 import { Tile } from "./ui.tsx";
@@ -108,6 +109,7 @@ export const Settings = () => {
       <GoalsForm />
       <Profile />
       <Google />
+      <ExportTile />
       <Tile
         title="Muse"
         summary={<span className="text-sm text-sub">つなぐときに渡すガイドの URL</span>}

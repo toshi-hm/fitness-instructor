@@ -25,6 +25,7 @@ final class Web: NSObject {
     view = WKWebView(frame: .zero)
     super.init()
     view.configuration.userContentController.add(self, name: "shell")
+    view.configuration.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "exportCsv")
     view.navigationDelegate = self
     view.isOpaque = false
     view.backgroundColor = .systemBackground
@@ -63,6 +64,47 @@ final class Web: NSObject {
     view.callAsyncJavaScript(
       "dispatchEvent(new CustomEvent(event, { detail }))",
       arguments: ["event": event, "detail": detail], in: nil, in: .page)
+  }
+}
+
+extension Web: WKScriptMessageHandlerWithReply {
+  func userContentController(
+    _ controller: WKUserContentController, didReceive message: WKScriptMessage,
+    replyHandler: @escaping (Any?, String?) -> Void
+  ) {
+    guard message.frameInfo.isMainFrame,
+      message.frameInfo.securityOrigin.host == home?.host(),
+      let files = message.body as? [[String: String]], files.count == 2,
+      let presenter = view.window?.rootViewController
+    else {
+      replyHandler(nil, "共有できませんでした")
+      return
+    }
+    let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    do {
+      try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+      let urls = try files.map { file -> URL in
+        guard let name = file["name"], name.hasSuffix(".csv"),
+          (name as NSString).lastPathComponent == name, let text = file["text"]
+        else { throw CocoaError(.fileWriteInvalidFileName) }
+        let url = directory.appendingPathComponent(name)
+        try text.write(to: url, atomically: true, encoding: .utf8)
+        return url
+      }
+      var top = presenter
+      while let presented = top.presentedViewController { top = presented }
+      let share = UIActivityViewController(activityItems: urls, applicationActivities: nil)
+      share.popoverPresentationController?.sourceView = view
+      share.popoverPresentationController?.sourceRect = view.bounds
+      share.completionWithItemsHandler = { _, _, _, error in
+        try? FileManager.default.removeItem(at: directory)
+        replyHandler(nil, error?.localizedDescription)
+      }
+      top.present(share, animated: true)
+    } catch {
+      try? FileManager.default.removeItem(at: directory)
+      replyHandler(nil, "共有できませんでした")
+    }
   }
 }
 
