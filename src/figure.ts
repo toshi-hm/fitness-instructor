@@ -191,7 +191,7 @@ export const animate = ({ poses, alternate, front }: Motion) => {
     return draw(blend(pose, next, t * t * (3 - 2 * t)), front);
   };
   const frames = Array.from({ length: all.length * STEPS }, (_, i) => at(i / (all.length * STEPS)));
-  return { frames, seconds: all.length * SECONDS, at };
+  return { frames, poses: all, seconds: all.length * SECONDS, at };
 };
 
 /** 座る図で上体を後ろへ倒す角度 */
@@ -363,3 +363,15 @@ export const directionOf = (degrees: number, front = false, overhead = false) =>
 
 /** 手前と体は元の色を保ち、腰幅より奥へ行くと sub にする */
 export const accentAt = (depth: number) => Math.max(0, Math.min(100, 100 - depth * 25));
+
+/** 止まっているときは進めない。ゆっくりのときは半分の速さで進める */
+export const advanceTime = (time: number, deltaMs: number, slow: boolean, paused: boolean) =>
+  paused || deltaMs <= 0 ? time : time + deltaMs * (slow ? 0.5 : 1);
+
+/** アニメーションがオフのときに、次の姿勢へ進める */
+export const nextPoseIndex = (current: number, count: number) =>
+  count > 1 ? (current + 1) % count : 0;
+
+/** 動かさずに離したときだけタップとみなす */
+export const isFigureTap = (dx: number, dy: number, dScroll: number) =>
+  Math.hypot(dx, dy) <= 6 && Math.abs(dScroll) < 2;
