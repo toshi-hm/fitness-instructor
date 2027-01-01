@@ -105,3 +105,22 @@ test("人体の手足: 腕立て伏せは手とつま先が床に着き、懸垂
   expect(at(low, "Hips")[1] - at(high, "Hips")[1]).toBeGreaterThan(8);
   expect(low.props.map((p) => p.shape)).toEqual(["rod"]);
 });
+
+test.each(["サイドプランク", "サイドプランクヒップアップ"])(
+  "人体の支え: %s は、ひじと足が床に着く",
+  (name) => {
+    const { at: sceneAt } = stage(findHowTo(name)!.howTo, rig);
+    for (const t of [0, 0.25, 0.5, 0.75]) {
+      const points = skin(sceneAt(t));
+      // 図の人は手前を向き、左を下にしている
+      for (const part of ["LeftForeArm", "LeftFoot"]) {
+        const low = Math.max(
+          ...rig.skin.flatMap(({ bones }, i) =>
+            bones.some(([b, weight]) => b === bone(part) && weight > 0.5) ? [points[i]![1]] : [],
+          ),
+        );
+        expect({ part, t, floating: FLOOR - low > 1.2 }).toEqual({ part, t, floating: false });
+      }
+    }
+  },
+);

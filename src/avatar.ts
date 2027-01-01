@@ -20,13 +20,24 @@ export const subscribeAvatar = (listener: () => void) => {
   return () => void listeners.delete(listener);
 };
 
-/** 読み込めていなければ読み込む。失敗したあとに呼ぶと、もう一度試す */
-export const loadAvatar = () => {
-  loading ??= fetch(avatarUrl)
+let packed: Promise<ArrayBuffer> | null = null;
+/** 素材だけを先に取っておく。あとで通信が切れても、図を開ける */
+export const fetchAvatar = () => {
+  packed ??= fetch(avatarUrl)
     .then((response) => {
       if (!response.ok || !response.body) throw new Error("図を読み込めませんでした");
       return new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
     })
+    .catch((error: unknown) => {
+      packed = null;
+      throw error;
+    });
+  return packed;
+};
+
+/** 読み込めていなければ読み込む。失敗したあとに呼ぶと、もう一度試す */
+export const loadAvatar = () => {
+  loading ??= fetchAvatar()
     .then((buffer) => {
       const model = parse(buffer);
       // WebGL が使えない端末では、ここで失敗にする
