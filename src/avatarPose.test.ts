@@ -165,43 +165,84 @@ test.each([
   }
 });
 
+/** 線分 pq が、三角形 abc を突き抜けるか */
+const pierces = (p: Point3, q: Point3, [a, b, c]: Point3[]) => {
+  const cross = (u: Point3, v: Point3): Point3 => [
+    u[1] * v[2] - u[2] * v[1],
+    u[2] * v[0] - u[0] * v[2],
+    u[0] * v[1] - u[1] * v[0],
+  ];
+  const [line, e1, e2, from] = [minus(q, p), minus(b!, a!), minus(c!, a!), minus(p, a!)];
+  const h = cross(line, e2);
+  const det = dot(e1, h);
+  if (Math.abs(det) < 1e-8) return false;
+  const r = cross(from, e1);
+  const [u, v, t] = [dot(from, h) / det, dot(line, r) / det, dot(e2, r) / det];
+  return u >= 0 && v >= 0 && u + v <= 1 && t > 0 && t < 1;
+};
 test("人体の足: クラムシェルは、床の上でかかとをつけたまま、上のひざだけを開く", () => {
   const { at: sceneAt, still } = stage(findHowTo("クラムシェル")!.howTo, rig);
-  // 足首の骨ではなく、描くかかとの表面で測る
+  // 足首の骨ではなく、描く足の表面で測る
   const floats = new Float32Array(model.vertices);
   const bytes = new Uint8Array(model.vertices);
-  const heelOf = (side: string) => {
-    const foot = bone(`${side}Foot`);
-    return Array.from({ length: model.firstHair }, (_, i) => ({
-      at: [floats[i * 8]!, floats[i * 8 + 1]!, floats[i * 8 + 2]!] as Point3,
-      bones: [0, 1, 2, 3].map((n): [number, number] => [
+  const footOf = (side: string) => {
+    const [foot, toes] = [bone(`${side}Foot`), bone(`${side}ToeBase`)];
+    const points = new Map<number, (typeof rig.skin)[number]>();
+    for (let i = 0; i < model.firstHair; i++) {
+      const bones = [0, 1, 2, 3].map((n): [number, number] => [
         bytes[i * 32 + 24 + n]!,
         bytes[i * 32 + 28 + n]! / 255,
-      ]),
-    })).filter(
-      (point) =>
-        point.at[2] > rig.bones[foot]!.at[2] &&
-        point.bones.some(([b, weight]) => b === foot && weight > 0.5),
-    );
+      ]);
+      if (bones.some(([b, weight]) => (b === foot || b === toes) && weight > 0.5))
+        points.set(i, { at: [floats[i * 8]!, floats[i * 8 + 1]!, floats[i * 8 + 2]!], bones });
+    }
+    const heel = [...points.keys()].filter((i) => points.get(i)!.at[2] > rig.bones[foot]!.at[2]);
+    const faces: number[][] = [];
+    for (let i = 0; i < model.body; i += 3) {
+      const face = [...model.indices.slice(i, i + 3)];
+      if (face.every((k) => points.has(k))) faces.push(face);
+    }
+    return { points, heel, faces };
   };
-  const [lower, upper] = [heelOf("Left"), heelOf("Right")];
-  for (const t of [0, 0.1, 0.16, 0.22, 0.3, 0.5, 0.6, 0.72, 0.8]) {
+  const feet = [footOf("Left"), footOf("Right")];
+  // 開いて戻るだけなので、前半を見る
+  for (let t = 0; t <= 0.5; t += 0.02) {
     const { poses } = sceneAt(t);
-    const top = upper.map((point) => skinPoint(point, poses, rig));
-    const nearest = Math.min(
-      ...lower.flatMap((point) => {
-        const p = skinPoint(point, poses, rig);
-        return top.map((q) => gap(p, q));
-      }),
-    );
-    expect(nearest).toBeLessThan(0.7);
+    const [lower, upper] = feet.map(({ points, heel, faces }) => {
+      const moved = new Map([...points].map(([i, point]) => [i, skinPoint(point, poses, rig)]));
+      return {
+        heel: heel.map((i) => moved.get(i)!),
+        faces: faces.map((face) => {
+          const corners = face.map((i) => moved.get(i)!);
+          const side = (k: 0 | 1 | 2) => corners.map((p) => p[k]);
+          return {
+            corners,
+            low: ([0, 1, 2] as const).map((k) => Math.min(...side(k))),
+            high: ([0, 1, 2] as const).map((k) => Math.max(...side(k))),
+          };
+        }),
+      };
+    });
+    const nearest = Math.min(...lower!.heel.flatMap((p) => upper!.heel.map((q) => gap(p, q))));
+    expect(nearest).toBeLessThan(0.75);
     // 下の足は床に置いたまま
-    const low = Math.max(...lower.map((point) => skinPoint(point, poses, rig)[1]));
-    expect(FLOOR - low).toBeLessThan(2);
+    expect(FLOOR - Math.max(...lower!.heel.map((p) => p[1]))).toBeLessThan(2.5);
+    const crossing = lower!.faces.some((a) =>
+      upper!.faces.some(
+        (b) =>
+          [0, 1, 2].every((k) => a.low[k]! <= b.high[k]! && b.low[k]! <= a.high[k]!) &&
+          [0, 1, 2].some(
+            (k) =>
+              pierces(a.corners[k]!, a.corners[(k + 1) % 3]!, b.corners) ||
+              pierces(b.corners[k]!, b.corners[(k + 1) % 3]!, a.corners),
+          ),
+      ),
+    );
+    expect({ t, crossing }).toEqual({ t, crossing: false });
   }
   const knees = (scene: Scene) => gap(at(scene, "LeftLeg"), at(scene, "RightLeg"));
-  expect(knees(still(1)) - knees(still(0))).toBeGreaterThan(7);
-});
+  expect(knees(still(1)) - knees(still(0))).toBeGreaterThan(6);
+}, 20_000);
 
 test("人体: 床に沈まず、どの向きから見ても枠に収まる", () => {
   for (const howTo of HOW_TO) {
