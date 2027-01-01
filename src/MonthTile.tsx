@@ -1,8 +1,12 @@
-import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import type { DaysResponse } from "../shared/schema.ts";
-import { formatDate, today, useWorkoutDays, type WorkoutDay } from "./api.ts";
+import {
+  formatDate,
+  today,
+  useDaysRange,
+  useWorkoutDaysWithEarliest,
+  type WorkoutDay,
+} from "./api.ts";
 import { BodyMap } from "./BodyMap.tsx";
 import { ErrorText } from "./ErrorText.tsx";
 import { ICON } from "./icons.ts";
@@ -36,42 +40,23 @@ const Difference = ({
   );
 };
 
-/** 開いた月の日ごとの記録を取得する（1回31日まで） */
-const useMonthDays = (from: string, to: string) =>
-  useQuery<DaysResponse>({
-    queryKey: ["days", from, to],
-    queryFn: async ({ signal }) => {
-      const res = await fetch(`/api/days?from=${from}&to=${to}`, { signal }).catch(
-        (error: unknown) => {
-          if (error instanceof TypeError) {
-            throw new Error("通信できません。電波の状態を確かめてください");
-          }
-          throw error;
-        },
-      );
-      const data = (await res.json().catch(() => null)) as
-        (DaysResponse & { error?: string }) | null;
-      if (!res.ok || data === null) {
-        throw new Error(data?.error || `通信エラー（${res.status}）`);
-      }
-      return data;
-    },
-  });
-
 const MonthContent = ({
   workoutDays,
+  earliestDate,
   todayDate,
   onOpenHowTo,
 }: {
   workoutDays: readonly WorkoutDay[];
+  earliestDate: string | null;
   todayDate: string;
   onOpenHowTo: (filter: HowToFilter) => void;
 }) => {
   const [month, setMonth] = useState(() => monthOf(todayDate));
-  const summary = monthSummary(workoutDays, month, todayDate);
-  const { data, error, isPending } = useMonthDays(summary.range.from, summary.range.to);
+  const summary = monthSummary(workoutDays, month, todayDate, earliestDate);
+  const { data, error, isPending } = useDaysRange(summary.range.from, summary.range.to);
   const detail = data ? monthDetail(data.days, summary.range.from, summary.range.to) : null;
   const levels = detail ? musclesFromGroups(detail.muscles) : null;
+  const hasBodyHighlight = levels ? Object.values(levels).some((level) => level > 0) : false;
 
   return (
     <div className="grid gap-4">
@@ -157,7 +142,7 @@ const MonthContent = ({
                 <p className="text-body text-sub">
                   {formatDate(detail.weight.first.date)}{" "}
                   <Amount value={detail.weight.first.kg.toFixed(1)} unit="kg" />
-                  （1日のみのため変化なし）
+                  （1日のみのため、まだ比べられません）
                 </p>
               )
             ) : (
@@ -187,14 +172,16 @@ const MonthContent = ({
             <h3 className="text-sm font-bold">鍛えた部位</h3>
             {detail.muscles.some((m) => m.sets > 0) ? (
               <>
-                <BodyMap
-                  levels={levels}
-                  labels
-                  className="mx-auto w-full max-w-64"
-                  onSelect={onOpenHowTo}
-                />
+                {hasBodyHighlight && (
+                  <BodyMap
+                    levels={levels}
+                    labels
+                    className="mx-auto w-full max-w-64"
+                    onSelect={onOpenHowTo}
+                  />
+                )}
                 <dl className="grid grid-cols-2 gap-2 text-sm">
-                  {detail.muscles.slice(0, 4).map((m) => (
+                  {detail.muscles.map((m) => (
                     <div
                       key={m.group}
                       className={`flex items-baseline justify-between gap-2 ${m.sets === 0 ? "text-sub" : ""}`}
@@ -223,10 +210,12 @@ const MonthContent = ({
 };
 
 export const MonthTile = ({ onOpenHowTo }: { onOpenHowTo: (filter: HowToFilter) => void }) => {
-  const { data: workoutDays, error } = useWorkoutDays();
+  const { data, error } = useWorkoutDaysWithEarliest();
   const todayDate = today();
   const currentMonth = monthOf(todayDate);
-  const summary = workoutDays ? monthSummary(workoutDays, currentMonth, todayDate) : null;
+  const summary = data
+    ? monthSummary(data.days, currentMonth, todayDate, data.earliest_date)
+    : null;
   const status = error ? (
     <ErrorText error={error} />
   ) : !summary ? (
@@ -271,9 +260,10 @@ export const MonthTile = ({ onOpenHowTo }: { onOpenHowTo: (filter: HowToFilter) 
         }
       >
         {status ??
-          (workoutDays && (
+          (data && (
             <MonthContent
-              workoutDays={workoutDays}
+              workoutDays={data.days}
+              earliestDate={data.earliest_date}
               todayDate={todayDate}
               onOpenHowTo={onOpenHowTo}
             />

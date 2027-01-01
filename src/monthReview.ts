@@ -1,5 +1,6 @@
 import type { Day } from "../shared/schema.ts";
 import type { WorkoutDay } from "./api.ts";
+import { findHowTo } from "./howto.ts";
 import { muscleBalance } from "./muscleBalance.ts";
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
@@ -47,15 +48,23 @@ export const monthRange = (month: string, todayDate: string) => {
   };
 };
 
-/** 記録のある最も古い月。記録がなければ今月 */
-export const earliestMonthOf = (workoutDays: readonly WorkoutDay[], todayDate: string): string => {
-  let min: string | null = null;
-  for (const d of workoutDays) {
-    const m = monthOf(d.date);
-    if (min === null || m < min) min = m;
-  }
+/** 記録のある最も古い月（運動・体重）。未来の日付や空は無視し、記録がなければ今月 */
+export const earliestMonthOf = (
+  workoutDays: readonly WorkoutDay[],
+  todayDate: string,
+  earliestDate: string | null = null,
+): string => {
   const current = monthOf(todayDate);
-  return min !== null && min < current ? min : current;
+  let min: string | null = null;
+  const consider = (date: string | null) => {
+    if (!date || date.length < 7) return;
+    const m = monthOf(date);
+    if (m > current) return;
+    if (min === null || m < min) min = m;
+  };
+  consider(earliestDate);
+  for (const d of workoutDays) consider(d.date);
+  return min ?? current;
 };
 
 /** 全期間の運動日一覧から、選んだ月の日数・合計時間と前月差を出す */
@@ -63,6 +72,7 @@ export const monthSummary = (
   workoutDays: readonly WorkoutDay[],
   month: string,
   todayDate: string,
+  earliestDate: string | null = null,
 ) => {
   const range = monthRange(month, todayDate);
   const count = (from: string, to: string) => {
@@ -75,14 +85,12 @@ export const monthSummary = (
   const current = count(range.from, range.to);
   const previous = count(range.previousFrom, range.previousTo);
   const hasBoth = current.days > 0 && previous.days > 0;
-  const earliest = earliestMonthOf(workoutDays, todayDate);
+  const earliest = earliestMonthOf(workoutDays, todayDate, earliestDate);
   const currentMonth = monthOf(todayDate);
   return {
     range,
     days: current.days,
     minutes: current.minutes,
-    previousDays: previous.days,
-    previousMinutes: previous.minutes,
     daysDiff: hasBoth ? current.days - previous.days : null,
     minutesDiff: hasBoth ? current.minutes - previous.minutes : null,
     canPrev: month > earliest,
@@ -105,8 +113,10 @@ export const monthDetail = (days: readonly ReviewDay[], from: string, to: string
   const counts = new Map<string, { count: number; sets: number }>();
   for (const w of done) {
     for (const e of w.exercises) {
-      const prev = counts.get(e.name) ?? { count: 0, sets: 0 };
-      counts.set(e.name, { count: prev.count + 1, sets: prev.sets + (e.sets ?? 1) });
+      const hit = findHowTo(e.name);
+      const name = hit?.exact ? hit.howTo.name : e.name;
+      const prev = counts.get(name) ?? { count: 0, sets: 0 };
+      counts.set(name, { count: prev.count + 1, sets: prev.sets + (e.sets ?? 1) });
     }
   }
   const topExercises = [...counts.entries()]
@@ -124,15 +134,13 @@ export const monthDetail = (days: readonly ReviewDay[], from: string, to: string
   const weight =
     first && last
       ? {
-          first,
-          last,
-          change: weights.length >= 2 ? round(last.kg - first.kg, 1) : null,
-          count: weights.length,
+          first: { ...first, kg: round(first.kg, 1) },
+          last: { ...last, kg: round(last.kg, 1) },
+          change: weights.length >= 2 ? round(round(last.kg, 1) - round(first.kg, 1), 1) : null,
         }
       : null;
 
   return {
-    workoutCount: done.length,
     topExercises,
     muscles,
     weight,

@@ -69,8 +69,6 @@ test("月サマリー: 今月の途中比較と前月差・境界ボタンの可
   const jan = monthSummary(workoutDays, "2027-01", "2027-01-15");
   expect(jan.days).toBe(3);
   expect(jan.minutes).toBe(100);
-  expect(jan.previousDays).toBe(2);
-  expect(jan.previousMinutes).toBe(60);
   expect(jan.daysDiff).toBe(1);
   expect(jan.minutesDiff).toBe(40);
   expect(jan.canPrev).toBe(true);
@@ -85,6 +83,18 @@ test("月サマリー: 今月の途中比較と前月差・境界ボタンの可
   expect(nov.canNext).toBe(true);
 });
 
+test("体重だけの月へも戻れ、未来や空の日付は無視する", () => {
+  expect(earliestMonthOf([], "2027-01-15", "2026-10-05")).toBe("2026-10");
+  expect(earliestMonthOf([], "2027-01-15", "2027-05-01")).toBe("2027-01");
+  expect(earliestMonthOf([], "2027-01-15", "")).toBe("2027-01");
+  expect(earliestMonthOf([], "2027-01-15", null)).toBe("2027-01");
+
+  const weightOnly = monthSummary([], "2027-01", "2027-01-15", "2026-11-20");
+  expect(weightOnly.canPrev).toBe(true);
+  expect(weightOnly.canNext).toBe(false);
+  expect(monthSummary([], "2026-11", "2027-01-15", "2026-11-20").canPrev).toBe(false);
+});
+
 test("前の月に記録がない場合や記録が空のときは差を出さない", () => {
   const empty = monthSummary([], "2027-01", "2027-01-15");
   expect(empty.days).toBe(0);
@@ -93,10 +103,9 @@ test("前の月に記録がない場合や記録が空のときは差を出さ�
   expect(empty.minutesDiff).toBeNull();
   expect(empty.canPrev).toBe(false);
   expect(empty.canNext).toBe(false);
-  expect(earliestMonthOf([], "2027-01-15")).toBe("2027-01");
 });
 
-test("月詳細: 完了した運動だけから種目・部位・体重変化を出す", () => {
+test("月詳細: 完了した運動だけから種目・部位・体重変化を出す（別名は exact のみ統一）", () => {
   const detail = monthDetail(
     [
       {
@@ -118,7 +127,8 @@ test("月詳細: 完了した運動だけから種目・部位・体重変化を
             status: "done",
             exercises: [
               { name: "スクワット", reps: 15, sets: 3 },
-              { name: "腕立て伏せ", reps: 10, sets: 2 },
+              { name: "プッシュアップ", reps: 10, sets: 2 }, // 腕立て伏せの別名 (exact)
+              { name: "ダンベルスクワット改", reps: 10, sets: 1 }, // 非 exact はそのまま
             ],
           },
           {
@@ -127,7 +137,7 @@ test("月詳細: 完了した運動だけから種目・部位・体重変化を
             exercises: [{ name: "腹筋", reps: 20, sets: 5 }],
           },
         ],
-        health: { weight_kg: 62.5 },
+        health: { weight_kg: 62.54 },
       },
       {
         date: "2027-01-10",
@@ -135,28 +145,31 @@ test("月詳細: 完了した運動だけから種目・部位・体重変化を
           {
             date: "2027-01-10",
             status: "done",
-            exercises: [{ name: "スクワット", reps: 15, sets: 3 }],
+            exercises: [
+              { name: "スクワット", reps: 15, sets: 3 },
+              { name: "腕立て伏せ", reps: 10, sets: 2 },
+            ],
           },
         ],
-        health: { weight_kg: 61.8 },
+        health: { weight_kg: 61.86 },
       },
     ],
     "2027-01-01",
     "2027-01-15",
   );
 
-  expect(detail.workoutCount).toBe(2);
   expect(detail.topExercises).toEqual([
     { name: "スクワット", count: 2, sets: 6 },
-    { name: "腕立て伏せ", count: 1, sets: 2 },
+    { name: "腕立て伏せ", count: 2, sets: 4 },
+    { name: "ダンベルスクワット改", count: 1, sets: 1 },
   ]);
-  expect(detail.muscles.find((m) => m.group === "下半身")?.sets).toBe(6);
-  expect(detail.muscles.find((m) => m.group === "胸・肩・腕")?.sets).toBe(2);
+  expect(detail.muscles.find((m) => m.group === "下半身")?.sets).toBe(7);
+  expect(detail.muscles.find((m) => m.group === "胸・肩・腕")?.sets).toBe(4);
+  // 62.54 -> 62.5, 61.86 -> 61.9 なので差は -0.6（丸め前の -0.68 -> -0.7 ではない）
   expect(detail.weight).toEqual({
     first: { date: "2027-01-02", kg: 62.5 },
-    last: { date: "2027-01-10", kg: 61.8 },
-    change: -0.7,
-    count: 2,
+    last: { date: "2027-01-10", kg: 61.9 },
+    change: -0.6,
   });
 });
 
@@ -170,6 +183,5 @@ test("体重が1日だけのときは変化を null にする", () => {
     first: { date: "2027-01-05", kg: 62 },
     last: { date: "2027-01-05", kg: 62 },
     change: null,
-    count: 1,
   });
 });

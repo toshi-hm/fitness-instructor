@@ -322,10 +322,23 @@ const route = async (req: Request, env: Env, url: URL, role: Role): Promise<Resp
       return json({ workouts: results.map(toWorkout) });
     }
     case "GET workout-days": {
-      const { results } = await env.DB.prepare(
-        "SELECT date, SUM(minutes) AS minutes FROM workouts WHERE status = 'done' GROUP BY date ORDER BY date ASC",
-      ).all<{ date: string; minutes: number }>();
-      return json({ days: results });
+      const [{ results }, weight] = await Promise.all([
+        env.DB.prepare(
+          "SELECT date, SUM(minutes) AS minutes FROM workouts WHERE status = 'done' GROUP BY date ORDER BY date ASC",
+        ).all<{ date: string; minutes: number }>(),
+        env.DB.prepare("SELECT MIN(date) AS date FROM health WHERE weight_kg IS NOT NULL").first<{
+          date: string | null;
+        }>(),
+      ]);
+      const workoutFirst = results[0]?.date ?? null;
+      const weightFirst = weight?.date ?? null;
+      const earliest_date =
+        workoutFirst && weightFirst
+          ? workoutFirst < weightFirst
+            ? workoutFirst
+            : weightFirst
+          : (workoutFirst ?? weightFirst);
+      return json({ days: results, earliest_date });
     }
     case "PUT plans":
       return json(await putPlan(env, await readBody(req, planSchema)));
