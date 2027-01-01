@@ -209,6 +209,7 @@ export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boole
         onClose={() => {
           // 種目を直せなかった理由は、最新の状態と一緒に一度見せれば足りる
           if (edit.isError) edit.reset();
+          if (saveMenu.isError) saveMenu.reset();
           close();
         }}
       >
