@@ -26,6 +26,7 @@ export const ICON = {
   edit: "M4 20v-4L16 4l4 4L8 20zM13 7l4 4",
   remove: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13",
   save: "M7 4h10v16l-5-4-5 4z",
+  rotate: "M4 12a8 8 0 1 1 2 5M4 17v-5h5",
   copy: "M9 9h11v11H9zM5 15H4V4h11v1",
   search: "M11 4a7 7 0 1 0 0 14 7 7 0 1 0 0-14zM16 16l4 4",
   table: "M4 5h16v14H4zM4 10h16M4 14.5h16M10 5v14",

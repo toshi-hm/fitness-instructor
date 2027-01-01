@@ -7,7 +7,7 @@ import { ApiError, today, useAction, useHistory } from "./api.ts";
 import { retitle } from "./distance.ts";
 import { ErrorText } from "./ErrorText.tsx";
 import { ExerciseRows } from "./ExerciseRows.tsx";
-import { canEditPlan, describe, EFFORTS, readExercises } from "./exercises.ts";
+import { canEditPlan, copyOf, describe, EFFORTS, readExercises } from "./exercises.ts";
 import { ExerciseName } from "./HowTo.tsx";
 import { ICON } from "./icons.ts";
 import { clearSessionProgress, hasSessionProgress } from "./leftover.ts";
@@ -56,14 +56,6 @@ const STATUS_ICON = {
   done: ICON.check,
   skipped: ICON.skip,
 } as const;
-
-/** 同じ内容でもう 1 件作るときに引き継ぐもの */
-const copyOf = ({ title, minutes, kcal, exercises }: Workout) => ({
-  title,
-  minutes,
-  kcal,
-  exercises,
-});
 
 /** 一覧の 1 行。押すと種目や操作が開く。only はその日の運動が 1 つだけのとき */
 export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boolean }) => {
