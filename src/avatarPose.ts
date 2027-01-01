@@ -297,18 +297,15 @@ const solve = (shape: ReturnType<typeof draw>, motion: Exercise, rig: Rig): Bone
         );
         const mix = (a: number, b: number) => a + (b - a) * standing;
         let bend = clamp(mix(rad(-22), Math.atan2(y, Math.hypot(x, z))), LIMIT.ankle);
-        // 足の甲が床に当たるときは、つま先を伸ばす
-        const reachY = (angle: number) =>
-          end[1] + foot * (Math.cos(angle) * ahead[1] + Math.sin(angle) * up[1]);
-        if (standing < 1 && reachY(bend) > ground - 1.5) {
-          let [low, high] = [LIMIT.ankle[0], bend];
-          for (let i = 0; i < 14; i++) {
-            const half = (low + high) / 2;
-            if (reachY(half) > ground - 1.5) high = half;
-            else low = half;
-          }
-          bend += (low - bend) * (1 - standing);
-        }
+        // 足の甲が床に当たるときは、つま先を伸ばす。当たるのは、真下を向く角度から room 以内のとき
+        const down = Math.atan2(up[1], ahead[1]);
+        const room = Math.acos(
+          clamp((ground - 1.5 - end[1]) / (foot * Math.hypot(up[1], ahead[1]) || 1), [-1, 1]),
+        );
+        const pointed = clamp(down - room, LIMIT.ankle);
+        // 反対側から当たり始めるときに足が飛ばないよう、少しずつ伸ばす
+        const touch = smooth(0, rad(25), down + room - bend);
+        bend += Math.min(0, pointed - bend) * touch * (1 - standing);
         const tilt = clamp(
           mix(0, -Math.asin(clamp(local(cross(level, DOWN))[1], [-1, 1]))),
           LIMIT.footTilt,

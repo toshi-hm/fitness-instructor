@@ -51,6 +51,23 @@ test.each(HOW_TO.map((howTo) => [howTo.name, howTo] as const))(
       if (jump > 6 || flip > 1) jumps.push({ i, jump, flip });
     }
     expect(jumps).toEqual([]);
+    // いちばん大きく回るコマの間を細かく分け、それでも残る差は、途切れとみなす
+    const turned = (a: Scene, b: Scene) =>
+      Math.max(
+        ...a.poses.flatMap(({ turn }, k) => turn.map((c, n) => gap(c, b.poses[k]!.turn[n]!))),
+      );
+    const turns = scenes.map((scene, i) => turned(scene, scenes[(i + 1) % count]!));
+    for (const [i] of [...turns.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8)) {
+      let [from, to] = [i / count, (i + 1) / count];
+      for (let n = 0; n < 9; n++) {
+        const half = (from + to) / 2;
+        const middle = set.at(half);
+        if (turned(set.at(from), middle) > turned(middle, set.at(to))) to = half;
+        else from = half;
+      }
+      const left = turned(set.at(from), set.at(to));
+      expect({ from, broken: left > 0.05 ? left : 0 }).toEqual({ from, broken: 0 });
+    }
     // NaN も、ここで落とす
     expect(lengthError).toBeLessThan(0.001);
   },
@@ -145,6 +162,15 @@ test.each([
     expect(sole[1]).toBeGreaterThan(0.95);
     expect(FLOOR - at(scene, foot)[1]).toBeLessThan(5);
   }
+});
+
+test("人体の足: クラムシェルは、かかとをつけたまま、上のひざだけを開く", () => {
+  const { at: sceneAt, still } = stage(findHowTo("クラムシェル")!.howTo, rig);
+  const apart = (scene: Scene, name: string) =>
+    gap(at(scene, `Left${name}`), at(scene, `Right${name}`));
+  for (const t of [0, 0.1, 0.16, 0.22, 0.3, 0.6, 0.72, 0.8])
+    expect(apart(sceneAt(t), "Foot")).toBeLessThan(5.5);
+  expect(apart(still(1), "Leg") - apart(still(0), "Leg")).toBeGreaterThan(8);
 });
 
 test("人体: 床に沈まず、どの向きから見ても枠に収まる", () => {
