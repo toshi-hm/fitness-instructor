@@ -62,18 +62,24 @@ const Figure = memo(({ howTo, animated }: { howTo: HowTo; animated: boolean }) =
       last = now;
       paint(now);
     };
-    const observer = new IntersectionObserver(
+    // 近づいたら 1 枚だけ描いておき、画面に入っている間だけ動かす
+    const near = new IntersectionObserver(
       ([entry]) => {
-        cancelAnimationFrame(request);
         if (!entry?.isIntersecting) return;
+        near.disconnect();
         paint(performance.now());
-        if (moving) request = requestAnimationFrame(tick);
       },
-      { rootMargin: "100px" },
+      { rootMargin: "300px" },
     );
-    observer.observe(image);
+    const visible = new IntersectionObserver(([entry]) => {
+      cancelAnimationFrame(request);
+      if (moving && entry?.isIntersecting) request = requestAnimationFrame(tick);
+    });
+    near.observe(image);
+    visible.observe(image);
     return () => {
-      observer.disconnect();
+      near.disconnect();
+      visible.disconnect();
       cancelAnimationFrame(request);
     };
   }, [howTo, model, moving]);
