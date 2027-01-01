@@ -275,7 +275,7 @@ export const Progress = ({
       </div>
       <p className="flex items-center gap-2 text-note text-sub short:sr-only">
         <Icon small path={ICON.burn} />
-        <span className="min-w-0 truncate @max-[20rem]:whitespace-normal">
+        <span className="min-w-0 truncate @max-[20rem]:whitespace-normal lg:whitespace-normal">
           {[
             burnedText(day),
             active !== null && `活動全体 ${active.toLocaleString()}kcal`,

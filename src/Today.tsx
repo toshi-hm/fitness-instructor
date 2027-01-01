@@ -462,7 +462,7 @@ const Suggestion = ({
   const menu = progressMenu(base, history, date);
   return (
     <button
-      className="btn mb-2 grid h-auto w-full justify-items-start py-2 text-left"
+      className="btn mb-2 grid h-auto w-full justify-items-start py-2 text-left @max-[20rem]:rounded-3xl"
       disabled={disabled}
       onClick={() => onPick(menu)}
     >
@@ -628,7 +628,7 @@ export const Today = ({ date, onSelect }: DateProps) => {
       {data && (
         // 古い内容をもとに記録や変更をしないよう、最新が届くまでは見るだけにする
         <div
-          className="flex grow flex-col gap-2 md:gap-4 lg:grid lg:grid-cols-[2fr_3fr]"
+          className="flex grow flex-col gap-2 md:gap-4 lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
           inert={data.stored}
         >
           <div className="grid content-start gap-2 md:gap-4">

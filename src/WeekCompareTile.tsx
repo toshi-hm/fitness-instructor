@@ -42,14 +42,14 @@ export const WeekCompareTile = () => {
   const value = (n: number | null, digits: number, unit: string) =>
     n === null ? "—" : `${n.toLocaleString("ja-JP", { maximumFractionDigits: digits })}${unit}`;
   return (
-    <div className="grid min-h-12">
+    <div className="@container grid min-h-12">
       <Tile
         lazy
         title="先週との比較"
         icon={ICON.records}
         summary={
           status ?? (
-            <span className="grid w-full grid-cols-3 narrow:grid-cols-1 gap-x-2 gap-y-4">
+            <span className="grid w-full grid-cols-3 @max-[16rem]:grid-cols-2 narrow:grid-cols-1 gap-x-2 gap-y-4">
               {result.rows.map((r) => (
                 <span key={r.label} className="grid content-start justify-items-start text-lg">
                   <span className="text-note text-sub">{r.label}</span>
@@ -77,7 +77,7 @@ export const WeekCompareTile = () => {
               role="region"
               aria-label="先週との比較の表"
             >
-              <table className="w-full text-right text-sm">
+              <table className="w-full text-right text-sm narrow:whitespace-nowrap narrow:[&_td]:pl-4">
                 <thead>
                   <tr className="text-xs text-sub">
                     <th scope="col" className="py-2 text-left">
