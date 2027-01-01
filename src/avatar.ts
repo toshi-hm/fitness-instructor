@@ -48,6 +48,9 @@ uniform vec4 bones[${MAX_BONES * 3}];
 uniform mat4 camera;
 uniform float ground;
 flat out float vEye;
+flat out float vHair;
+out vec2 vStrand;
+uniform int firstHair;
 uniform int firstEye;
 out vec3 vRest;
 out vec3 vNormal;
@@ -65,6 +68,8 @@ void main() {
   vNormal = vec3(dot(a.xyz, normal), dot(b.xyz, normal), dot(c.xyz, normal));
   vRest = position;
   vEye = gl_VertexID >= firstEye ? 1.0 : 0.0;
+  vHair = gl_VertexID >= firstHair ? 1.0 - vEye : 0.0;
+  vStrand = vec2(joints.yz);
   // 影は、光の向きに沿って床へ落とす
   if (ground > 0.0) vWorld += vec3(0.12, 1, 0.12) * (ground - vWorld.y);
   gl_Position = camera * vec4(vWorld, 1);
@@ -73,6 +78,8 @@ void main() {
 const FRAGMENT = `#version 300 es
 precision highp float;
 flat in float vEye;
+flat in float vHair;
+in vec2 vStrand;
 in vec3 vRest;
 in vec3 vNormal;
 in vec3 vWorld;
@@ -122,21 +129,40 @@ void main() {
     base = mix(base, shirt * 0.72, top * max(limb * over(cuff - 0.7, along), max(over(hem - 0.7, p.y) * (1.0 - limb), 1.0 - over(1.15, rim))));
     vec3 e = p - iris;
     float line = iris.y - 3.4 + 6.4 * smoothstep(iris.z + 1.2, iris.z + 5.0, p.z);
-    float ear = step(3.4, p.x) * step(length(vec2((e.y - 0.85) / 1.75, (e.z - 3.7) / 1.2)), 1.0);
+    float ear = step(3.4, p.x) * step(length(vec2((e.y - 0.85) / 1.75, (e.z - 3.55) / 1.05)), 1.0);
     float hair = (1.0 - over(line - 0.5, p.y)) * soft * (1.0 - ear);
     float strand = 0.85 + 0.15 * sin(atan(vRest.x, p.z + 1.0) * 60.0 + p.y * 1.5);
-    vec3 dark = vec3(0.16, 0.11, 0.09);
+    vec3 dark = vec3(0.09, 0.075, 0.075);
     base = mix(base, dark * strand, hair);
-    float brow = smoothstep(1.0, 0.6, length(vec2((e.x - 0.1) / 1.15, (e.y + 1.35 - 0.16 * e.x * e.x + 0.08 * e.x) / 0.24))) * step(e.z, 0.5);
-    base = mix(base, dark, brow * 0.85);
-    float lips = smoothstep(1.0, 0.7, length(vec2(p.x / 1.25, (e.y - 3.75) / 0.42))) * step(e.z, 1.0);
-    base = mix(base, vec3(0.74, 0.42, 0.38), lips * 0.7);
+    // 眉は、ゆるい弧で外へ細くなる
+    float brow = smoothstep(1.0, 0.5, length(vec2((e.x - 0.08) / 1.12, (e.y + 1.3 - 0.1 * e.x * e.x) / (0.24 - 0.07 * e.x)))) * step(e.z, 0.5);
+    base = mix(base, dark, brow * 0.75);
+    float lips = smoothstep(1.0, 0.6, length(vec2(p.x / 1.05, (e.y - 3.6) / 0.42))) * step(e.z, 1.0);
+    base = mix(base, vec3(0.78, 0.47, 0.42), lips * 0.6);
+    // 上まぶたのきわと、二重の線
+    float near = step(e.z, 0.6) * smoothstep(0.78, 0.6, abs(e.x));
+    float lid = e.y + 0.3 - 0.75 * e.x * e.x;
+    base = mix(base, dark, near * smoothstep(0.08, 0.04, abs(lid + 0.02)) * 0.9);
+    base = mix(base, vec3(0.55, 0.33, 0.25), near * smoothstep(0.045, 0.01, abs(lid + 0.2 + 0.06 * e.x)) * 0.8);
     if (vEye > 0.5) {
       float d = length(e.xy);
-      base = mix(vec3(0.95), vec3(0.2, 0.12, 0.08), 1.0 - over(0.42, d));
+      base = mix(vec3(0.95), vec3(0.24, 0.14, 0.09), 1.0 - over(0.36, d));
+      base = mix(base, vec3(0.05, 0.03, 0.03), smoothstep(0.2, 0.15, d) + smoothstep(0.3, 0.36, d) * step(d, 0.37) * 0.6);
+      // まぶたの影と、瞳の光
+      base *= 0.55 + 0.45 * smoothstep(-0.28, -0.08, lid - 0.3);
+      base = mix(base, vec3(1.3), smoothstep(0.09, 0.06, length(vec2(vRest.x - sign(vRest.x) * iris.x + 0.12, e.y + 0.12))));
       soft = 0.0;
     }
     soft *= 1.0 - hair;
+    if (vHair > 0.5) {
+      // 房に沿って流れる毛の筋と、頭を巻くつや
+      float fine = 0.5 + 0.25 * sin(vStrand.x * 9.0) + 0.25 * sin(vStrand.x * 23.0 + 1.0);
+      // 小さく描くときは、ちらつかないように筋を消す
+      fine = mix(fine, 0.5, smoothstep(0.05, 0.2, fwidth(vStrand.x)));
+      float ring = smoothstep(2.5, 5.5, vStrand.y) * smoothstep(9.5, 5.5, vStrand.y);
+      base = dark * (0.75 + 0.6 * fine) + vec3(0.13, 0.12, 0.13) * ring * fine;
+      soft = 0.0;
+    }
   }
   vec3 light = normalize(vec3(-0.35, -0.8, -0.55));
   light = normalize(vec3(eye.x - 60.0, 0, eye.z) * 0.004 + vec3(0, -0.8, 0) + cross(normalize(vec3(eye.x - 60.0, 0, eye.z)), vec3(0, 1, 0)) * 0.4);
@@ -216,6 +242,7 @@ const create = (model: Model) => {
   mark("hip", "LeftUpLeg");
   mark("knee", "LeftLeg");
   mark("iris", "eye");
+  gl.uniform1i(uniform("firstHair"), model.firstHair);
   gl.uniform1i(uniform("firstEye"), model.firstEye);
   const matrices = new Float32Array(MAX_BONES * 12);
   const pack = (i: number, { turn, at }: BonePose, from: Point3) => {

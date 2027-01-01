@@ -11,31 +11,22 @@ export interface Model {
   indices: Uint16Array<ArrayBuffer>;
   /** 体の三角形の点の数。箱と棒が後ろに続く */
   body: number;
+  firstHair: number;
   firstEye: number;
   /** 服の境目を決める、素材の座標での目印 */
   marks: Record<string, Point3 | undefined>;
 }
-
-/** 髪の生える所は 1、ほかは 0。額の生え際から、耳の上を通って、うなじへ下がる */
-const hairAt = ([x, y, z]: Point3, eye: Point3) => {
-  const ear = Math.hypot((y - eye[1] - 0.85) / 1.75, (z - eye[2] - 3.7) / 1.2);
-  if (Math.abs(x) > 3.4 && ear < 1.1) return 0;
-  const ramp = (from: number, to: number, v: number) => {
-    const t = Math.min(1, Math.max(0, (v - from) / (to - from)));
-    return t * t * (3 - 2 * t);
-  };
-  const line = eye[1] - 3.4 + 6.4 * ramp(eye[2] + 1.2, eye[2] + 5, z);
-  return ramp(line, line - 1.6, y);
-};
 
 export const parse = (buffer: ArrayBuffer): Model => {
   const length = new DataView(buffer).getUint32(0, true);
   const meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 4, length))) as {
     count: number;
     eyes: number;
+    hair: number;
     bones: [string, number, number, number, number][];
   };
   const { count } = meta;
+  const firstHair = count - meta.eyes - meta.hair;
   const data = buffer.slice(4 + length);
   const at = new Int16Array(data, 0, count * 3);
   const joints = new Uint8Array(data, count * 6, count * 4);
@@ -79,12 +70,7 @@ export const parse = (buffer: ArrayBuffer): Model => {
     const n = normal.subarray(i * 3, i * 3 + 3);
     const size = Math.hypot(...n) || 1;
     const at = position[i]!;
-    // 髪の厚み
-    const thick = i < count - meta.eyes ? hairAt(at, eye) * 1.1 : 0;
-    floats.set(
-      [0, 1, 2].map((k) => at[k]! + (n[k]! / size) * thick),
-      i * 8,
-    );
+    floats.set(at, i * 8);
     floats.set([n[0]! / size, n[1]! / size, n[2]! / size], i * 8 + 3);
     bytes.set(joints.subarray(i * 4, i * 4 + 4), i * STRIDE + 24);
     bytes.set(weights.subarray(i * 4, i * 4 + 4), i * STRIDE + 28);
@@ -94,7 +80,7 @@ export const parse = (buffer: ArrayBuffer): Model => {
     bytes[(count + i) * STRIDE + 28] = 255;
   }
   const skin: Rig["skin"] = [];
-  for (let i = 0; i < count; i += 11) {
+  for (let i = 0; i < firstHair; i += 11) {
     skin.push({
       at: position[i]!,
       bones: [0, 1, 2, 3]
@@ -107,6 +93,7 @@ export const parse = (buffer: ArrayBuffer): Model => {
     vertices,
     indices: new Uint16Array([...indices, ...[...SOLIDS.box, ...SOLIDS.rod].map((i) => i + count)]),
     body: indices.length,
+    firstHair,
     firstEye: count - meta.eyes,
     marks,
   };
