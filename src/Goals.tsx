@@ -88,7 +88,7 @@ const GoalField = ({
   const save = useAction("putGoals");
   return (
     <form
-      className="grid grid-cols-[1fr_auto] items-end gap-2"
+      className="grid grid-cols-[1fr_auto] items-end gap-2 narrow:grid-cols-1"
       onSubmit={(e) => {
         e.preventDefault();
         const value = new FormData(e.currentTarget).get("goal");
@@ -119,7 +119,7 @@ const GoalField = ({
       <button className="btn-primary" disabled={save.isPending}>
         目標を保存
       </button>
-      <div className="col-span-2">
+      <div className="col-span-full">
         <ErrorText error={save.error} />
       </div>
     </form>
@@ -190,7 +190,7 @@ const Gauge = ({
         onClick={() => setOpen(true)}
       >
         <span className="text-xs font-semibold lg:text-sm">{label}</span>
-        <span className="grid w-full max-w-36">
+        <span className="@container grid w-full max-w-36">
           <Ring ratio={goal === null ? 0 : (value ?? 0) / goal}>
             {field && (
               <span className="grid justify-items-center text-accent">
@@ -198,8 +198,8 @@ const Gauge = ({
               </span>
             )}
             <span
-              // 5桁になると、スマホの輪からはみ出す
-              className={`num block leading-tight font-bold lg:text-figure ${(value ?? 0) >= 10_000 ? "text-sm" : ""}`}
+              // 5桁になると、スマホの輪からはみ出す。文字を大きくしたときは、輪の幅までにする
+              className={`num block leading-tight font-bold lg:text-[length:min(1.5rem,25cqw)] ${(value ?? 0) >= 10_000 ? "text-[length:min(0.875rem,22cqw)]" : "text-[length:min(1rem,28cqw)]"}`}
             >
               {value === null ? "—" : <CountUp value={value} />}
             </span>
@@ -258,7 +258,7 @@ export const Progress = ({
   const recent = days.filter((d) => d.date <= date).slice(-7);
   return (
     <section aria-label="目標の進み具合" className="panel grid gap-2 short:py-2 lg:gap-4">
-      <div className="grid grid-cols-4 gap-2 lg:grid-cols-2 lg:gap-4">
+      <div className="grid grid-cols-4 gap-2 narrow:grid-cols-2 lg:grid-cols-2 lg:gap-4">
         {GAUGES.map((g) => (
           <Gauge
             key={g.name}
@@ -275,7 +275,7 @@ export const Progress = ({
       </div>
       <p className="flex items-center gap-2 text-note text-sub short:sr-only">
         <Icon small path={ICON.burn} />
-        <span className="min-w-0 truncate">
+        <span className="min-w-0 truncate @max-[20rem]:whitespace-normal lg:whitespace-normal">
           {[
             burnedText(day),
             active !== null && `活動全体 ${active.toLocaleString()}kcal`,
@@ -301,7 +301,7 @@ export const GoalsForm = () => {
         set.length === 0 ? (
           <span className="text-sm text-sub">まだ決めていません</span>
         ) : (
-          <span className="grid w-full grid-cols-2 gap-x-4 gap-y-2 pt-2">
+          <span className="grid w-full grid-cols-2 gap-x-4 gap-y-2 pt-2 narrow:grid-cols-1">
             {set.map((f) => (
               <Metric
                 key={f.name}
@@ -323,7 +323,7 @@ export const GoalsForm = () => {
       {data && !data.stored && (
         <form
           key={JSON.stringify(data.goals)}
-          className="grid grid-cols-2 items-end gap-4"
+          className="grid grid-cols-2 items-end gap-4 narrow:grid-cols-1"
           onChange={markUnsaved}
           onSubmit={(e) => {
             e.preventDefault();
@@ -370,7 +370,7 @@ export const GoalsForm = () => {
           <button className="btn" disabled={save.isPending}>
             目標を保存
           </button>
-          <div className="col-span-2">
+          <div className="col-span-full">
             <ErrorText error={save.error} />
           </div>
         </form>

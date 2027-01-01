@@ -5,7 +5,7 @@
   /* 0（不透明）〜100（よく透ける）。設定のスライダーで変わる */
   --glass: 60;
   /* 下のタブバーの高さ。iPhone アプリでは、アプリのタブバーの分が safe-area に入る */
-  --bar: 72px;
+  --bar: max(72px, 48px + 1rem);
 }
 :root[data-native] {
   --bar: 8px;
@@ -20,9 +20,17 @@
 }
 
 /* 小さい iPhone や、Safari のバーが出ている間 */
-@custom-variant short (@media (height < 44rem));
+@custom-variant short (@media (height < 704px));
+
+/* 文字の大きさに対して幅が足りないとき（幅 390px なら文字 200%）。rem なので、文字を大きくしても効く */
+@custom-variant narrow (@container (width < 13rem));
 
 @theme {
+  /* 余白・ボタン・角丸は、文字を大きくしても広げない。その分を文字に使う */
+  --spacing: 4px;
+  --radius-2xl: 16px;
+  --radius-3xl: 24px;
+  --radius-4xl: 32px;
   --color-page: light-dark(#eef2ec, #0f1411);
   --color-panel: light-dark(#fff, #1d2621);
   --color-ink: light-dark(#17201a, #e9eee9);

@@ -34,7 +34,7 @@ export const WeekStrip = ({
   const max = Math.max(60, ...week.map((d) => d.done + d.planned));
   return (
     <section aria-label="この週の運動" className="panel overflow-x-clip py-2 lg:py-6">
-      <div ref={row} className="relative grid grid-cols-7" {...swipe}>
+      <div ref={row} className="@container relative grid grid-cols-7" {...swipe}>
         <span
           key={monday}
           aria-hidden="true"
@@ -78,7 +78,7 @@ export const WeekStrip = ({
               </span>
               <span className="text-xs lg:pt-2 text-sub">{weekday}</span>
               <span
-                className={`num text-base font-bold ${d.date === today() ? "text-accent underline decoration-2 underline-offset-4" : ""}`}
+                className={`num text-[length:min(1rem,9cqw)] leading-normal font-bold ${d.date === today() ? "text-accent underline decoration-2 underline-offset-4" : ""}`}
               >
                 {Number(d.date.slice(8))}
               </span>

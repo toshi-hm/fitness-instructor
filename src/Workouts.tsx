@@ -200,7 +200,7 @@ export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boole
         >
           <span className="flex min-w-0 items-center gap-2">
             <span
-              className={`with-icon min-h-6 min-w-6 shrink-0 rounded-full text-xs font-semibold ${w.status === "done" ? "bg-accent text-on-accent" : "bg-soft"} ${labeled ? "px-2" : ""}`}
+              className={`with-icon min-h-[1.5rem] min-w-[1.5rem] shrink-0 rounded-full text-xs font-semibold ${w.status === "done" ? "bg-accent text-on-accent" : "bg-soft"} ${labeled ? "px-2" : ""}`}
             >
               <Icon small path={STATUS_ICON[w.status]} />
               <span className={labeled ? "" : "sr-only"}>{STATUS[w.status]}</span>
@@ -644,11 +644,11 @@ export const AddWorkout = ({
         <button
           key={menu.id}
           type="button"
-          className="btn grid h-auto min-h-12 w-full justify-items-start py-2 text-left"
+          className="btn grid h-auto min-h-12 w-full justify-items-start py-2 text-left @max-[20rem]:rounded-3xl"
           disabled={busy}
           onClick={() => pickMenu(menu)}
         >
-          <span className="flex w-full items-center gap-2">
+          <span className="flex w-full items-center gap-2 @max-[20rem]:flex-wrap">
             <span className="truncate font-bold">{menu.title}</span>
             <span className="ml-auto shrink-0">
               <Stat icon={ICON.time} label="時間">
@@ -722,11 +722,11 @@ export const AddWorkout = ({
           <>
             <button
               type="button"
-              className="btn grid h-auto min-h-12 w-full justify-items-start py-2 text-left"
+              className="btn grid h-auto min-h-12 w-full justify-items-start py-2 text-left @max-[20rem]:rounded-3xl"
               disabled={busy}
               onClick={() => pickMenu(recommended.menu)}
             >
-              <span className="flex w-full items-center gap-2">
+              <span className="flex w-full items-center gap-2 @max-[20rem]:flex-wrap">
                 <span className="shrink-0 rounded-full bg-accent px-2 text-xs font-semibold text-on-accent">
                   おすすめ
                 </span>

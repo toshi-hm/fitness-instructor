@@ -17,3 +17,7 @@ test("余白: margin・padding・gap は 8px の倍数だけを使う", () => {
     );
   expect(bad).toEqual([]);
 });
+
+test("余白: 文字を大きくしても広がらない（px で決める）", () => {
+  expect(readFileSync(`${import.meta.dir}/index.css`, "utf8")).toMatch(/--spacing: 4px;/);
+});

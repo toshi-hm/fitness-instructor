@@ -77,7 +77,7 @@ const HealthForm = ({ day }: { day: Day }) => {
         ...[h?.weight_kg, h?.sleep_hours, h?.steps, h?.condition, h?.note],
         ...BODY_FIELDS.map((f) => h?.[f.key]),
       ])}
-      className="grid grid-cols-3 items-end gap-4"
+      className="grid grid-cols-3 items-end gap-4 @max-[20rem]:grid-cols-2"
       onChange={(e) => {
         markUnsaved(e);
         if (editing?.date !== day.date) setEditing(day);
@@ -167,7 +167,7 @@ const HealthForm = ({ day }: { day: Day }) => {
           defaultValue={h?.steps ?? ""}
         />
       </label>
-      <div className="col-span-3">
+      <div className="col-span-full">
         <Segmented
           legend="体調"
           name="condition"
@@ -179,7 +179,7 @@ const HealthForm = ({ day }: { day: Day }) => {
           defaultValue={String(h?.condition ?? "")}
         />
       </div>
-      <label className="col-span-3 grid gap-2 text-xs text-sub">
+      <label className="col-span-full grid gap-2 text-xs text-sub">
         メモ（痛み・疲れなど）
         <input
           className="field text-ink"
@@ -188,8 +188,8 @@ const HealthForm = ({ day }: { day: Day }) => {
           defaultValue={h?.note ?? ""}
         />
       </label>
-      <Accordion title="体重計で測った値" className="col-span-3">
-        <div className="grid grid-cols-3 items-end gap-4">
+      <Accordion title="体重計で測った値" className="col-span-full">
+        <div className="grid grid-cols-3 items-end gap-4 @max-[20rem]:grid-cols-2">
           {BODY_FIELDS.map((f) => (
             <label key={f.key} className="grid gap-2 text-xs text-sub">
               {[f.label, f.unit].filter(Boolean).join(" ")}
@@ -207,10 +207,10 @@ const HealthForm = ({ day }: { day: Day }) => {
           ))}
         </div>
       </Accordion>
-      <button className="btn-primary col-span-3" disabled={save.isPending}>
+      <button className="btn-primary col-span-full" disabled={save.isPending}>
         体調を保存
       </button>
-      <div className="col-span-3">
+      <div className="col-span-full">
         <ErrorText error={save.error} />
       </div>
     </form>
@@ -305,7 +305,10 @@ const HealthTile = ({ day }: { day: Day }) => {
             {h?.sleep_hours ? <Amount value={h.sleep_hours} unit="時間" /> : "—"}
           </Stat>
           <Stat icon={FACES[(h?.condition ?? 3) - 1] ?? FACES[2]} label="体調">
-            {[h?.condition ? CONDITIONS[h.condition] : "—", h?.note].filter(Boolean).join("・")}
+            {/* 長いメモは省略し、開いて読む */}
+            <span className="block truncate">
+              {[h?.condition ? CONDITIONS[h.condition] : "—", h?.note].filter(Boolean).join("・")}
+            </span>
           </Stat>
         </span>
       }
@@ -392,8 +395,11 @@ export const DayHeader = ({
   const title = (
     <span
       key={date}
-      // 年が付くと、幅の狭い画面では左右のボタンに重なる
-      className={`block animate-fade ${label.length > 10 ? "text-note min-[360px]:text-head" : "text-head"}`}
+      className="block animate-fade text-head"
+      // 左右のボタンに重ならない大きさまでにする。年が付くと長い
+      style={{
+        fontSize: `min(1.125rem, (100vw - 200px) / ${label.length > 10 ? 8 : 5.5})`,
+      }}
     >
       {label}
     </span>
@@ -414,7 +420,7 @@ export const DayHeader = ({
             </button>
           )}
         </h1>
-        <p role="status" className="truncate text-xs text-sub">
+        <p role="status" className="text-xs text-sub">
           {data?.stored
             ? "前回の内容・更新中"
             : data && day && isToday && remaining(day, data.goals, weekMinutesOf(data.days, date))}
@@ -456,11 +462,11 @@ const Suggestion = ({
   const menu = progressMenu(base, history, date);
   return (
     <button
-      className="btn mb-2 grid h-auto w-full justify-items-start py-2 text-left"
+      className="btn mb-2 grid h-auto w-full justify-items-start py-2 text-left @max-[20rem]:rounded-3xl"
       disabled={disabled}
       onClick={() => onPick(menu)}
     >
-      <span className="flex w-full items-center gap-2">
+      <span className="flex w-full items-center gap-2 @max-[20rem]:flex-wrap">
         <span className="shrink-0 rounded-full bg-accent px-2 text-xs text-on-accent">
           おすすめ
         </span>
@@ -471,7 +477,7 @@ const Suggestion = ({
           </Stat>
         </span>
       </span>
-      <span className="flex w-full gap-2 text-xs">
+      <span className="flex w-full gap-2 text-xs narrow:flex-wrap">
         <span className="min-w-0 font-normal text-sub">{reason}</span>
         <span className="ml-auto shrink-0 text-accent">予定に入れる</span>
       </span>
@@ -622,7 +628,7 @@ export const Today = ({ date, onSelect }: DateProps) => {
       {data && (
         // 古い内容をもとに記録や変更をしないよう、最新が届くまでは見るだけにする
         <div
-          className="flex grow flex-col gap-2 md:gap-4 lg:grid lg:grid-cols-[2fr_3fr]"
+          className="flex grow flex-col gap-2 md:gap-4 lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
           inert={data.stored}
         >
           <div className="grid content-start gap-2 md:gap-4">
@@ -646,10 +652,10 @@ export const Today = ({ date, onSelect }: DateProps) => {
                   <Menu label="運動の追加と相談" icon={ICON.add} items={actions} />
                 </header>
                 {/* 残りの高さに収め、入りきらない運動だけをこの中でスクロールする */}
-                <div className="-mx-4 h-0 min-h-28 grow touch-pan-y px-4 short:min-h-20 divide-y divide-line overflow-y-auto">
+                <div className="-mx-4 h-0 narrow:h-auto min-h-28 grow touch-pan-y px-4 short:min-h-20 divide-y divide-line overflow-y-auto">
                   {day.workouts.length === 0 && (
                     <div>
-                      <div className="grid grid-cols-2 gap-2 py-2">
+                      <div className="grid grid-cols-2 gap-2 py-2 narrow:grid-cols-1">
                         {actions.map((a, i) => (
                           <button
                             key={a.label}
@@ -696,7 +702,7 @@ export const Today = ({ date, onSelect }: DateProps) => {
                   ))}
                 </div>
               </section>
-              <div className="grid grid-cols-2 gap-2 md:gap-4">
+              <div className="grid grid-cols-2 gap-2 narrow:grid-cols-1 md:gap-4">
                 <Meals key={`meals-${date}`} day={day} status={data.housekeeper} />
                 <HealthTile key={`health-${date}`} day={day} />
               </div>

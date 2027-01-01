@@ -88,7 +88,7 @@ const MonthContent = ({
           : `前月（${formatMonth(summary.range.previousMonth)}）と比べます`}
       </p>
 
-      <dl className="grid grid-cols-2 gap-4">
+      <dl className="grid grid-cols-2 gap-4 narrow:grid-cols-1">
         <div className="grid gap-2">
           <dt className="text-note text-sub">運動した日</dt>
           <dd className="grid gap-2">
@@ -180,7 +180,7 @@ const MonthContent = ({
                     onSelect={onOpenHowTo}
                   />
                 )}
-                <dl className="grid grid-cols-2 gap-2 text-sm">
+                <dl className="grid grid-cols-2 gap-2 text-sm narrow:grid-cols-1">
                   {detail.muscles.map((m) => (
                     <div
                       key={m.group}
@@ -233,7 +233,7 @@ export const MonthTile = ({ onOpenHowTo }: { onOpenHowTo: (filter: HowToFilter) 
         summary={
           status ??
           (summary && (
-            <span className="grid w-full grid-cols-2 gap-4">
+            <span className="grid w-full grid-cols-2 gap-4 narrow:grid-cols-1">
               <span className="grid content-start justify-items-start gap-2">
                 <span className="text-note text-sub">運動した日</span>
                 <span className="text-figure">

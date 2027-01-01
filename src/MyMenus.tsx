@@ -76,7 +76,7 @@ export const MyMenus = ({
         <div key={menu.id} className="flex items-center gap-2">
           <button
             type="button"
-            className="btn grid h-auto min-h-12 min-w-0 flex-1 justify-items-start py-2 text-left"
+            className="btn grid h-auto min-h-12 min-w-0 flex-1 justify-items-start py-2 text-left @max-[20rem]:rounded-3xl"
             disabled={pending || menus.isError}
             onClick={() =>
               onPick({
@@ -87,7 +87,7 @@ export const MyMenus = ({
               })
             }
           >
-            <span className="flex w-full items-center gap-2">
+            <span className="flex w-full items-center gap-2 @max-[20rem]:flex-wrap">
               <span className="truncate font-bold">{menu.title}</span>
               <span className="ml-auto shrink-0">
                 <Stat icon={ICON.time} label="時間">
