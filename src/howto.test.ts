@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
 import { animate, directionOf, draw, lift, rotate } from "./figure.ts";
-import { findHowTo, HOW_TO, searchHowTo, toReading } from "./howto.ts";
+import { findHowTo, HOW_TO, type HowTo, searchHowTo, toReading } from "./howto.ts";
 
 test("やり方: 別の呼び方と、名前に含まれる近い種目で見つかる", () => {
   const find = (name: string) => {
@@ -209,4 +209,31 @@ test("やり方: 器具の要る種目と自重の種目が分かれている", 
 test("やり方: Muse のガイドに、すべての種目名が載っている", async () => {
   const guide = await Bun.file(`${import.meta.dir}/../public/muse-guide.md`).text();
   expect(HOW_TO.filter((h) => !guide.includes(h.name)).map((h) => h.name)).toEqual([]);
+});
+
+/** 1 周を 0.05 秒ごとに見て、続けて動かない最長の秒数を返す */
+const longestPause = (howTo: HowTo) => {
+  const { at, seconds } = animate(howTo);
+  const count = Math.round(seconds / 0.05);
+  const frames = Array.from({ length: count }, (_, i) => JSON.stringify(at(i / count)));
+  let longest = 0;
+  let run = 0;
+  for (let i = 0; i < count * 2; i++) {
+    run = frames[i % count] === frames[(i + 1) % count] ? run + 1 : 0;
+    longest = Math.max(longest, run);
+  }
+  return longest * 0.05;
+};
+
+test("やり方の図: 手順で止める種目だけ止まり、ほかは止まらずに動き続ける", () => {
+  for (const howTo of HOW_TO.filter((h) => h.poses.length > 1)) {
+    const pause = longestPause(howTo);
+    const { name } = howTo;
+    if (howTo.poses.some((pose) => pose.stop)) {
+      expect({ name, stops: pause > 1 && pause < 1.4 }).toEqual({ name, stops: true });
+    } else expect({ name, stops: pause > 0.1 }).toEqual({ name, stops: false });
+    // 手順に秒数で止めるとある種目は、止める姿勢を持つ
+    if (/\d秒(止|保|キープ)/.test(howTo.steps.join("")))
+      expect({ name, stop: howTo.poses.some((pose) => pose.stop) }).toEqual({ name, stop: true });
+  }
 });
