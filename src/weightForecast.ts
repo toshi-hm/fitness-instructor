@@ -106,11 +106,11 @@ export const weightForecast = (
   }
 
   const daysNeeded = remaining / slope;
-  const roundedDays = Math.round(daysNeeded);
-  if (roundedDays > MAX_DAYS) {
+  if (daysNeeded > MAX_DAYS + 1e-9) {
     return { status: "far", current, weeklyRate };
   }
 
+  const roundedDays = Math.round(daysNeeded);
   const targetDate = addDays(end, roundedDays);
   const rapidLoss = weeklyRate < 0 && -weeklyRate > current * RAPID_LOSS_RATIO + 1e-9;
 

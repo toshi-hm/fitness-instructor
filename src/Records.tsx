@@ -366,8 +366,15 @@ const BodyTile = ({
 }) => {
   const [selected, setSelected] = useState("");
   const recent = useRecentDays(30);
-  const forecast = weightForecast(recent.days ?? days, goalWeight, today());
-  const summaryNote = forecastSummary(forecast);
+  const forecast = recent.days ? weightForecast(recent.days, goalWeight, today()) : null;
+  const summaryNote =
+    goalWeight === null
+      ? null
+      : recent.error
+        ? "目安を取得できません"
+        : forecast
+          ? forecastSummary(forecast)
+          : "読み込み中";
   const field = BODY_FIELDS.find((f) => f.key === selected);
   const last = days.findLast((d) => BODY_FIELDS.some((f) => d.health?.[f.key]));
   const { weight_kg, body_fat_pct, lean_mass_kg } = last?.health ?? {};
@@ -428,56 +435,66 @@ const BodyTile = ({
       {goalWeight !== null && (
         <section className="grid gap-2 border-t border-line pt-4">
           <h3 className="text-xs text-sub">目標体重の目安（{goalWeight.toFixed(1)}kg）</h3>
-          {forecast.status === "forecast" && (
+          {recent.error ? (
+            <ErrorText error={recent.error} />
+          ) : !forecast ? (
+            <p role="status" className="text-body text-sub">
+              読み込み中
+            </p>
+          ) : (
             <>
-              <p className="text-figure">{forecast.periodLabel}</p>
-              <p className="text-note text-sub">
-                直近28日のペース（
-                <Amount value={signed(forecast.weeklyRate)} unit="kg/週" />
-                ）からの目安
-              </p>
-              {forecast.rapidLoss && (
-                <p className="text-note text-sub">
-                  減り方が少し急です。体調を見ながら無理のないペースで。
+              {forecast.status === "forecast" && (
+                <>
+                  <p className="text-figure">{forecast.periodLabel}</p>
+                  <p className="text-note text-sub">
+                    直近28日のペース（
+                    <Amount value={signed(forecast.weeklyRate)} unit="kg/週" />
+                    ）からの目安
+                  </p>
+                  {forecast.rapidLoss && (
+                    <p className="text-note text-sub">
+                      減り方が少し急です。体調を見ながら無理のないペースで。
+                    </p>
+                  )}
+                </>
+              )}
+              {forecast.status === "achieved" && (
+                <>
+                  <p className="text-sm font-bold">達成</p>
+                  <p className="text-note text-sub">
+                    直近28日の傾きから見た今の値（
+                    <Amount value={forecast.current.toFixed(1)} unit="kg" />
+                    ）が目標に届いています。
+                  </p>
+                </>
+              )}
+              {forecast.status === "insufficient" && (
+                <p className="text-body text-sub">
+                  記録が足りず、目安を出せません。直近28日に7日以上、最初と最後の間が14日以上の記録があると出ます。
+                </p>
+              )}
+              {forecast.status === "flat" && (
+                <p className="text-body text-sub">
+                  直近28日はほぼ横ばい（
+                  <Amount value={signed(forecast.weeklyRate)} unit="kg/週" />
+                  ）のため、時期は出していません。
+                </p>
+              )}
+              {forecast.status === "opposite" && (
+                <p className="text-body text-sub">
+                  直近28日は目標と逆向き（
+                  <Amount value={signed(forecast.weeklyRate)} unit="kg/週" />
+                  ）のため、時期は出していません。
+                </p>
+              )}
+              {forecast.status === "far" && (
+                <p className="text-body text-sub">
+                  今のペース（
+                  <Amount value={signed(forecast.weeklyRate)} unit="kg/週" />
+                  ）では1年以上先になるため、時期は出していません。
                 </p>
               )}
             </>
-          )}
-          {forecast.status === "achieved" && (
-            <>
-              <p className="text-sm font-bold">達成</p>
-              <p className="text-note text-sub">
-                直近28日の傾きから見た今の値（
-                <Amount value={forecast.current.toFixed(1)} unit="kg" />
-                ）が目標に届いています。
-              </p>
-            </>
-          )}
-          {forecast.status === "insufficient" && (
-            <p className="text-body text-sub">
-              記録が足りず、目安を出せません。直近28日に7日以上、最初と最後の間が14日以上の記録があると出ます。
-            </p>
-          )}
-          {forecast.status === "flat" && (
-            <p className="text-body text-sub">
-              直近28日はほぼ横ばい（
-              <Amount value={signed(forecast.weeklyRate)} unit="kg/週" />
-              ）のため、時期は出していません。
-            </p>
-          )}
-          {forecast.status === "opposite" && (
-            <p className="text-body text-sub">
-              直近28日は目標と逆向き（
-              <Amount value={signed(forecast.weeklyRate)} unit="kg/週" />
-              ）のため、時期は出していません。
-            </p>
-          )}
-          {forecast.status === "far" && (
-            <p className="text-body text-sub">
-              今のペース（
-              <Amount value={signed(forecast.weeklyRate)} unit="kg/週" />
-              ）では1年以上先になるため、時期は出していません。
-            </p>
           )}
         </section>
       )}

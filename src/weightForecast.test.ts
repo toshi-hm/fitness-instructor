@@ -172,6 +172,18 @@ describe("weightForecast", () => {
 
     const beyond = weightForecast(days, 51.7, end);
     expect(beyond.status).toBe("far");
+
+    // 丸めると365日になるが、丸める前は365.43日なので1年より先（far）
+    const slightlyOver = [
+      { date: "2026-01-04", health: { weight_kg: 70.6 } },
+      { date: "2026-01-09", health: { weight_kg: 70.5 } },
+      { date: "2026-01-15", health: { weight_kg: 70.3 } },
+      { date: "2026-01-20", health: { weight_kg: 70.2 } },
+      { date: "2026-01-24", health: { weight_kg: 70.1 } },
+      { date: "2026-01-28", health: { weight_kg: 70.1 } },
+      { date: "2026-01-31", health: { weight_kg: 70.0 } },
+    ];
+    expect(weightForecast(slightlyOver, 61.9, "2026-01-31").status).toBe("far");
   });
 
   test("formatApproxPeriod: 上旬・中旬・下旬と年またぎを分ける", () => {
