@@ -42,14 +42,14 @@ export const WeekCompareTile = () => {
   const value = (n: number | null, digits: number, unit: string) =>
     n === null ? "—" : `${n.toLocaleString("ja-JP", { maximumFractionDigits: digits })}${unit}`;
   return (
-    <div className="col-span-2 grid min-h-12 lg:col-span-1">
+    <div className="col-span-full grid min-h-12">
       <Tile
         lazy
         title="先週との比較"
         icon={ICON.records}
         summary={
           status ?? (
-            <span className="grid w-full grid-cols-3 gap-x-2 gap-y-4 lg:grid-cols-2">
+            <span className="grid w-full grid-cols-3 gap-x-2 gap-y-4 lg:grid-cols-5">
               {result.rows.map((r) => (
                 <span key={r.label} className="grid content-start justify-items-start text-lg">
                   <span className="text-note text-sub">{r.label}</span>
