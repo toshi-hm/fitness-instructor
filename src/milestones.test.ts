@@ -41,6 +41,17 @@ test("節目の1つ手前とちょうどで達成と残りが切り替わる", (
   expect(atHours.next?.label).toBe("25時間");
 });
 
+test("合計時間は時間と分に分け、残りと足すと次の節目になる", () => {
+  const hours = milestones([day("2026-12-01", 520)], "2026-12-24").categories.find(
+    (c) => c.kind === "hours",
+  )!;
+  expect([hours.current, hours.minutes, hours.next?.remainingText]).toEqual([
+    8,
+    40,
+    "あと1時間20分",
+  ]);
+});
+
 test("同じ日の2回目は日数と週を二重に数えず、合計時間だけ足す", () => {
   const days = [
     ...Array.from({ length: 9 }, (_, i) => day(addDays("2026-11-01", i), 60)),

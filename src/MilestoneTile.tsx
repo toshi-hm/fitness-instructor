@@ -70,6 +70,7 @@ export const MilestoneTile = () => {
                   </h3>
                   <span className="text-figure">
                     <Amount value={category.current} unit={category.unit} />
+                    {category.minutes ? <Amount value={category.minutes} unit="分" /> : null}
                   </span>
                 </div>
                 <p className="text-note text-sub">
