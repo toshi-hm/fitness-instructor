@@ -28,7 +28,8 @@ test.each(HOW_TO.map((howTo) => [howTo.name, howTo] as const))(
     const jumps: object[] = [];
     let lengthError = 0;
     const set = stage(howTo, rig);
-    const count = set.poses.length * 48;
+    // 画面と同じ、1 秒に 60 コマで見る
+    const count = Math.round(set.seconds * 60);
     const scenes = Array.from({ length: count }, (_, i) => set.at(i / count));
     for (const [i, { poses }] of scenes.entries()) {
       for (const [a, b] of limbs)
