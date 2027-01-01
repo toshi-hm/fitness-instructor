@@ -96,9 +96,9 @@ extension Web: WKScriptMessageHandlerWithReply {
       let share = UIActivityViewController(activityItems: urls, applicationActivities: nil)
       share.popoverPresentationController?.sourceView = view
       share.popoverPresentationController?.sourceRect = view.bounds
-      share.completionWithItemsHandler = { _, _, _, error in
+      share.completionWithItemsHandler = { _, completed, _, error in
         try? FileManager.default.removeItem(at: directory)
-        replyHandler(nil, error?.localizedDescription)
+        replyHandler(completed, error?.localizedDescription)
       }
       top.present(share, animated: true)
     } catch {

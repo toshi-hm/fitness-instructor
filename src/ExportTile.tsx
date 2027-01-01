@@ -3,7 +3,8 @@ import { useState } from "react";
 import { addDays, today } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
 import { type CsvFile, prepareCsv, saveCsv } from "./exportCsv.ts";
-import { Tile } from "./ui.tsx";
+import { ICON } from "./icons.ts";
+import { Icon, Tile } from "./ui.tsx";
 
 export const ExportTile = () => {
   const [from, setFrom] = useState(() => addDays(today(), -29));
@@ -20,7 +21,10 @@ export const ExportTile = () => {
       if (save && files) {
         await saveCsv(files);
         setSaved(true);
-      } else setFiles(await prepareCsv(from, to));
+      } else {
+        setFiles(null);
+        setFiles(await prepareCsv(from, to));
+      }
     } catch (cause) {
       if (!(cause instanceof Error && cause.name === "AbortError")) {
         setError(new Error("書き出せませんでした。もう一度お試しください"));
@@ -32,9 +36,10 @@ export const ExportTile = () => {
   return (
     <Tile
       title="記録の書き出し"
-      summary={<span className="text-sm text-sub">運動と体調を CSV で保存</span>}
+      icon={ICON.table}
+      summary={<span className="text-body text-sub">運動と体調を CSV で保存</span>}
     >
-      <p className="text-sm text-sub">実施した運動と体調を、2つの CSV ファイルにします。</p>
+      <p className="text-body text-sub">実施した運動と体調を、2つの CSV ファイルにします。</p>
       <form
         className="grid gap-4"
         onChange={() => {
@@ -48,7 +53,7 @@ export const ExportTile = () => {
         }}
       >
         <div className="grid grid-cols-2 gap-4">
-          <label className="grid min-w-0 gap-2 text-sm">
+          <label className="grid min-w-0 gap-2 text-note text-sub">
             開始日
             <input
               className="field min-w-0"
@@ -60,7 +65,7 @@ export const ExportTile = () => {
               onChange={(e) => setFrom(e.target.value)}
             />
           </label>
-          <label className="grid min-w-0 gap-2 text-sm">
+          <label className="grid min-w-0 gap-2 text-note text-sub">
             終了日
             <input
               className="field min-w-0"
@@ -74,15 +79,22 @@ export const ExportTile = () => {
             />
           </label>
         </div>
-        <button className="btn" disabled={busy}>
+        <button className="btn with-icon" disabled={busy}>
+          <Icon small path={ICON.table} />
           {busy ? "処理中…" : "CSV を用意する"}
         </button>
         {files && (
-          <button className="btn" type="button" disabled={busy} onClick={() => void run(true)}>
+          <button
+            className="btn with-icon"
+            type="button"
+            disabled={busy}
+            onClick={() => void run(true)}
+          >
+            <Icon small path={ICON.down} />
             保存する
           </button>
         )}
-        <p role="status" className="text-sm text-sub">
+        <p role="status" className="text-note text-sub">
           {saved
             ? "保存先へ渡しました"
             : files

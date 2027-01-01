@@ -127,6 +127,11 @@ test("共有できるときは2ファイルを共有し、取り消しをその�
     throw new DOMException("cancel", "AbortError");
   });
   const original = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  const media = Object.getOwnPropertyDescriptor(globalThis, "matchMedia");
+  Object.defineProperty(globalThis, "matchMedia", {
+    configurable: true,
+    value: () => ({ matches: true }),
+  });
   Object.defineProperty(globalThis, "navigator", {
     configurable: true,
     value: { canShare: ({ files }: ShareData) => files?.length === 2, share },
@@ -140,5 +145,67 @@ test("共有できるときは2ファイルを共有し、取り消しをその�
   } finally {
     if (original) Object.defineProperty(globalThis, "navigator", original);
     else Reflect.deleteProperty(globalThis, "navigator");
+    if (media) Object.defineProperty(globalThis, "matchMedia", media);
+    else Reflect.deleteProperty(globalThis, "matchMedia");
+  }
+});
+
+test("Mac はファイル共有に対応していても2ファイルをダウンロードする", async () => {
+  const keys = ["navigator", "matchMedia", "document"] as const;
+  const originals = keys.map((key) => Object.getOwnPropertyDescriptor(globalThis, key));
+  const share = mock(async () => {});
+  const click = mock(() => {});
+  const links: { download: string; href: string; click: typeof click; remove: () => void }[] = [];
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: { canShare: () => true, share },
+  });
+  Object.defineProperty(globalThis, "matchMedia", {
+    configurable: true,
+    value: () => ({ matches: false }),
+  });
+  Object.defineProperty(globalThis, "document", {
+    configurable: true,
+    value: {
+      body: { append: () => {} },
+      createElement: () => {
+        const link = { download: "", href: "", click, remove: () => {} };
+        links.push(link);
+        return link;
+      },
+    },
+  });
+  spyOn(globalThis, "setTimeout").mockReturnValue(0 as unknown as ReturnType<typeof setTimeout>);
+  try {
+    const files = exportCsv([day], day.date, day.date);
+    await saveCsv(files);
+    expect(share).not.toHaveBeenCalled();
+    expect(click).toHaveBeenCalledTimes(2);
+    expect(links.map((link) => link.download)).toEqual(files.map((file) => file.name));
+    links.forEach((link) => URL.revokeObjectURL(link.href));
+  } finally {
+    keys.forEach((key, i) => {
+      const original = originals[i];
+      if (original) Object.defineProperty(globalThis, key, original);
+      else Reflect.deleteProperty(globalThis, key);
+    });
+  }
+});
+
+test("iPhone アプリの共有完了は成功、取り消しは AbortError にする", async () => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, "webkit");
+  const postMessage = mock(async () => true);
+  Object.defineProperty(globalThis, "webkit", {
+    configurable: true,
+    value: { messageHandlers: { exportCsv: { postMessage } } },
+  });
+  try {
+    await saveCsv([]);
+    postMessage.mockResolvedValueOnce(false);
+    await expect(saveCsv([])).rejects.toHaveProperty("name", "AbortError");
+    expect(postMessage).toHaveBeenCalledTimes(2);
+  } finally {
+    if (original) Object.defineProperty(globalThis, "webkit", original);
+    else Reflect.deleteProperty(globalThis, "webkit");
   }
 });

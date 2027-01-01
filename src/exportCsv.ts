@@ -136,18 +136,19 @@ export const saveCsv = async (prepared: CsvFile[]): Promise<void> => {
   const native = (
     globalThis as {
       webkit?: {
-        messageHandlers?: { exportCsv?: { postMessage: (files: CsvFile[]) => Promise<unknown> } };
+        messageHandlers?: { exportCsv?: { postMessage: (files: CsvFile[]) => Promise<boolean> } };
       };
     }
   ).webkit?.messageHandlers?.exportCsv;
   if (native) {
-    await native.postMessage(prepared);
+    if (!(await native.postMessage(prepared)))
+      throw new DOMException("共有を取り消しました", "AbortError");
     return;
   }
   const files = prepared.map(
     (file) => new File([file.text], file.name, { type: "text/csv;charset=utf-8" }),
   );
-  if (navigator.canShare?.({ files })) {
+  if (matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files })) {
     await navigator.share({ files });
     return;
   }
