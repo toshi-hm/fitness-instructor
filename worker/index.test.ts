@@ -17,6 +17,8 @@ const RECIPE = "11111111-1111-4111-8111-111111111111";
 const DATE = "2099-01-10";
 const realFetch = globalThis.fetch;
 
+let afterSelect: ((sql: string) => Promise<void>) | null = null;
+
 /** D1 のうち、このアプリが使う部分だけを本物の SQLite で動かす */
 const createDb = (): Env["DB"] => {
   const db = new Database(":memory:");
@@ -26,7 +28,11 @@ const createDb = (): Env["DB"] => {
   }
   const prepare = (sql: string, args: (string | number | null)[] = []) => ({
     bind: (...next: (string | number | null)[]) => prepare(sql, next),
-    all: async () => ({ results: db.query(sql).all(...args) }),
+    all: async () => {
+      const results = db.query(sql).all(...args);
+      await afterSelect?.(sql);
+      return { results };
+    },
     first: async (column?: string) => {
       const row = db.query(sql).get(...args) as Record<string, unknown> | null;
       return row && column ? row[column] : row;
@@ -94,6 +100,7 @@ const connectGoogle = () =>
   env.DB.prepare("INSERT INTO settings VALUES ('google_refresh_token', 'refresh')").run();
 
 beforeEach(async () => {
+  afterSelect = null;
   env = {
     DB: createDb(),
     APP_TOKEN: APP,
@@ -1115,6 +1122,52 @@ test("ワークアウト: 同じ種目だけの予定は実施済みにし、ほ
       ["ランニング3km", "planned", 20],
     ].toSorted(),
   );
+});
+
+test.each(["planned", "done"] as const)(
+  "ワークアウト: 同じ記録を照合した同時送信でも別の実施を落とさない (%s)",
+  async (status) => {
+    await call("app", "POST", "workouts", {
+      date: DATE,
+      title: "ランニング",
+      minutes: 20,
+      status,
+      exercises: [{ name: "ランニング" }],
+    });
+    const second = { ...RUN, id: RUN.id.replace("A", "B"), minutes: 45 };
+    // 外側の送信が照合候補を読んだ後に、別のワークアウトの送信が完了する。
+    afterSelect = async (sql) => {
+      if (!sql.includes("SELECT id, date, title, exercises, status FROM workouts")) return;
+      afterSelect = null;
+      expect((await sendRuns(second)).status).toBe(200);
+    };
+    expect((await sendRuns(RUN)).status).toBe(200);
+    const before = (await getDay()).workouts;
+    expect(before).toHaveLength(2);
+    expect(before.map((w) => w.minutes).toSorted()).toEqual(
+      (status === "planned" ? [32, 45] : [20, 32]).toSorted(),
+    );
+    // 2つの HealthKit ID はそれぞれ記録済みとなり、再送で増えない。
+    await sendRuns(RUN, second);
+    expect((await getDay()).workouts).toHaveLength(2);
+  },
+);
+
+test("ワークアウト: 同じ HealthKit ID の同時送信では1件だけ保存する", async () => {
+  await call("app", "POST", "workouts", {
+    date: DATE,
+    title: "ランニング",
+    minutes: 20,
+    exercises: [{ name: "ランニング" }],
+  });
+  afterSelect = async (sql) => {
+    if (!sql.includes("SELECT id, date, title, exercises, status FROM workouts")) return;
+    afterSelect = null;
+    expect((await sendRuns(RUN)).status).toBe(200);
+  };
+  expect((await sendRuns(RUN)).body.message).not.toContain("ワークアウト");
+  expect((await getDay()).workouts).toMatchObject([{ status: "done", minutes: 32 }]);
+  expect((await sendRuns(RUN)).body.message).not.toContain("ワークアウト");
 });
 
 const MY_MENU = {

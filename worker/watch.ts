@@ -80,40 +80,49 @@ export const importWorkouts = async (env: Env, items: z.output<typeof watchWorko
       return exercises.some((e) => names.includes(e.name));
     });
     const match = same.find((row) => row.status === "done") ?? same[0];
-    const id = match?.id ?? crypto.randomUUID();
-    linked.add(id);
+    if (match) linked.add(match.id);
     const km = w.distance_km ? Number(w.distance_km.toFixed(2)) : 0;
     const exercises = JSON.stringify([{ name, ...(km && { note: `${km}km` }) }]);
-    const link = env.DB.prepare(
-      "INSERT OR IGNORE INTO imported_workouts (id, workout_id) VALUES (?, ?)",
-    ).bind(w.id, id);
-    if (match?.status === "done") {
-      await link.run();
-      continue;
-    }
-    // 同時に 2 回送られても 1 件だけにする
+    // 同じ HealthKit ID の再送を除外し、照合先が別のワークアウトに取られていないことを
+    // 同じトランザクションで確かめる。照合できなくなった新しい記録は独立して保存する。
     const isNew = "NOT EXISTS (SELECT 1 FROM imported_workouts WHERE id = ?)";
-    const save = match
-      ? env.DB.prepare(
-          `UPDATE workouts SET status = 'done', title = ?, minutes = ?, kcal = COALESCE(?, kcal),
+    const unlinked = "NOT EXISTS (SELECT 1 FROM imported_workouts WHERE workout_id = ?)";
+    const update =
+      match && match.status !== "done"
+        ? env.DB.prepare(
+            `UPDATE workouts SET status = 'done', title = ?, minutes = ?, kcal = COALESCE(?, kcal),
              start_time = COALESCE(start_time, ?), exercises = ?
-           WHERE id = ? AND status IN ('proposed', 'planned') AND ${isNew}`,
-        ).bind(
-          // 「ランニング3km」のような予定の題名は、実際の距離と食い違うことがある
-          /\d\s*(?:km|㎞|キロ)/i.test(match.title) ? name : match.title,
-          w.minutes,
-          w.kcal,
-          w.start.slice(11, 16),
-          exercises,
-          id,
-          w.id,
-        )
-      : env.DB.prepare(
-          `INSERT INTO workouts (id, date, title, start_time, minutes, kcal, exercises, status, note)
-           SELECT ?, ?, ?, ?, ?, ?, ?, 'done', 'Apple Watch の記録' WHERE ${isNew}`,
-        ).bind(id, date, name, w.start.slice(11, 16), w.minutes, w.kcal, exercises, w.id);
-    const [result] = await env.DB.batch([save, link]);
-    saved += result?.meta.changes ?? 0;
+           WHERE id = ? AND status IN ('proposed', 'planned') AND ${isNew} AND ${unlinked}`,
+          ).bind(
+            // 「ランニング3km」のような予定の題名は、実際の距離と食い違うことがある
+            /\d\s*(?:km|㎞|キロ)/i.test(match.title) ? name : match.title,
+            w.minutes,
+            w.kcal,
+            w.start.slice(11, 16),
+            exercises,
+            match.id,
+            w.id,
+            match.id,
+          )
+        : null;
+    const linkMatch = match
+      ? env.DB.prepare(
+          `INSERT OR IGNORE INTO imported_workouts (id, workout_id)
+           SELECT ?, id FROM workouts WHERE id = ? AND status = 'done' AND ${unlinked}`,
+        ).bind(w.id, match.id, match.id)
+      : null;
+    const id = crypto.randomUUID();
+    const save = env.DB.prepare(
+      `INSERT INTO workouts (id, date, title, start_time, minutes, kcal, exercises, status, note)
+       SELECT ?, ?, ?, ?, ?, ?, ?, 'done', 'Apple Watch の記録' WHERE ${isNew}`,
+    ).bind(id, date, name, w.start.slice(11, 16), w.minutes, w.kcal, exercises, w.id);
+    const link = env.DB.prepare(
+      "INSERT OR IGNORE INTO imported_workouts (id, workout_id) SELECT ?, id FROM workouts WHERE id = ?",
+    ).bind(w.id, id);
+    const prefix = [update, linkMatch].filter((statement) => statement !== null);
+    const result = await env.DB.batch([...prefix, save, link]);
+    saved +=
+      (update ? (result[0]?.meta.changes ?? 0) : 0) + (result[prefix.length]?.meta.changes ?? 0);
   }
   return saved;
 };
