@@ -1,6 +1,7 @@
 import { Fragment, memo, useState } from "react";
 
 import { today, useAction } from "./api.ts";
+import { BodyMap } from "./BodyMap.tsx";
 import { STRETCH_NAMES } from "./cooldown.ts";
 import { planFromHowTo } from "./dose.ts";
 import { ErrorText } from "./ErrorText.tsx";
@@ -8,6 +9,7 @@ import { animate, draw } from "./figure.ts";
 import { findHowTo, GROUPS, HOW_TO, type HowTo, searchHowTo } from "./howto.ts";
 import { ICON } from "./icons.ts";
 import { exerciseLevel } from "./levels.ts";
+import { musclesFromTarget } from "./muscles.ts";
 import { useMotionOn } from "./prefs.ts";
 import { showToast } from "./toast.ts";
 import { Icon, Modal, Segmented, Switch } from "./ui.tsx";
@@ -132,8 +134,14 @@ const Detail = ({
         <Figure howTo={howTo} animated={active && motion} />
       </div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-        <dt className="text-sub">効く場所</dt>
-        <dd>{howTo.target}</dd>
+        <dt className="with-icon justify-start text-sub">
+          <Icon small path={ICON.person} />
+          効く場所
+        </dt>
+        <dd className="flex items-center gap-4">
+          <BodyMap levels={musclesFromTarget(howTo.target)} className="w-24 shrink-0" />
+          <span>{howTo.target}</span>
+        </dd>
         <dt className="with-icon justify-start text-sub">
           <Icon small path={ICON.repeat} />
           目安
