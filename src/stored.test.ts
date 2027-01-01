@@ -3,7 +3,15 @@ import { readdirSync, readFileSync } from "node:fs";
 import { beforeEach, expect, test } from "bun:test";
 
 import type { DaysResponse } from "../shared/schema.ts";
-import { clearDays, clearedMark, loadDays, saveDays } from "./stored.ts";
+import {
+  clearDays,
+  clearedMark,
+  loadDays,
+  loadFavorites,
+  reloadFavorites,
+  saveDays,
+  toggleFavorite,
+} from "./stored.ts";
 
 const items = new Map<string, string>();
 Object.assign(globalThis, {
@@ -14,7 +22,10 @@ Object.assign(globalThis, {
   },
 });
 const data = { profile: "p", days: [{ date: "2099-01-10" }] } as unknown as DaysResponse;
-beforeEach(() => items.clear());
+beforeEach(() => {
+  items.clear();
+  reloadFavorites();
+});
 
 test("前回の内容: 今日を含むときだけ、最新ではない印を付けて返す", () => {
   expect(loadDays("2099-01-10")).toBeUndefined();
@@ -52,6 +63,37 @@ test("前回の内容: 別の版のアプリが保存したものと、壊れた
   expect(loadDays("2099-01-10")).toBeUndefined();
   items.set("days", "{");
   expect(loadDays("2099-01-10")).toBeUndefined();
+});
+
+test("お気に入り: 入れる・外す・読み直すことができ、重複や壊れた値を無視する", () => {
+  expect(loadFavorites()).toEqual([]);
+  toggleFavorite("スクワット");
+  toggleFavorite("腕立て伏せ");
+  expect(loadFavorites()).toEqual(["スクワット", "腕立て伏せ"]);
+  toggleFavorite("スクワット");
+  expect(loadFavorites()).toEqual(["腕立て伏せ"]);
+  items.set(
+    "howto-favorites",
+    JSON.stringify(["スクワット", 123, "", "スクワット", "存在しない種目"]),
+  );
+  expect(loadFavorites()).toEqual(["スクワット", "存在しない種目"]);
+  items.set("howto-favorites", "{");
+  expect(loadFavorites()).toEqual([]);
+});
+
+test("お気に入り: 保存領域を使えなくても、エラーにしない", () => {
+  const { getItem, setItem } = localStorage;
+  const deny = () => {
+    throw new Error("denied");
+  };
+  Object.assign(localStorage, { getItem: deny, setItem: deny });
+  try {
+    expect(loadFavorites()).toEqual([]);
+    toggleFavorite("スクワット");
+    toggleFavorite("スクワット");
+  } finally {
+    Object.assign(localStorage, { getItem, setItem });
+  }
 });
 
 test("画面側は schema.ts の型だけを使う（値を使うと zod が丸ごと入る）", () => {

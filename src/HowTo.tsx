@@ -31,6 +31,7 @@ import {
   worksMuscle,
 } from "./muscles.ts";
 import { useMotionOn } from "./prefs.ts";
+import { toggleFavorite, useFavorites } from "./stored.ts";
 import { showToast } from "./toast.ts";
 import { Accordion, Icon, Modal, Segmented, Switch } from "./ui.tsx";
 
@@ -448,6 +449,7 @@ const Detail = ({
   planError?: Error | null;
 }) => {
   const motion = useMotionOn();
+  const favorites = useFavorites();
   const found = findHowTo(name);
   const { previous, next } = exerciseLevel(name);
   const video = (
@@ -470,13 +472,31 @@ const Detail = ({
     );
   }
   const { howTo, exact } = found;
+  const favorite = favorites.includes(howTo.name);
   return (
     <>
-      {!exact && (
-        <p className="text-body text-alert">
-          同じ名前の種目がないため、近い「{howTo.name}」のやり方を表示しています。
-        </p>
-      )}
+      <div className="flex items-start justify-between gap-2">
+        {!exact ? (
+          <p className="text-body text-alert">
+            同じ名前の種目がないため、近い「{howTo.name}」のやり方を表示しています。
+          </p>
+        ) : (
+          <span />
+        )}
+        <button
+          type="button"
+          aria-label="お気に入り"
+          aria-pressed={favorite}
+          className={`grid size-12 shrink-0 place-items-center rounded-full border transition duration-300 ease-spring active:scale-95 ${
+            favorite
+              ? "border-accent bg-soft text-accent [&_svg]:fill-current"
+              : "border-line bg-panel/70 text-sub hover:bg-panel hover:text-ink"
+          }`}
+          onClick={() => toggleFavorite(howTo.name)}
+        >
+          <Icon path={ICON.star} />
+        </button>
+      </div>
       <div className="mx-auto w-full max-w-56">
         <RotatingFigure key={howTo.name} howTo={howTo} animated={active && motion} />
       </div>
@@ -630,10 +650,28 @@ export const HowToList = ({ filter }: { filter?: HowToFilter | undefined }) => {
   const [muscle, setMuscle] = useState(MUSCLES.find((m) => m === filter) ?? null);
   const search = useRef<HTMLDivElement>(null);
   const [noGear, setNoGear] = useState(true);
+  const [onlyFavorites, setOnlyFavorites] = useState(false);
+  const favorites = useFavorites();
+  const favoriteSet = useMemo(() => new Set(favorites), [favorites]);
+  const favoriteCount = useMemo(
+    () => HOW_TO.filter((h) => favoriteSet.has(h.name)).length,
+    [favoriteSet],
+  );
   const [selected, setSelected] = useState("");
   const [open, setOpen] = useState(false);
   const add = useAction("addWorkout");
   const remove = useAction("deleteWorkout");
+  const focusSearch = () => {
+    const box = search.current;
+    (box?.querySelector<HTMLElement>("input:checked") ?? box?.querySelector("input"))?.focus();
+  };
+  const closeModal = () => {
+    if (favoriteCount === 0) setOnlyFavorites(false);
+    setOpen(false);
+    queueMicrotask(() => {
+      if (!document.activeElement || document.activeElement === document.body) focusSearch();
+    });
+  };
   const select = (name: string) => {
     add.reset();
     setSelected(name);
@@ -643,7 +681,7 @@ export const HowToList = ({ filter }: { filter?: HowToFilter | undefined }) => {
       { ...planFromHowTo(howTo), date: today(), status: "planned" },
       {
         onSuccess: ({ id }) => {
-          setOpen(false);
+          closeModal();
           showToast("今日の予定に入れました", {
             label: "取り消す",
             run: () => remove.mutateAsync(id),
@@ -652,23 +690,44 @@ export const HowToList = ({ filter }: { filter?: HowToFilter | undefined }) => {
       },
     );
   };
+  const activeFavorites = onlyFavorites && favoriteCount > 0;
   const word = query.normalize("NFKC").trim();
   const found =
-    word !== "" ? searchHowTo(word) : muscle ? HOW_TO : HOW_TO.filter((h) => h.group === group);
-  const matched = muscle ? found.filter((h) => worksMuscle(h.target, muscle)) : found;
+    word !== ""
+      ? searchHowTo(word)
+      : muscle || activeFavorites
+        ? HOW_TO
+        : HOW_TO.filter((h) => h.group === group);
+  const byMuscle = muscle ? found.filter((h) => worksMuscle(h.target, muscle)) : found;
+  const matched = activeFavorites ? byMuscle.filter((h) => favoriteSet.has(h.name)) : byMuscle;
   // 力こぶのように器具の種目しかない部位は、0件にせず器具の種目を出す
-  const onlyGear = muscle !== null && matched.length > 0 && matched.every((h) => h.gear);
+  const onlyGear =
+    muscle !== null && !activeFavorites && matched.length > 0 && matched.every((h) => h.gear);
   const shown = noGear && !onlyGear ? matched.filter((h) => !h.gear) : matched;
   // 有酸素とストレッチは1つのタブに多く並ぶので、見出しで分ける
   const stretches = shown.filter((h) => STRETCH_NAMES.has(h.name));
   const sections =
-    word === "" && !muscle && stretches.length > 0
+    word === "" && !muscle && !activeFavorites && stretches.length > 0
       ? [
           { title: "有酸素", items: shown.filter((h) => !STRETCH_NAMES.has(h.name)) },
           { title: "ストレッチ", items: stretches },
         ]
       : [{ title: "", items: shown }];
-  const hiddenByGear = word !== "" && shown.length === 0 && matched.length > 0;
+  const hiddenByGear = shown.length === 0 && matched.length > 0;
+  const emptyReason =
+    shown.length === 0 && !hiddenByGear
+      ? activeFavorites
+        ? muscle && word !== ""
+          ? `${MUSCLE_LABEL[muscle]}に効く「${word}」のお気に入りは見つかりませんでした。`
+          : word !== ""
+            ? `「${word}」に合うお気に入りは見つかりませんでした。`
+            : muscle
+              ? `${MUSCLE_LABEL[muscle]}に効くお気に入りはまだありません。`
+              : null
+        : muscle
+          ? `${MUSCLE_LABEL[muscle]}に効く「${word}」の種目は見つかりませんでした。`
+          : null
+      : null;
   return (
     <div className="flex grow flex-col gap-2 md:gap-4">
       <div ref={search} className="grid items-end gap-2 md:grid-cols-2 md:gap-4">
@@ -696,10 +755,7 @@ export const HowToList = ({ filter }: { filter?: HowToFilter | undefined }) => {
               onClick={() => {
                 flushSync(() => setMuscle(null));
                 // 押したボタンは消えるので、代わりに出る部位の切り替えへ移す
-                const box = search.current;
-                (
-                  box?.querySelector<HTMLElement>("input:checked") ?? box?.querySelector("input")
-                )?.focus();
+                focusSearch();
               }}
             >
               <Icon small path={ICON.close} />
@@ -707,7 +763,7 @@ export const HowToList = ({ filter }: { filter?: HowToFilter | undefined }) => {
             </button>
           </div>
         )}
-        {word === "" && !muscle && (
+        {word === "" && !muscle && !activeFavorites && (
           <Segmented
             legend="部位"
             hideLegend
@@ -721,7 +777,26 @@ export const HowToList = ({ filter }: { filter?: HowToFilter | undefined }) => {
       <Accordion title="体の図で部位をえらぶ">
         <MusclePicker muscle={muscle} onChange={setMuscle} />
       </Accordion>
-      <Switch label="器具なしの種目だけ" checked={noGear} onChange={setNoGear} />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {favoriteCount > 0 && (
+          <button
+            type="button"
+            aria-pressed={activeFavorites}
+            className={`with-icon min-h-12 rounded-full border px-4 text-sm font-semibold transition duration-300 ease-spring active:scale-95 ${
+              activeFavorites
+                ? "border-accent bg-soft text-accent [&_svg]:fill-current"
+                : "border-line bg-panel/70 text-ink hover:bg-panel"
+            }`}
+            onClick={() => setOnlyFavorites((v) => !v)}
+          >
+            <Icon small path={ICON.star} />
+            お気に入り <span className="num">{favoriteCount}</span>
+          </button>
+        )}
+        <div className="min-w-0 flex-1">
+          <Switch label="器具なしの種目だけ" checked={noGear} onChange={setNoGear} />
+        </div>
+      </div>
       <p role="status" className="sr-only">
         {shown.length}種目
       </p>
@@ -730,11 +805,7 @@ export const HowToList = ({ filter }: { filter?: HowToFilter | undefined }) => {
           器具なしの種目がないため、器具を使う種目を表示しています。
         </p>
       )}
-      {muscle && shown.length === 0 && (
-        <p className="text-body text-sub">
-          {MUSCLE_LABEL[muscle]}に効く「{word}」の種目は見つかりませんでした。
-        </p>
-      )}
+      {emptyReason && <p className="text-body text-sub">{emptyReason}</p>}
       {sections.map(({ title, items }) => (
         <Fragment key={title}>
           {title && <h2 className="pt-2 text-sm font-bold">{title}</h2>}
@@ -765,7 +836,7 @@ export const HowToList = ({ filter }: { filter?: HowToFilter | undefined }) => {
           器具を使う種目が見つかりました。「器具なしの種目だけ」をオフにすると表示されます。
         </p>
       )}
-      {shown.length === 0 && (
+      {shown.length === 0 && word !== "" && (
         <a
           className="btn with-icon"
           href={`https://www.youtube.com/results?search_query=${encodeURIComponent(`${word} やり方`)}`}
@@ -775,7 +846,7 @@ export const HowToList = ({ filter }: { filter?: HowToFilter | undefined }) => {
           <Icon path={ICON.video} />「{word}」の動画を YouTube で探す
         </a>
       )}
-      <Modal title={selected} open={open} onClose={() => setOpen(false)}>
+      <Modal title={selected} open={open} onClose={closeModal}>
         {selected && (
           <Detail
             name={selected}
