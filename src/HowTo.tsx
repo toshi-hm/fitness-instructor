@@ -8,6 +8,7 @@ import { BodyMap } from "./BodyMap.tsx";
 import { STRETCH_NAMES } from "./cooldown.ts";
 import { planFromHowTo } from "./dose.ts";
 import { ErrorText } from "./ErrorText.tsx";
+import { ExerciseHistory } from "./ExerciseHistory.tsx";
 import { advanceTime, directionOf, isFigureTap, nextPoseIndex } from "./figure.ts";
 import { findHowTo, GROUPS, HOW_TO, type HowTo, searchHowTo } from "./howto.ts";
 import { ICON } from "./icons.ts";
@@ -424,6 +425,7 @@ const Detail = ({
     return (
       <>
         <p className="text-body">この種目のやり方は、まだこのアプリに入っていません。</p>
+        <ExerciseHistory key={name} name={name} />
         {video}
       </>
     );
@@ -475,6 +477,7 @@ const Detail = ({
         </dt>
         <dd className="num font-bold">{howTo.dose}</dd>
       </dl>
+      <ExerciseHistory key={name} name={name} />
       <ol className="grid gap-4">
         {howTo.steps.map((step, i) => (
           <li key={i} className="flex gap-4 text-body">
