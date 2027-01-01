@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from "react";
+
 import type { DaysResponse } from "../shared/schema.ts";
 
 /** stored は、前回この端末で見た内容（最新ではない）の印 */
@@ -54,4 +56,68 @@ export const loadDays = (today: string): StoredDays | undefined => {
   } catch {
     return undefined;
   }
+};
+
+const FAVORITES_KEY = "howto-favorites";
+
+const parseFavorites = (raw: string | null): string[] => {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return [...new Set(parsed.filter((v): v is string => typeof v === "string" && v !== ""))];
+  } catch {
+    return [];
+  }
+};
+
+const readFavorites = (): string[] | null => {
+  try {
+    return parseFavorites(localStorage.getItem(FAVORITES_KEY));
+  } catch {
+    return null;
+  }
+};
+
+/** この端末で保存した「やり方」のお気に入り */
+export const loadFavorites = (): string[] => readFavorites() ?? [];
+
+let favorites = loadFavorites();
+const favoriteListeners = new Set<() => void>();
+
+const emitFavorites = () => {
+  for (const listener of favoriteListeners) listener();
+};
+
+export const toggleFavorite = (name: string) => {
+  const current = readFavorites() ?? favorites;
+  favorites = current.includes(name) ? current.filter((item) => item !== name) : [...current, name];
+  emitFavorites();
+  try {
+    localStorage.setItem(FAVORITES_KEY, JSON.stringify(favorites));
+  } catch (error) {
+    console.info("お気に入りを保存できません", error);
+  }
+};
+
+export const syncFavorites = (key: string | null, newValue: string | null) => {
+  if (key !== null && key !== FAVORITES_KEY) return;
+  favorites = key === FAVORITES_KEY ? parseFavorites(newValue) : loadFavorites();
+  emitFavorites();
+};
+
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (e) => syncFavorites(e.key, e.newValue));
+}
+
+const subscribeFavorites = (listener: () => void) => {
+  favoriteListeners.add(listener);
+  return () => favoriteListeners.delete(listener);
+};
+
+export const useFavorites = () => useSyncExternalStore(subscribeFavorites, () => favorites);
+
+export const reloadFavorites = () => {
+  favorites = loadFavorites();
+  emitFavorites();
 };
