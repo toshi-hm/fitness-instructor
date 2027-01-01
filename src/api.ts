@@ -15,6 +15,8 @@ import type {
   HealthPatch,
   LoginInput,
   MealPatch,
+  MyMenu,
+  MyMenuInput,
   NewWorkout,
   PlanExercises,
   Schedule,
@@ -152,6 +154,14 @@ export const useCalendar = (date: string) => {
   });
 };
 
+export const useMyMenus = (enabled: boolean) =>
+  useQuery({
+    queryKey: ["my-menus"],
+    queryFn: () => request<{ menus: MyMenu[] }>("GET", "my-menus"),
+    select: (data) => data.menus,
+    enabled,
+  });
+
 export const useGoogle = () =>
   useQuery({
     queryKey: ["google"],
@@ -196,6 +206,10 @@ const actions = {
   putHealth: ({ date, ...patch }: HealthPatch & { date: string }) =>
     request("PUT", `health/${date}`, patch),
   putProfile: (profile: string) => request("PUT", "profile", { profile }),
+  addMyMenu: (menu: MyMenuInput) => request<{ id: string }>("POST", "my-menus", menu),
+  renameMyMenu: ({ id, title }: { id: string; title: string }) =>
+    request("PATCH", `my-menus/${id}`, { title }),
+  deleteMyMenu: (id: string) => request("DELETE", `my-menus/${id}`),
   putGoals: (goals: Goals) => request("PUT", "goals", goals),
   disconnectGoogle: () => request("DELETE", "google"),
 };
@@ -210,7 +224,10 @@ export const useAction = <K extends keyof Actions>(name: K) => {
     mutationFn: actions[name] as (
       input: Parameters<Actions[K]>[0],
     ) => Promise<Awaited<ReturnType<Actions[K]>>>,
-    onSuccess: () => refresh(client),
+    onSuccess: () =>
+      name === "addMyMenu" || name === "renameMyMenu" || name === "deleteMyMenu"
+        ? client.invalidateQueries({ queryKey: ["my-menus"] })
+        : refresh(client),
     // 保存されたのに応答だけ届かないことがある。読み直してから押せるようにし、二重に入れない
     // 予定でなくなっていて種目を直せなかったとき（409）も、最新の状態を見せる
     onError: (error) =>

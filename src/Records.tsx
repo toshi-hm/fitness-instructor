@@ -6,8 +6,9 @@ import { activity } from "./activity.ts";
 import { addDays, formatDate, today, useHistory, useRecentDays } from "./api.ts";
 import { Chart } from "./Chart.tsx";
 import { ErrorText } from "./ErrorText.tsx";
+import { ICON } from "./icons.ts";
 import { muscleBalance } from "./muscleBalance.ts";
-import { CountUp, Icon, Modal, Segmented, Skeleton, Tile } from "./ui.tsx";
+import { Accordion, CountUp, Icon, Metric, Modal, Segmented, Skeleton, Tile } from "./ui.tsx";
 import { WeekCompareTile } from "./WeekCompareTile.tsx";
 
 interface OpenDay {
@@ -35,8 +36,8 @@ const bucket = (days: Day[]) => {
 };
 
 /** 一覧では小さなグラフ、押すと日ごとの値をたどれる大きなグラフ */
-const ChartTile = (props: ComponentProps<typeof Chart>) => (
-  <Tile lazy title={props.title} summary={<Chart {...props} mini />}>
+const ChartTile = ({ icon, ...props }: ComponentProps<typeof Chart> & { icon: string }) => (
+  <Tile lazy title={props.title} icon={icon} summary={<Chart {...props} mini />}>
     <Chart {...props} />
   </Tile>
 );
@@ -98,11 +99,12 @@ const ActivityTile = ({ onOpenDay }: OpenDay) => {
     <Tile
       lazy
       title="運動した日"
+      icon={ICON.today}
       summary={
         <span className="grid w-full gap-2">
           {status ?? <span className="num text-sm font-bold">{streak}</span>}
           <ActivityGrid calendar={result.calendar} end={end} />
-          <span className="text-xs text-sub">直近12週</span>
+          <span className="text-note text-sub">直近12週</span>
         </span>
       }
     >
@@ -115,14 +117,11 @@ const ActivityTile = ({ onOpenDay }: OpenDay) => {
             ].map(([label, value]) => (
               <div key={label}>
                 <dt className="text-xs text-sub">{label}</dt>
-                <dd className="num text-xl font-bold">{value}</dd>
+                <dd className="num text-figure">{value}</dd>
               </div>
             ))}
           </dl>
           <p className="text-sm font-bold">{streak}</p>
-          <p className="text-xs text-sub">
-            週に1日以上の運動で1週。今週がまだでも、先週までの続きは残ります。
-          </p>
           <div className="flex items-start gap-2">
             <div aria-hidden="true" className="grid self-stretch grid-rows-7 text-xs text-sub">
               {["月", "火", "水", "木", "金", "土", "日"].map((day) => (
@@ -133,10 +132,13 @@ const ActivityTile = ({ onOpenDay }: OpenDay) => {
             </div>
             <ActivityGrid calendar={result.calendar} end={end} />
           </div>
-          <p className="text-xs text-sub">
-            左から月曜はじまりの12週。枠は今日、濃さは1〜29分・30〜59分・60分以上です。
-            未来の日は空欄です。集計は直近300件の履歴内で、古い記録を含まない場合があります。
-          </p>
+          <Accordion title="数え方と色の見かた">
+            <p className="text-body text-sub">
+              週に1日以上の運動で1週。今週がまだでも、先週までの続きは残ります。
+              左から月曜はじまりの12週。枠は今日、濃さは1〜29分・30〜59分・60分以上です。
+              未来の日は空欄です。集計は直近300件の履歴内で、古い記録を含まない場合があります。
+            </p>
+          </Accordion>
           {!result.hasRecords && (
             <p className="text-sm text-sub">運動を実施すると、ここに運動した日が並びます。</p>
           )}
@@ -176,26 +178,22 @@ const Summary = ({ days, goalWeight }: { days: Day[]; goalWeight: number | null 
     1,
   );
   const signed = (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(1)}`;
-  const items: [string, ReactNode, string][] = [
-    ["運動", <CountUp value={done.length} />, "回"],
-    ["運動時間", <CountUp value={sum(done.map((w) => w.minutes))} />, "分"],
-    ["体重の変化", change === null ? "—" : signed(change), "kg"],
+  const items: [string, string, ReactNode, string][] = [
+    [ICON.exercise, "運動", <CountUp value={done.length} />, "回"],
+    [ICON.time, "運動時間", <CountUp value={sum(done.map((w) => w.minutes))} />, "分"],
+    [ICON.weight, "体重の変化", change === null ? "—" : signed(change), "kg"],
     goalWeight !== null && last !== undefined
-      ? ["目標体重まで", signed(goalWeight - last), "kg"]
-      : ["平均の睡眠", sleep === null ? "—" : `${sleep}`, "時間"],
+      ? [ICON.goal, "目標体重まで", signed(goalWeight - last), "kg"]
+      : [ICON.sleep, "平均の睡眠", sleep === null ? "—" : `${sleep}`, "時間"],
   ];
   return (
-    <dl className="panel grid grid-cols-4 gap-2 py-2">
-      {items.map(([label, value, unit]) => (
-        <div key={label}>
-          <dt className="text-xs text-sub">{label}</dt>
-          <dd>
-            <span className="num text-xl font-bold md:text-3xl">{value}</span>
-            <span className="text-xs text-sub md:pl-2">{unit}</span>
-          </dd>
-        </div>
+    <ul className="panel grid grid-cols-2 gap-2 py-2 md:grid-cols-4">
+      {items.map(([icon, label, value, unit]) => (
+        <li key={label}>
+          <Metric {...{ icon, label, value, unit }} />
+        </li>
       ))}
-    </dl>
+    </ul>
   );
 };
 
@@ -285,11 +283,12 @@ const ExerciseProgress = () => {
     return (
       <Tile
         title="種目の伸び"
+        icon={ICON.exercise}
         summary={
           error ? <ErrorText error={error} /> : <span className="text-sm text-sub">記録なし</span>
         }
       >
-        <p className="text-sm text-sub">種目を記録した運動が増えると、ここに伸びが出ます。</p>
+        <p className="text-body text-sub">種目を記録した運動が増えると、ここに伸びが出ます。</p>
       </Tile>
     );
   }
@@ -304,7 +303,7 @@ const ExerciseProgress = () => {
     points: rows.map((r) => ({ label: formatDate(r.date), value: r[metric.key] ?? null })),
   } as const;
   return (
-    <Tile lazy title={name} summary={<Chart key={name} {...chart} mini />}>
+    <Tile lazy title={name} icon={ICON.exercise} summary={<Chart key={name} {...chart} mini />}>
       <label className="grid gap-2 text-sm font-semibold">
         種目の伸び
         <select
@@ -336,7 +335,7 @@ const BodyTile = ({ days, weight }: { days: Day[]; weight: ComponentProps<typeof
     { label: "体脂肪量", unit: "kg", value: fat },
   ].filter((v) => v.value !== null);
   return (
-    <Tile lazy title="体重・体組成" summary={<Chart {...weight} mini />}>
+    <Tile lazy title="体重・体組成" icon={ICON.weight} summary={<Chart {...weight} mini />}>
       <label className="grid gap-2 text-xs text-sub">
         グラフの項目
         <select
@@ -382,7 +381,7 @@ const BodyTile = ({ days, weight }: { days: Day[]; weight: ComponentProps<typeof
           </dl>
         </section>
       ) : (
-        <p className="text-sm text-sub">
+        <p className="text-body text-sub">
           体脂肪率などは、ヘルスケアから届くか、「今日」の体調の「体重計で測った値」に入れると出ます。
         </p>
       )}
@@ -417,7 +416,7 @@ export const Records = ({ onOpenDay }: OpenDay) => {
           onChange={(value) => setLength(PERIODS.find((p) => String(p) === value) ?? 30)}
         />
         <button className="btn-icon" aria-label="日ごとの表を開く" onClick={() => setTable(true)}>
-          <Icon path="M4 5h16v14H4zM4 10h16M4 14.5h16M10 5v14" />
+          <Icon path={ICON.table} />
         </button>
       </div>
       <ErrorText error={error} />
@@ -430,10 +429,7 @@ export const Records = ({ onOpenDay }: OpenDay) => {
       {days && goals && (
         <>
           <Summary days={days} goalWeight={goals.weight_kg} />
-          <div
-            key={length}
-            className="grid grow auto-rows-fr grid-cols-2 gap-2 md:gap-4 lg:grid-cols-3"
-          >
+          <div key={length} className="grid grow grid-cols-2 gap-2 md:gap-4 lg:grid-cols-3">
             <BodyTile
               days={days}
               weight={{
@@ -459,6 +455,7 @@ export const Records = ({ onOpenDay }: OpenDay) => {
             />
             <ChartTile
               title="運動時間"
+              icon={ICON.time}
               unit="分"
               kind="bar"
               note={weekly ? "週ごとの合計" : undefined}
@@ -468,6 +465,7 @@ export const Records = ({ onOpenDay }: OpenDay) => {
             />
             <ChartTile
               title="歩数"
+              icon={ICON.steps}
               unit="歩"
               kind="bar"
               note={weekly ? "週ごとの1日平均" : undefined}
@@ -478,6 +476,7 @@ export const Records = ({ onOpenDay }: OpenDay) => {
             />
             <ChartTile
               title="睡眠"
+              icon={ICON.sleep}
               unit="時間"
               kind="bar"
               note={weekly ? "週ごとの1日平均" : undefined}
@@ -493,6 +492,7 @@ export const Records = ({ onOpenDay }: OpenDay) => {
             />
             <ChartTile
               title="食べた"
+              icon={ICON.meal}
               unit="kcal"
               kind="bar"
               note={`${weekly ? "週ごとの1日平均。" : ""}未推定の食事は含みません`}
@@ -568,7 +568,7 @@ export const Records = ({ onOpenDay }: OpenDay) => {
                     ))}
                   </tbody>
                 </table>
-                <p className="pt-2 text-xs text-sub">
+                <p className="pt-2 text-note text-sub">
                   単位は kg・時間・kcal、体脂肪は %。「+」は、kcal が未推定の食事が他にある日です。
                 </p>
               </div>

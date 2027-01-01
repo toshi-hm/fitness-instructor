@@ -200,7 +200,7 @@ export interface FigureLine {
 }
 
 /** 元の姿勢に厚みを付ける。正面の手足は、長さを保って少し前へ曲げる */
-export const lift = (shape: Shape, { front = false, floor, poses }: Motion) => {
+export const lift = (shape: Shape, { front = false, poses }: Motion) => {
   const first = poses[0]!;
   const normal = move([0, 0], (first.neck ?? first.torso) + 90, 7);
   // 最初の姿勢で前を決め、首が動いても入れ替えない。水平な首では上向き
@@ -230,14 +230,13 @@ export const lift = (shape: Shape, { front = false, floor, poses }: Motion) => {
   };
   return {
     head: [...shape.head, front ? -2 : 0] as Point3,
-    nose:
-      front && floor !== false
-        ? ([...shape.head, -9] as Point3)
-        : ([
-            shape.head[0] + (shape.face[0] - shape.head[0]) * facing,
-            shape.head[1] + (shape.face[1] - shape.head[1]) * facing,
-            front ? -2 : 0,
-          ] as Point3),
+    nose: front
+      ? ([...shape.head, -9] as Point3)
+      : ([
+          shape.head[0] + (shape.face[0] - shape.head[0]) * facing,
+          shape.head[1] + (shape.face[1] - shape.head[1]) * facing,
+          0,
+        ] as Point3),
     body: shape.body.map(([x, y], i): Point3 => [x, y, front && i === 3 ? 2 : 0]),
     near: shape.near.map((points, i) => part(points, i === 0 ? -4 : -7)),
     back: shape.back.map((points, i) => part(points, i === 0 ? 4 : 7)),
@@ -274,7 +273,8 @@ export const figureLines = (
     for (const i of [0, 1]) line([back[i]![0]!, near[i]![0]!], 5);
   }
   line([head, head], 12);
-  lines.push({ points: [nose, nose], width: 4, color: "ink", face: true });
+  if (motion.floor !== false)
+    lines.push({ points: [nose, nose], width: 4, color: "ink", face: true });
   if (motion.weight) {
     for (const parts of motion.poses[0]?.arm2 ? [near] : [back, near]) {
       const hand = parts[1]![2]!;
@@ -362,6 +362,6 @@ export const directionOf = (degrees: number, front = false, overhead = false) =>
 /** 手前と体は元の色を保ち、腰幅より奥へ行くと sub にする */
 export const accentAt = (depth: number) => Math.max(0, Math.min(100, 100 - depth * 25));
 
-/** 後頭部からは鼻を見せない。真上の図では顔の向きを印で残す */
-export const faceVisible = (degrees: number, front = false, overhead = false) =>
-  overhead || rotate(front ? [60, 0, -1] : [61, 0, 0], degrees)[2] <= 0.000001;
+/** 後頭部からは鼻を見せない */
+export const faceVisible = (degrees: number, front = false) =>
+  rotate(front ? [60, 0, -1] : [61, 0, 0], degrees)[2] <= 0.000001;

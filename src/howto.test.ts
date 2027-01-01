@@ -259,6 +259,11 @@ test("正面の図: ひざ・ひじ・つま先は手前に出て、真横にも
 test("顔の印: 首に垂直な前側に付き、後ろからは頭の奥に隠れる", () => {
   for (const howTo of HOW_TO) {
     const { frames } = animate(howTo);
+    if (howTo.floor === false) {
+      for (const frame of frames)
+        expect(figureLines(frame, howTo).some((line) => line.face)).toBe(false);
+      continue;
+    }
     const noses = frames.map((frame) => lift(frame, howTo).nose);
     for (const [i, nose] of noses.entries()) {
       const next = noses[(i + 1) % noses.length]!;
@@ -266,26 +271,22 @@ test("顔の印: 首に垂直な前側に付き、後ろからは頭の奥に隠
     }
     for (const pose of howTo.poses) {
       const shape = draw(pose, howTo.front);
-      const overhead = howTo.floor === false;
       const { head, nose } = lift(shape, howTo);
       const neckAngle = ((pose.neck ?? pose.torso) * Math.PI) / 180;
       const offset = nose.map((v, i) => v - head[i]!);
       expect(Math.hypot(...offset)).toBeCloseTo(7);
       expect(offset[0]! * Math.cos(neckAngle) + offset[1]! * Math.sin(neckAngle)).toBeCloseTo(0);
-      if (!overhead) {
-        const facing = (Math.atan2(offset[0]!, -offset[2]!) * 180) / Math.PI;
-        expect(rotate(nose, facing)[2]).toBeLessThanOrEqual(rotate(head, facing)[2] + 0.000001);
-        expect(rotate(nose, facing + 180)[2]).toBeGreaterThanOrEqual(
-          rotate(head, facing + 180)[2] - 0.000001,
-        );
-      }
+      const facing = (Math.atan2(offset[0]!, -offset[2]!) * 180) / Math.PI;
+      expect(rotate(nose, facing)[2]).toBeLessThanOrEqual(rotate(head, facing)[2] + 0.000001);
+      expect(rotate(nose, facing + 180)[2]).toBeGreaterThanOrEqual(
+        rotate(head, facing + 180)[2] - 0.000001,
+      );
     }
   }
   const bridgeMotion = findHowTo("ヒップリフト")!.howTo;
   const bridge = lift(draw(bridgeMotion.poses[0]!), bridgeMotion);
   expect(bridge.nose[1]).toBeLessThan(bridge.head[1]);
   expect(directionOf(90, true, true)).toBe("真上・90度");
-  expect(faceVisible(180, true, true)).toBe(true);
 });
 
 test("図の色: 体と手前は accent、奥だけ連続的に sub になる", () => {

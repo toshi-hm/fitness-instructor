@@ -15,6 +15,7 @@ import {
   rotate,
 } from "./figure.ts";
 import { findHowTo, GROUPS, HOW_TO, type HowTo, searchHowTo } from "./howto.ts";
+import { ICON } from "./icons.ts";
 import { exerciseLevel } from "./levels.ts";
 import { useMotionOn } from "./prefs.ts";
 import { showToast } from "./toast.ts";
@@ -114,7 +115,7 @@ const RotatingFigure = memo(({ howTo, animated }: { howTo: HowTo; animated: bool
         const node = nodes[i]!;
         node.setAttribute(
           "visibility",
-          line.face && !faceVisible(yaw, howTo.front, howTo.floor === false) ? "hidden" : "visible",
+          line.face && !faceVisible(yaw, howTo.front) ? "hidden" : "visible",
         );
         node.setAttribute(
           "points",
@@ -235,10 +236,10 @@ const RotatingFigure = memo(({ howTo, animated }: { howTo: HowTo; animated: bool
         <div className="h-full w-[72000px]" />
       </div>
       <span
-        className="pointer-events-none flex items-center justify-center gap-2 text-xs text-sub"
+        className="pointer-events-none with-icon justify-center text-note text-sub"
         aria-hidden="true"
       >
-        <Icon path="M4 12a8 8 0 1 1 2 5M4 17v-5h5" />
+        <Icon small path={ICON.rotate} />
         360°
       </span>
     </div>
@@ -270,18 +271,19 @@ const Detail = ({
   const { previous, next } = exerciseLevel(name);
   const video = (
     <a
-      className="btn grid place-items-center text-center"
+      className="with-icon min-h-12 rounded-full text-sm font-semibold text-accent"
       href={`https://www.youtube.com/results?search_query=${encodeURIComponent(`${name} やり方`)}`}
       target="_blank"
       rel="noreferrer"
     >
+      <Icon path={ICON.video} />
       動画を YouTube で探す
     </a>
   );
   if (!found) {
     return (
       <>
-        <p className="text-sm">この種目のやり方は、まだこのアプリに入っていません。</p>
+        <p className="text-body">この種目のやり方は、まだこのアプリに入っていません。</p>
         {video}
       </>
     );
@@ -290,22 +292,25 @@ const Detail = ({
   return (
     <>
       {!exact && (
-        <p className="text-sm text-alert">
+        <p className="text-body text-alert">
           同じ名前の種目がないため、近い「{howTo.name}」のやり方を表示しています。
         </p>
       )}
-      <div className="mx-auto w-full max-w-48">
+      <div className="mx-auto w-full max-w-56">
         <RotatingFigure key={howTo.name} howTo={howTo} animated={active && motion} />
       </div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
         <dt className="text-sub">効く場所</dt>
         <dd>{howTo.target}</dd>
-        <dt className="text-sub">目安</dt>
-        <dd>{howTo.dose}</dd>
+        <dt className="with-icon justify-start text-sub">
+          <Icon small path={ICON.repeat} />
+          目安
+        </dt>
+        <dd className="num font-bold">{howTo.dose}</dd>
       </dl>
       <ol className="grid gap-4">
         {howTo.steps.map((step, i) => (
-          <li key={i} className="flex gap-4 text-sm">
+          <li key={i} className="flex gap-4 text-body">
             <span
               aria-hidden="true"
               className="num grid size-8 shrink-0 place-items-center rounded-full bg-soft font-bold"
@@ -316,9 +321,12 @@ const Detail = ({
           </li>
         ))}
       </ol>
-      <section className="rounded-3xl bg-soft p-4 text-sm">
-        <h3 className="font-bold">気をつけること</h3>
-        <ul className="list-disc pl-6">
+      <section className="rounded-3xl bg-soft p-4">
+        <h3 className="with-icon pb-2 font-bold">
+          <Icon path={ICON.warning} />
+          気をつけること
+        </h3>
+        <ul className="grid list-disc gap-2 pl-6 text-body">
           {howTo.tips.map((tip) => (
             <li key={tip}>{tip}</li>
           ))}
@@ -327,20 +335,22 @@ const Detail = ({
       {(previous || next) && (
         <div className="grid gap-2">
           {[
-            ["きついとき", previous],
-            ["楽になったら", next],
-          ].map(([label, target]) =>
+            { label: "きついとき", icon: ICON.down, target: previous },
+            { label: "楽になったら", icon: ICON.up, target: next },
+          ].map(({ label, icon, target }) =>
             target ? (
               <button
                 key={label}
                 type="button"
-                className="btn text-left"
+                className="btn with-icon justify-start text-left"
                 onClick={(e) => {
                   onSelect(target);
                   e.currentTarget.closest("dialog")?.scrollTo({ top: 0, behavior: "instant" });
                 }}
               >
-                {label}: {target}
+                <Icon path={icon} />
+                <span className="shrink-0 text-note font-normal text-sub">{label}</span>
+                {target}
               </button>
             ) : null,
           )}
@@ -350,17 +360,18 @@ const Detail = ({
         <div className="grid gap-2">
           <button
             type="button"
-            className="btn-primary"
+            className="btn-primary with-icon"
             disabled={planning}
             onClick={() => onPlan(howTo)}
           >
+            <Icon small path={ICON.add} />
             今日の予定に入れる
           </button>
           <ErrorText error={planError} />
         </div>
       )}
       {video}
-      <p className="text-xs text-sub">
+      <p className="text-note text-sub">
         一般的なやり方です。痛みが出たら中止し、けがや持病がある場合は医師に相談してください。
       </p>
     </>
@@ -434,7 +445,10 @@ export const HowToList = () => {
     <div className="flex grow flex-col gap-2 md:gap-4">
       <div className="grid gap-2 md:grid-cols-2 md:gap-4">
         <label className="grid gap-2 text-xs text-sub">
-          種目や部位でさがす
+          <span className="with-icon justify-start">
+            <Icon small path={ICON.search} />
+            種目や部位でさがす
+          </span>
           <input
             className="field text-ink"
             type="search"
@@ -473,7 +487,9 @@ export const HowToList = () => {
                   }}
                 >
                   <Figure howTo={h} />
-                  <span className="text-xs font-bold md:text-sm">{h.name}</span>
+                  <span className="text-xs leading-normal font-bold text-balance [line-break:strict] md:text-sm">
+                    {h.name}
+                  </span>
                   <span className="hidden text-xs text-sub md:block">{h.target}</span>
                 </button>
               </li>
@@ -482,19 +498,18 @@ export const HowToList = () => {
         </Fragment>
       ))}
       {hiddenByGear && (
-        <p className="text-sm text-sub">
+        <p className="text-body text-sub">
           器具を使う種目が見つかりました。「器具なしの種目だけ」をオフにすると表示されます。
         </p>
       )}
       {shown.length === 0 && (
         <a
-          className="btn flex items-center justify-center gap-2"
+          className="btn with-icon"
           href={`https://www.youtube.com/results?search_query=${encodeURIComponent(`${word} やり方`)}`}
           target="_blank"
           rel="noreferrer"
         >
-          「{word}」の動画を YouTube で探す
-          <Icon path="M9 6l6 6-6 6" />
+          <Icon path={ICON.video} />「{word}」の動画を YouTube で探す
         </a>
       )}
       <Modal title={selected} open={open} onClose={() => setOpen(false)}>

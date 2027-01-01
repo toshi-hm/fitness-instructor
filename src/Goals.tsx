@@ -4,13 +4,15 @@ import type { Day, Goals } from "../shared/schema.ts";
 import { formatDate, today, useAction, useDays, weekOf } from "./api.ts";
 import { Chart } from "./Chart.tsx";
 import { ErrorText } from "./ErrorText.tsx";
+import { ICON } from "./icons.ts";
 import { markUnsaved } from "./swipe.ts";
 import { showToast } from "./toast.ts";
-import { CountUp, Modal, Ring, Tile } from "./ui.tsx";
+import { CountUp, Icon, Metric, Modal, Ring, Tile } from "./ui.tsx";
 
 const FIELDS = [
   {
     name: "intake_kcal",
+    icon: ICON.meal,
     short: "食べる",
     unit: "kcal",
     label: "食べる量（1日 kcal）",
@@ -20,6 +22,7 @@ const FIELDS = [
   },
   {
     name: "protein_g",
+    icon: ICON.protein,
     short: "たんぱく質",
     unit: "g",
     label: "たんぱく質（1日 g）",
@@ -29,7 +32,8 @@ const FIELDS = [
   },
   {
     name: "steps",
-    short: "1日",
+    icon: ICON.steps,
+    short: "1日の歩数",
     unit: "歩",
     label: "歩数（1日）",
     min: 100,
@@ -38,7 +42,8 @@ const FIELDS = [
   },
   {
     name: "weekly_minutes",
-    short: "週",
+    icon: ICON.time,
+    short: "週の運動",
     unit: "分",
     label: "運動（1週間の分）",
     min: 1,
@@ -47,6 +52,7 @@ const FIELDS = [
   },
   {
     name: "weight_kg",
+    icon: ICON.weight,
     short: "体重",
     unit: "kg",
     label: "体重（kg）",
@@ -186,10 +192,18 @@ const Gauge = ({
         <span className="text-xs font-semibold lg:text-sm">{label}</span>
         <span className="grid w-full max-w-36">
           <Ring ratio={goal === null ? 0 : (value ?? 0) / goal}>
-            <span className="num block leading-tight font-bold lg:text-2xl">
+            {field && (
+              <span className="grid justify-items-center text-accent">
+                <Icon small path={field.icon} />
+              </span>
+            )}
+            <span
+              // 5桁になると、スマホの輪からはみ出す
+              className={`num block leading-tight font-bold lg:text-figure ${(value ?? 0) >= 10_000 ? "text-sm" : ""}`}
+            >
               {value === null ? "—" : <CountUp value={value} />}
             </span>
-            <span className="block text-xs text-sub">{unit}</span>
+            <span className="block text-unit text-sub">{unit}</span>
           </Ring>
         </span>
         <span className={`text-xs ${reached ? "font-bold text-accent" : "text-sub"}`}>
@@ -210,7 +224,7 @@ const Gauge = ({
               }))}
               goal={name === "weekly_minutes" ? null : goal}
             />
-            <p className="text-sm text-sub">{help}</p>
+            <p className="text-body text-sub">{help}</p>
             {field && <GoalField field={field} goals={goals} onSaved={() => setOpen(false)} />}
           </>
         )}
@@ -259,14 +273,17 @@ export const Progress = ({
           />
         ))}
       </div>
-      <p className="truncate text-xs text-sub short:sr-only">
-        {[
-          burnedText(day),
-          active !== null && `活動全体 ${active.toLocaleString()}kcal`,
-          day.unestimated_meals > 0 && `未推定の食事 ${day.unestimated_meals}品`,
-        ]
-          .filter(Boolean)
-          .join("・")}
+      <p className="flex items-center gap-2 text-note text-sub short:sr-only">
+        <Icon small path={ICON.burn} />
+        <span className="min-w-0 truncate">
+          {[
+            burnedText(day),
+            active !== null && `活動全体 ${active.toLocaleString()}kcal`,
+            day.unestimated_meals > 0 && `未推定の食事 ${day.unestimated_meals}品`,
+          ]
+            .filter(Boolean)
+            .join("・")}
+        </span>
       </p>
     </section>
   );
@@ -279,17 +296,26 @@ export const GoalsForm = () => {
   return (
     <Tile
       title="目標"
+      icon={ICON.goal}
       summary={
-        <span className="text-sm text-sub">
-          {set.length === 0
-            ? "まだ決めていません"
-            : set
-                .map((f) => `${f.short} ${data?.goals[f.name]?.toLocaleString()}${f.unit}`)
-                .join("・")}
-        </span>
+        set.length === 0 ? (
+          <span className="text-sm text-sub">まだ決めていません</span>
+        ) : (
+          <span className="grid w-full grid-cols-2 gap-x-4 gap-y-2 pt-2">
+            {set.map((f) => (
+              <Metric
+                key={f.name}
+                icon={f.icon}
+                label={f.short}
+                value={data?.goals[f.name]?.toLocaleString()}
+                unit={f.unit}
+              />
+            ))}
+          </span>
+        )
       }
     >
-      <p className="text-sm text-sub">
+      <p className="text-body text-sub">
         決めた項目だけ「今日」と「記録」に進み具合が出ます。Muse も提案の前に読みます。
         空欄の項目は、目標なしになります。
       </p>
@@ -325,7 +351,10 @@ export const GoalsForm = () => {
         >
           {FIELDS.map((f) => (
             <label key={f.name} className="grid gap-2 text-xs text-sub">
-              {f.label}
+              <span className="with-icon justify-start">
+                <Icon small path={f.icon} />
+                {f.label}
+              </span>
               <input
                 className="field text-ink"
                 name={f.name}
