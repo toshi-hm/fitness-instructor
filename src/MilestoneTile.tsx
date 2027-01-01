@@ -16,7 +16,7 @@ export const MilestoneTile = () => {
   ) : null;
 
   return (
-    <div className="col-span-full grid min-h-12">
+    <div className="col-span-full grid min-h-12 md:col-span-1 lg:col-span-2">
       <Tile
         lazy
         title="運動の節目"

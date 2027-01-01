@@ -225,7 +225,7 @@ export const MonthTile = ({ onOpenHowTo }: { onOpenHowTo: (filter: HowToFilter) 
   ) : null;
 
   return (
-    <div className="col-span-full grid min-h-12">
+    <div className="grid min-h-12">
       <Tile
         lazy
         title="1か月の振り返り"
