@@ -6,6 +6,8 @@ import { distanceOf, usesDistance, withDistance } from "./distance.ts";
 import { DistanceSlider } from "./DistanceSlider.tsx";
 import { ExercisePicker } from "./ExercisePicker.tsx";
 import { holdSeconds, lastTime, unitOf } from "./exercises.ts";
+import { ICON } from "./icons.ts";
+import { Icon } from "./ui.tsx";
 
 /** 「した運動を記録」で、1回押すだけで選べる種目 */
 const QUICK = [
@@ -25,7 +27,7 @@ const DistanceField = ({ initial }: { initial: number | null }) => {
       <div className="col-span-3 text-sub">
         <DistanceSlider value={Number(text) || null} onChange={(km) => setText(String(km ?? ""))} />
       </div>
-      <label className="grid gap-2 text-xs text-sub">
+      <label className="grid gap-2 text-note text-sub">
         距離 km
         <input
           className="field px-2 text-center text-ink"
@@ -115,7 +117,7 @@ const Row = ({
     >
       <legend className="sr-only">{label}</legend>
       <div className="flex items-end gap-2">
-        <label className="grid grow gap-2 text-xs text-sub">
+        <label className="grid grow gap-2 text-note text-sub">
           種目名
           <input
             className="field text-ink"
@@ -128,11 +130,11 @@ const Row = ({
         </label>
         <button
           type="button"
-          className="btn shrink-0"
+          className="btn-icon"
           aria-label={`${exercise.name || label}を外す`}
           onClick={onRemove}
         >
-          外す
+          <Icon path={ICON.remove} />
         </button>
       </div>
       <div className="grid grid-cols-3 gap-2">
@@ -143,7 +145,7 @@ const Row = ({
         )}
         {fieldsOf(current, record).map((f) =>
           f.show || f.value ? (
-            <label key={f.name} className="grid gap-2 text-xs text-sub">
+            <label key={f.name} className="grid gap-2 text-note text-sub">
               {f.label}
               <input
                 className="field px-2 text-center text-ink"
@@ -162,7 +164,7 @@ const Row = ({
         )}
       </div>
       <input type="hidden" name="ex_note" value={exercise.note ?? ""} />
-      {withDistance(exercise.note, null) && <p className="text-xs text-sub">{exercise.note}</p>}
+      {withDistance(exercise.note, null) && <p className="text-note text-sub">{exercise.note}</p>}
     </fieldset>
   );
 };

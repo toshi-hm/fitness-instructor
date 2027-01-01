@@ -262,6 +262,8 @@ export const Menu = ({
       className="relative"
       onKeyDown={(e) => {
         if (e.key !== "Escape" || !open) return;
+        // ダイアログの中で使うとき、一覧だけを閉じる
+        e.preventDefault();
         setOpen(false);
         button.current?.focus();
       }}
