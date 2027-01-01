@@ -1,4 +1,4 @@
-import { type ComponentProps, type ReactNode, useRef, useState } from "react";
+import { type ComponentProps, type ReactNode, useId, useRef, useState } from "react";
 
 import { BODY_FIELDS } from "../shared/body.ts";
 import type { Day, Exercise, Workout } from "../shared/schema.ts";
@@ -355,7 +355,7 @@ const MuscleTile = ({ days, length, onOpenHowTo }: { days: Day[]; length: number
 
 /** 種目ごとの伸び。期間の切り替えとは関係なく、記録のある回をすべて並べる */
 const ExerciseProgress = () => {
-  const { data: history = [], error } = useHistory();
+  const { data: history = [], isPending, error } = useHistory();
   const [selected, setSelected] = useState("");
   const all = history.flatMap((w) =>
     w.exercises.map((e): Exercise & { date: string } => ({
@@ -374,7 +374,11 @@ const ExerciseProgress = () => {
         title="種目の伸び"
         icon={ICON.exercise}
         summary={
-          error ? <ErrorText error={error} /> : <span className="text-sm text-sub">記録なし</span>
+          error ? (
+            <ErrorText error={error} />
+          ) : (
+            <span className="text-sm text-sub">{isPending ? "読み込み中" : "記録なし"}</span>
+          )
         }
       >
         <p className="text-body text-sub">種目を記録した運動が増えると、ここに伸びが出ます。</p>
@@ -599,6 +603,35 @@ const BodyTile = ({
   );
 };
 
+/** カードのまとまり。side は見出しの横に置く操作で、このまとまりだけに効く */
+const Section = ({
+  title,
+  icon,
+  side,
+  children,
+}: {
+  title: string;
+  icon: string;
+  side?: ReactNode;
+  children: ReactNode;
+}) => {
+  const id = useId();
+  return (
+    <section aria-labelledby={id} className="grid grid-cols-1 gap-2 md:gap-4">
+      <div className="flex items-center gap-2 md:gap-4">
+        <h2 id={id} className="with-icon shrink-0 text-head">
+          <span className="text-accent">
+            <Icon small path={icon} />
+          </span>
+          {title}
+        </h2>
+        {side}
+      </div>
+      {children}
+    </section>
+  );
+};
+
 export const Records = ({ onOpenDay, onOpenHowTo }: OpenDay & OpenHowTo) => {
   const [length, setLength] = useState<(typeof PERIODS)[number]>(30);
   const { days, goals, mealsFailed, error } = useRecentDays(length);
@@ -615,187 +648,216 @@ export const Records = ({ onOpenDay, onOpenHowTo }: OpenDay & OpenHowTo) => {
       ),
     }));
   return (
-    <div className="flex grow flex-col gap-2 md:gap-4">
-      <div className="flex items-center gap-2 *:first:grow md:*:first:max-w-sm">
-        <Segmented
-          legend="期間"
-          hideLegend
-          name="period"
-          options={PERIODS.map((p) => ({ value: String(p), label: `${p}日` }))}
-          defaultValue={String(length)}
-          onChange={(value) => setLength(PERIODS.find((p) => String(p) === value) ?? 30)}
-        />
-        <button className="btn-icon" aria-label="日ごとの表を開く" onClick={() => setTable(true)}>
-          <Icon path={ICON.table} />
-        </button>
-      </div>
-      <ErrorText error={error} />
-      {!days && !error && <Skeleton />}
-      {mealsFailed && (
-        <p role="alert" className="text-sm text-alert">
-          献立を取得できない期間があり、その「食べた」は表示できません。
-        </p>
-      )}
-      {days && goals && (
-        <>
-          <Summary days={days} goalWeight={goals.weight_kg} />
-          <div key={length} className="grid grow grid-cols-2 gap-2 md:gap-4 lg:grid-cols-3">
-            <BodyTile
-              days={days}
-              goalWeight={goals.weight_kg}
-              weight={{
-                title: "体重",
-                unit: "kg",
-                kind: "line",
-                note: "点は測定値、線は直近7日の平均",
-                empty: "「今日」の体調に体重を入れると出ます",
-                points: days.map((d, i) => ({
-                  label: formatDate(d.date),
-                  value: weights[i] ?? null,
-                })),
-                trend: weights.map((w, i) =>
-                  w === null
-                    ? null
-                    : mean(
-                        weights.slice(Math.max(0, i - 6), i + 1).flatMap((v) => v ?? []),
-                        2,
-                      ),
-                ),
-                goal: goals.weight_kg,
-              }}
-            />
-            <ChartTile
-              title="運動時間"
-              icon={ICON.time}
-              unit="分"
-              kind="bar"
-              note={weekly ? "週ごとの合計" : undefined}
-              points={buckets.map((b) => ({ label: b.label, value: sum(b.days.map(minutesOf)) }))}
-              headline={{ value: sum(days.map(minutesOf)), label: "合計" }}
-              goal={weekly ? goals.weekly_minutes : null}
-            />
-            <ChartTile
-              title="歩数"
-              icon={ICON.steps}
-              unit="歩"
-              kind="bar"
-              note={weekly ? "週ごとの1日平均" : undefined}
-              points={average((d) => d.health?.steps)}
-              headline={{ value: mean(days.flatMap((d) => d.health?.steps ?? [])), label: "平均" }}
-              empty="ヘルスケアから届くか、「今日」の体調に入れると出ます"
-              goal={goals.steps}
-            />
-            <ChartTile
-              title="睡眠"
-              icon={ICON.sleep}
-              unit="時間"
-              kind="bar"
-              note={weekly ? "週ごとの1日平均" : undefined}
-              points={average((d) => d.health?.sleep_hours, 1)}
-              headline={{
-                value: mean(
-                  days.flatMap((d) => d.health?.sleep_hours ?? []),
-                  1,
-                ),
-                label: "平均",
-              }}
-              empty="ヘルスケアから届くか、「今日」の体調に入れると出ます"
-            />
-            <ChartTile
-              title="食べた"
-              icon={ICON.meal}
-              unit="kcal"
-              kind="bar"
-              note={`${weekly ? "週ごとの1日平均。" : ""}未推定の食事は含みません`}
-              empty="Muse が食事の kcal を推定すると出ます"
-              points={average((d) =>
-                d.meals.some((m) => m.portion > 0 && m.kcal !== null) ? d.intake_kcal : null,
-              )}
-              goal={goals.intake_kcal}
-            />
-            <ExerciseProgress />
-            <MuscleTile days={days} length={length} onOpenHowTo={onOpenHowTo} />
-            <ActivityTile onOpenDay={onOpenDay} />
-            <BestTile
-              renderDate={(date) => (
-                <DateButton date={date} onOpenDay={onOpenDay}>
-                  <time dateTime={date}>{date}</time>
-                </DateButton>
-              )}
-            />
-            <MilestoneTile />
-            <WeekCompareTile />
-            <MonthTile onOpenHowTo={onOpenHowTo} />
-          </div>
-          <Modal title="日ごとの表" open={table} onClose={() => setTable(false)}>
-            {table && (
-              <div
-                className="overflow-x-auto"
-                data-swipe="off"
-                // キーボードでも横にスクロールできるようにする
-                tabIndex={0}
-                role="region"
-                aria-label="日ごとの表"
-              >
-                <table className="w-full text-right text-sm whitespace-nowrap tabular-nums">
-                  <caption className="pb-2 text-left text-xs text-sub">
-                    日付を押すと、その日の内容を開きます。
-                  </caption>
-                  <thead className="text-xs text-sub">
-                    <tr>
-                      {[
-                        "日付",
-                        "体重",
-                        "体脂肪",
-                        "筋肉",
-                        "睡眠",
-                        "体調",
-                        "歩数",
-                        "食べた",
-                        "動いた",
-                      ].map((label) => (
-                        <th
-                          key={label}
-                          scope="col"
-                          className="px-2 py-2 font-semibold first:text-left"
-                        >
-                          {label}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-line">
-                    {days.toReversed().map((d) => (
-                      <tr key={d.date}>
-                        <th scope="row" className="px-2 text-left font-semibold">
-                          <DateButton date={d.date} onOpenDay={onOpenDay}>
-                            {formatDate(d.date)}
-                          </DateButton>
-                        </th>
-                        <td className="px-2">{d.health?.weight_kg?.toFixed(1) ?? "—"}</td>
-                        <td className="px-2">{d.health?.body_fat_pct ?? "—"}</td>
-                        <td className="px-2">{d.health?.muscle_kg ?? "—"}</td>
-                        <td className="px-2">{d.health?.sleep_hours ?? "—"}</td>
-                        <td className="px-2">{d.health?.condition ?? "—"}</td>
-                        <td className="px-2">{d.health?.steps?.toLocaleString() ?? "—"}</td>
-                        <td className="px-2">
-                          {d.meals.some((m) => m.portion > 0 && m.kcal !== null)
-                            ? `${d.intake_kcal.toLocaleString()}${d.unestimated_meals > 0 ? "+" : ""}`
-                            : "—"}
-                        </td>
-                        <td className="px-2">{d.burned_kcal.toLocaleString()}</td>
+    <div className="grid grid-cols-1 gap-4 md:gap-6">
+      <Section
+        title="推移"
+        icon={ICON.records}
+        side={
+          <>
+            <div className="grow md:max-w-sm">
+              <Segmented
+                legend="期間"
+                hideLegend
+                name="period"
+                options={PERIODS.map((p) => ({ value: String(p), label: `${p}日` }))}
+                defaultValue={String(length)}
+                onChange={(value) => setLength(PERIODS.find((p) => String(p) === value) ?? 30)}
+              />
+            </div>
+            <button
+              className="btn-icon"
+              aria-label="日ごとの表を開く"
+              onClick={() => setTable(true)}
+            >
+              <Icon path={ICON.table} />
+            </button>
+          </>
+        }
+      >
+        <ErrorText error={error} />
+        {!days && !error && <Skeleton />}
+        {mealsFailed && (
+          <p role="alert" className="text-sm text-alert">
+            献立を取得できない期間があり、その「食べた」は表示できません。
+          </p>
+        )}
+        {days && goals && (
+          <>
+            <Summary days={days} goalWeight={goals.weight_kg} />
+            <div key={length} className="grid grid-cols-2 gap-2 md:gap-4 lg:grid-cols-3">
+              <BodyTile
+                days={days}
+                goalWeight={goals.weight_kg}
+                weight={{
+                  title: "体重",
+                  unit: "kg",
+                  kind: "line",
+                  note: "点は測定値、線は直近7日の平均",
+                  empty: "「今日」の体調に体重を入れると出ます",
+                  points: days.map((d, i) => ({
+                    label: formatDate(d.date),
+                    value: weights[i] ?? null,
+                  })),
+                  trend: weights.map((w, i) =>
+                    w === null
+                      ? null
+                      : mean(
+                          weights.slice(Math.max(0, i - 6), i + 1).flatMap((v) => v ?? []),
+                          2,
+                        ),
+                  ),
+                  goal: goals.weight_kg,
+                }}
+              />
+              <ChartTile
+                title="運動時間"
+                icon={ICON.time}
+                unit="分"
+                kind="bar"
+                note={weekly ? "週ごとの合計" : undefined}
+                points={buckets.map((b) => ({ label: b.label, value: sum(b.days.map(minutesOf)) }))}
+                headline={{ value: sum(days.map(minutesOf)), label: "合計" }}
+                goal={weekly ? goals.weekly_minutes : null}
+              />
+              <ChartTile
+                title="歩数"
+                icon={ICON.steps}
+                unit="歩"
+                kind="bar"
+                note={weekly ? "週ごとの1日平均" : undefined}
+                points={average((d) => d.health?.steps)}
+                headline={{
+                  value: mean(days.flatMap((d) => d.health?.steps ?? [])),
+                  label: "平均",
+                }}
+                empty="ヘルスケアから届くか、「今日」の体調に入れると出ます"
+                goal={goals.steps}
+              />
+              <ChartTile
+                title="睡眠"
+                icon={ICON.sleep}
+                unit="時間"
+                kind="bar"
+                note={weekly ? "週ごとの1日平均" : undefined}
+                points={average((d) => d.health?.sleep_hours, 1)}
+                headline={{
+                  value: mean(
+                    days.flatMap((d) => d.health?.sleep_hours ?? []),
+                    1,
+                  ),
+                  label: "平均",
+                }}
+                empty="ヘルスケアから届くか、「今日」の体調に入れると出ます"
+              />
+              <ChartTile
+                title="食べた"
+                icon={ICON.meal}
+                unit="kcal"
+                kind="bar"
+                note={`${weekly ? "週ごとの1日平均。" : ""}未推定の食事は含みません`}
+                empty="Muse が食事の kcal を推定すると出ます"
+                points={average((d) =>
+                  d.meals.some((m) => m.portion > 0 && m.kcal !== null) ? d.intake_kcal : null,
+                )}
+                goal={goals.intake_kcal}
+              />
+              <MuscleTile days={days} length={length} onOpenHowTo={onOpenHowTo} />
+            </div>
+            <Modal title="日ごとの表" open={table} onClose={() => setTable(false)}>
+              {table && (
+                <div
+                  className="overflow-x-auto"
+                  data-swipe="off"
+                  // キーボードでも横にスクロールできるようにする
+                  tabIndex={0}
+                  role="region"
+                  aria-label="日ごとの表"
+                >
+                  <table className="w-full text-right text-sm whitespace-nowrap tabular-nums">
+                    <caption className="pb-2 text-left text-xs text-sub">
+                      日付を押すと、その日の内容を開きます。
+                    </caption>
+                    <thead className="text-xs text-sub">
+                      <tr>
+                        {[
+                          "日付",
+                          "体重",
+                          "体脂肪",
+                          "筋肉",
+                          "睡眠",
+                          "体調",
+                          "歩数",
+                          "食べた",
+                          "動いた",
+                        ].map((label) => (
+                          <th
+                            key={label}
+                            scope="col"
+                            className="px-2 py-2 font-semibold first:text-left"
+                          >
+                            {label}
+                          </th>
+                        ))}
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-                <p className="pt-2 text-note text-sub">
-                  単位は kg・時間・kcal、体脂肪は %。「+」は、kcal が未推定の食事が他にある日です。
-                </p>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-line">
+                      {days.toReversed().map((d) => (
+                        <tr key={d.date}>
+                          <th scope="row" className="px-2 text-left font-semibold">
+                            <DateButton date={d.date} onOpenDay={onOpenDay}>
+                              {formatDate(d.date)}
+                            </DateButton>
+                          </th>
+                          <td className="px-2">{d.health?.weight_kg?.toFixed(1) ?? "—"}</td>
+                          <td className="px-2">{d.health?.body_fat_pct ?? "—"}</td>
+                          <td className="px-2">{d.health?.muscle_kg ?? "—"}</td>
+                          <td className="px-2">{d.health?.sleep_hours ?? "—"}</td>
+                          <td className="px-2">{d.health?.condition ?? "—"}</td>
+                          <td className="px-2">{d.health?.steps?.toLocaleString() ?? "—"}</td>
+                          <td className="px-2">
+                            {d.meals.some((m) => m.portion > 0 && m.kcal !== null)
+                              ? `${d.intake_kcal.toLocaleString()}${d.unestimated_meals > 0 ? "+" : ""}`
+                              : "—"}
+                          </td>
+                          <td className="px-2">{d.burned_kcal.toLocaleString()}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <p className="pt-2 text-note text-sub">
+                    単位は kg・時間・kcal、体脂肪は %。「+」は、kcal
+                    が未推定の食事が他にある日です。
+                  </p>
+                </div>
+              )}
+            </Modal>
+          </>
+        )}
+      </Section>
+      <Section title="運動" icon={ICON.exercise}>
+        <div className="grid grid-cols-2 gap-2 md:gap-4 lg:grid-cols-4">
+          <div className="grid grid-cols-1 lg:row-span-2">
+            <ExerciseProgress />
+          </div>
+          <div className="grid grid-cols-1 lg:row-span-2">
+            <ActivityTile onOpenDay={onOpenDay} />
+          </div>
+          <BestTile
+            renderDate={(date) => (
+              <DateButton date={date} onOpenDay={onOpenDay}>
+                <time dateTime={date}>{date}</time>
+              </DateButton>
             )}
-          </Modal>
-        </>
-      )}
+          />
+          <MilestoneTile />
+        </div>
+      </Section>
+      <Section title="振り返り" icon={ICON.today}>
+        <div className="grid grid-cols-1 gap-2 md:grid-cols-2 md:gap-4">
+          <WeekCompareTile />
+          <MonthTile onOpenHowTo={onOpenHowTo} />
+        </div>
+      </Section>
     </div>
   );
 };

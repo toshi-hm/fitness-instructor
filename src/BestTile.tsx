@@ -39,7 +39,7 @@ export const BestTile = ({ renderDate }: { renderDate: (date: string) => ReactNo
     <span className="text-note text-sub">読み込み中</span>
   ) : null;
   return (
-    <div className="col-span-2 grid min-h-12 lg:col-span-1">
+    <div className="col-span-full grid min-h-12 md:col-span-1 lg:col-span-2">
       <Tile
         lazy
         title="自己ベスト"
