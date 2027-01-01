@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import type { NewWorkout, Workout } from "../shared/schema.ts";
 import { findHowTo } from "./howto.ts";
 import { BODYWEIGHT_MENUS } from "./menus.ts";
-import { assignWeek, pendingWeek, saveWeek } from "./weekPlan.ts";
+import { assignWeek, lastWeek, pendingWeek, saveWeek } from "./weekPlan.ts";
 
 const dates = [
   "2026-12-28",
@@ -220,4 +220,106 @@ test("週の予定では履歴から1回だけ増やし、同じメニューが2
   const lowers = plan.filter((p) => p.menu.id === "lower");
   expect(lowers.length).toBeGreaterThanOrEqual(2);
   expect(lowers.map((p) => p.menu.exercises[0]?.reps)).toEqual(lowers.map(() => 14));
+});
+
+test("先週と同じ: 年をまたいでも月曜からの1週間を同じ曜日に置き、結果は引き継がない", () => {
+  const run: Workout = {
+    ...entry("2026-12-27", "ランニング"),
+    start_time: "07:00",
+    kcal: 200,
+    note: "Apple Watch の記録",
+    exercises: [{ name: "ランニング", note: "3.2km" }],
+  };
+  const history = [
+    entry("2026-12-28", "今週"),
+    run,
+    entry("2026-12-25", "スクワット", "done", 12),
+    entry("2026-12-21", "プランク"),
+    entry("2026-12-20", "先々週"),
+  ];
+  const items = lastWeek(history, [], "2027-01-01");
+  expect(items.map((i) => [i.date, i.menu.title, i.blocked])).toEqual([
+    ["2026-12-28", "プランク", "過ぎた曜日です"],
+    ["2027-01-01", "スクワット", null],
+    ["2027-01-03", "ランニング", null],
+  ]);
+  expect(items[1]!.menu.exercises).toEqual([{ name: "スクワット", sets: 3, reps: 12 }]);
+  expect(items[2]!.menu).toEqual({
+    title: "ランニング",
+    minutes: 10,
+    exercises: [{ name: "ランニング", note: "3.2km" }],
+  });
+});
+
+test("先週と同じ: 今日が月曜なら全部、日曜なら日曜の分だけ入れられる", () => {
+  const history = ["2026-12-27", "2026-12-22", "2026-12-21"].map((d) => entry(d, "プランク"));
+  const open = (today: string) =>
+    lastWeek(history, [], today)
+      .filter((i) => !i.blocked)
+      .map((i) => i.date);
+  expect(open("2026-12-28")).toEqual(["2026-12-28", "2026-12-29", "2027-01-03"]);
+  expect(open("2027-01-03")).toEqual(["2027-01-03"]);
+});
+
+test("先週と同じ: 同じ日に同じ運動があれば除き、見送りや別の運動だけなら残す", () => {
+  const history = [entry("2026-12-25", "スクワット")];
+  const blocked = (...workouts: Workout[]) => lastWeek(history, workouts, "2027-01-01")[0]!.blocked;
+  const same = entry("2027-01-01", "スクワット", "planned", 20);
+  expect(blocked(same)).toBe("すでに入っています");
+  expect(blocked({ ...same, title: "脚の日" })).toBe("すでに入っています");
+  expect(blocked({ ...same, exercises: [] })).toBe("すでに入っています");
+  expect(blocked({ ...same, status: "skipped" })).toBeNull();
+  expect(blocked({ ...same, date: "2027-01-02" })).toBeNull();
+  expect(blocked(entry("2027-01-01", "プランク", "planned"))).toBeNull();
+});
+
+test("先週と同じ: 1日2件は両方残し、今週の1件は先週の1件だけを除く", () => {
+  const first = entry("2026-12-25", "ランニング");
+  const second = { ...first, id: "second", title: "夜のランニング" };
+  const open = (...workouts: Workout[]) =>
+    lastWeek([second, first], workouts, "2027-01-01")
+      .filter((i) => !i.blocked)
+      .map((i) => i.menu.title);
+  expect(open()).toEqual(["ランニング", "夜のランニング"]);
+  expect(open(entry("2027-01-01", "ランニング", "planned"))).toEqual(["夜のランニング"]);
+  // 種目が同じでも、題名が同じほうを対にする
+  expect(open({ ...entry("2027-01-01", "ランニング"), title: "夜のランニング" })).toEqual([
+    "ランニング",
+  ]);
+});
+
+test("先週と同じ: 実施した運動がなければ0件", () => {
+  expect(lastWeek([], [], "2027-01-01")).toEqual([]);
+  expect(lastWeek([entry("2026-12-25", "プランク", "skipped")], [], "2027-01-01")).toEqual([]);
+});
+
+test("先週と同じ: 1日2件の2件目で応答が失われても、読み直したあと二重に入れない", async () => {
+  const first = entry("2026-12-25", "ランニング");
+  const history = [entry("2026-12-26", "プランク"), { ...first, id: "second" }, first];
+  const stored: Workout[] = [];
+  const saved: string[] = [];
+  const add = async (workout: NewWorkout) => {
+    stored.push({
+      ...entry(workout.date, workout.title, "planned"),
+      exercises: workout.exercises ?? [],
+    });
+    if (stored.length === 2) throw new Error("応答なし");
+    return { id: `${stored.length}` };
+  };
+  const send = () =>
+    saveWeek(
+      lastWeek(history, stored, "2027-01-01").filter((i) => !i.blocked),
+      add,
+      (_, { key }) => saved.push(key),
+      async () => {},
+    );
+  await expect(send()).rejects.toThrow("応答なし");
+  expect(saved).toEqual([first.id]);
+  await send();
+  await send();
+  expect(stored.map((w) => [w.date, w.title])).toEqual([
+    ["2027-01-01", "ランニング"],
+    ["2027-01-01", "ランニング"],
+    ["2027-01-02", "プランク"],
+  ]);
 });

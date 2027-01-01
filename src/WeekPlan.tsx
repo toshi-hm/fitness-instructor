@@ -1,32 +1,53 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { Workout } from "../shared/schema.ts";
-import { addDays, formatDate, today, useAction, useDays } from "./api.ts";
+import { addDays, formatDate, today, useAction, useDays, useHistory } from "./api.ts";
 import { ErrorText } from "./ErrorText.tsx";
 import { ICON } from "./icons.ts";
 import { showToast } from "./toast.ts";
-import { Accordion, Amount, Icon, Stat } from "./ui.tsx";
-import { assignWeek, pendingWeek, saveWeek } from "./weekPlan.ts";
+import { Accordion, Amount, Icon, Segmented, Stat } from "./ui.tsx";
+import { assignWeek, lastWeek, pendingWeek, type Planned, saveWeek } from "./weekPlan.ts";
 
-export const WeekPlan = ({
-  history,
-  busy,
-  onBusy,
-  onClose,
-}: {
+interface WeekPlanProps {
   history: Workout[] | undefined;
   busy: boolean;
   onBusy: (busy: boolean) => void;
   onClose: () => void;
-}) => {
+}
+
+export const WeekPlan = (props: WeekPlanProps) => {
+  const [source, setSource] = useState("menu");
+  return (
+    <Accordion title="1週間分をまとめて入れる">
+      <div className="grid gap-2">
+        <fieldset className="min-w-0" disabled={props.busy}>
+          <Segmented
+            legend="入れる内容"
+            hideLegend
+            name="week-source"
+            defaultValue={source}
+            options={[
+              { value: "menu", label: "おすすめ" },
+              { value: "last", label: "先週と同じ" },
+            ]}
+            onChange={setSource}
+          />
+        </fieldset>
+        <WeekList key={source} last={source === "last"} {...props} />
+      </div>
+    </Accordion>
+  );
+};
+
+const WeekList = ({ last, history, busy, onBusy, onClose }: WeekPlanProps & { last: boolean }) => {
   const [start] = useState(today);
   const dates = Array.from({ length: 7 }, (_, i) => addDays(start, i));
   const days = useDays(start);
+  const past = useHistory();
   const add = useAction("addWorkout");
   const remove = useAction("deleteWorkout");
-  const [selected, setSelected] = useState(() => [start, addDays(start, 2), addDays(start, 4)]);
-  const [saved, setSaved] = useState<{ date: string; id: string }[]>([]);
-  const [submitted, setSubmitted] = useState<ReturnType<typeof assignWeek> | null>(null);
+  const [picked, setPicked] = useState<string[] | null>(null);
+  const [saved, setSaved] = useState<{ key: string; id: string }[]>([]);
   const [error, setError] = useState<Error | null>(null);
   const [needsRefresh, setNeedsRefresh] = useState(false);
   const sending = useRef(false);
@@ -39,19 +60,44 @@ export const WeekPlan = ({
   }, []);
   const workouts = days.data?.days.flatMap((d) => d.workouts) ?? [];
   const occupied = new Set(workouts.filter((w) => w.status !== "skipped").map((w) => w.date));
-  const savedDates = new Set(saved.map((s) => s.date));
+  const savedKeys = new Set(saved.map((s) => s.key));
+  const loadError = days.error ?? (last ? past.error : null);
   const ready =
-    days.data && !days.isPlaceholderData && !days.isFetching && !days.isError && !needsRefresh;
-  const plan =
-    submitted ??
-    assignWeek(
-      selected.filter((date) => !occupied.has(date)),
-      history,
-    );
-  const remaining = pendingWeek(plan, workouts).filter((p) => !savedDates.has(p.date));
+    days.data &&
+    !days.isPlaceholderData &&
+    !days.isFetching &&
+    !loadError &&
+    !needsRefresh &&
+    (!last || (past.data && !past.isFetching));
+  const copies = last ? lastWeek(past.data ?? [], workouts, start) : [];
+  const selected =
+    picked ?? (last ? copies.map((c) => c.key) : [start, addDays(start, 2), addDays(start, 4)]);
+  const buildPlan = (): (Planned & { key: string })[] =>
+    last
+      ? copies.filter((c) => !c.blocked && selected.includes(c.key))
+      : assignWeek(
+          selected.filter((date) => !occupied.has(date)),
+          history,
+        ).map((p) => ({ ...p, key: p.date }));
+  const [submitted, setSubmitted] = useState<ReturnType<typeof buildPlan> | null>(null);
+  const plan = submitted ?? buildPlan();
+  const rows = last
+    ? copies
+    : dates.map((date) => ({
+        key: date,
+        date,
+        menu: plan.find((p) => p.date === date)?.menu,
+        blocked: occupied.has(date) ? "運動があるため選べません" : null,
+      }));
+  const open = last
+    ? plan.filter((p) => copies.some((c) => c.key === p.key && !c.blocked))
+    : pendingWeek(plan, workouts);
+  const remaining = open.filter((p) => !savedKeys.has(p.key));
+  const unit = last ? "件" : "日分";
   const reload = async () => {
     setNeedsRefresh(true);
     await days.refetch({ throwOnError: true });
+    if (last && past.isError) await past.refetch({ throwOnError: true });
     setNeedsRefresh(false);
   };
   const undo = (inserted: typeof saved) =>
@@ -69,6 +115,11 @@ export const WeekPlan = ({
         };
   const submit = async () => {
     if (sending.current || busy || !ready || remaining.length === 0) return;
+    // 開いたまま日付が変わると、過ぎた日に入ってしまう
+    if (today() !== start) {
+      setError(new Error("日付が変わりました。画面を開き直してください"));
+      return;
+    }
     sending.current = true;
     onBusy(true);
     setError(null);
@@ -79,22 +130,22 @@ export const WeekPlan = ({
       await saveWeek(
         remaining,
         add.mutateAsync,
-        (entry) => {
-          inserted.push(entry);
+        ({ id }, { key }) => {
+          inserted.push({ key, id });
           setSaved([...inserted]);
         },
         reload,
       );
       if (mounted.current) onClose();
       showToast(
-        error ? "予定を確認し、残りを登録しました" : `${inserted.length}日分を予定に入れました`,
+        error ? "予定を確認し、残りを登録しました" : `${inserted.length}${unit}を予定に入れました`,
         undo(inserted),
       );
     } catch (cause) {
       setError(cause instanceof Error ? cause : new Error("予定を保存できませんでした"));
       if (!mounted.current) {
         showToast(
-          `${inserted.length}日分の保存を確認しました。途中で止まったため予定を確認してください`,
+          `${inserted.length}${unit}の保存を確認しました。途中で止まったため予定を確認してください`,
           undo(inserted),
         );
       }
@@ -105,108 +156,110 @@ export const WeekPlan = ({
   };
 
   return (
-    <Accordion title="1週間分をまとめて入れる">
-      <div className="grid gap-2">
-        <p className="text-note text-sub">運動する日を選んでください。</p>
-        {!history && (
-          <p className="text-note text-sub">履歴が読めるまでは、メニューの並び順で選びます。</p>
-        )}
-        {!ready && !days.isError && (
-          <p role="status" className="text-sm">
-            予定を確認中です
-          </p>
-        )}
-        {dates.map((date) => {
-          const added = savedDates.has(date);
-          const blocked = occupied.has(date) && !added;
-          const menu = plan.find((p) => p.date === date)?.menu;
-          return (
-            <label
-              key={date}
-              className={`flex min-h-12 items-center gap-4 rounded-2xl px-4 py-2 text-sm ${blocked ? "" : "bg-soft"}`}
-            >
-              <input
-                type="checkbox"
-                className="size-6 shrink-0 accent-accent"
-                checked={!blocked && selected.includes(date)}
-                disabled={!ready || busy || blocked || submitted !== null}
-                onChange={(e) =>
-                  setSelected(
-                    e.target.checked ? [...selected, date] : selected.filter((d) => d !== date),
-                  )
-                }
-              />
-              <span className="grid min-w-0 flex-1">
-                <span className="font-bold">{formatDate(date)}</span>
-                <span className="truncate text-note text-sub">
-                  {added
-                    ? "登録済み"
-                    : blocked
-                      ? "運動があるため選べません"
-                      : (menu?.title ?? "休む日")}
-                </span>
+    <div className="grid gap-2">
+      <p className="text-note text-sub">
+        {last ? "今週の同じ曜日に入れます。" : "運動する日を選んでください。"}
+      </p>
+      {!last && !history && (
+        <p className="text-note text-sub">履歴が読めるまでは、メニューの並び順で選びます。</p>
+      )}
+      {!ready && !loadError && (
+        <p role="status" className="text-sm">
+          予定を確認中です
+        </p>
+      )}
+      {last && past.data && rows.length === 0 && (
+        <p className="text-sm">先週の運動はありません。</p>
+      )}
+      {rows.map(({ key, date, menu, blocked: reason }) => {
+        const added = savedKeys.has(key);
+        const blocked = reason !== null && !added;
+        return (
+          <label
+            key={key}
+            className={`flex min-h-12 items-center gap-4 rounded-2xl px-4 py-2 text-sm ${blocked ? "" : "bg-soft"}`}
+          >
+            <input
+              type="checkbox"
+              className="size-6 shrink-0 accent-accent"
+              checked={!blocked && selected.includes(key)}
+              disabled={!ready || busy || blocked || submitted !== null}
+              onChange={(e) =>
+                setPicked(e.target.checked ? [...selected, key] : selected.filter((k) => k !== key))
+              }
+            />
+            <span className="grid min-w-0 flex-1">
+              <span className="font-bold">{formatDate(date)}</span>
+              <span className="truncate text-note text-sub">
+                {[
+                  added ? "登録済み" : reason,
+                  (last || (!added && !blocked)) && (menu?.title ?? "休む日"),
+                ]
+                  .filter(Boolean)
+                  .join("・")}
               </span>
-              {added ? (
-                <span className="text-accent">
-                  <Icon path={ICON.check} />
-                </span>
-              ) : blocked ? (
-                <span className="text-sub">
-                  <Icon path={ICON.exercise} />
-                </span>
-              ) : menu ? (
-                <Stat icon={ICON.time} label="時間">
-                  <Amount value={menu.minutes} unit="分" />
-                </Stat>
-              ) : (
-                <span className="text-sub">
-                  <Icon path={ICON.sleep} />
-                </span>
-              )}
-            </label>
-          );
-        })}
-        {(saved.length > 0 || error) && (
-          <p role="status" className="text-sm">
-            {saved.length}日分の登録を確認しました。
-            {error
-              ? "応答が届かなかった日も、保存されていることがあります。"
-              : "登録済みの日はもう一度入れません。"}
-          </p>
-        )}
-        <ErrorText error={error ?? days.error} />
-        {(days.isError || needsRefresh) && (
-          <button
-            type="button"
-            className="btn"
-            disabled={busy || days.isFetching}
-            onClick={() =>
-              void reload().catch((cause: unknown) =>
-                setError(cause instanceof Error ? cause : new Error("予定を読み直せませんでした")),
-              )
-            }
-          >
-            予定を読み直す
+            </span>
+            {added ? (
+              <span className="text-accent">
+                <Icon path={ICON.check} />
+              </span>
+            ) : blocked ? (
+              <span className="text-sub">
+                <Icon path={ICON.exercise} />
+              </span>
+            ) : menu ? (
+              <Stat icon={ICON.time} label="時間">
+                <Amount value={menu.minutes} unit="分" />
+              </Stat>
+            ) : (
+              <span className="text-sub">
+                <Icon path={ICON.sleep} />
+              </span>
+            )}
+          </label>
+        );
+      })}
+      {(saved.length > 0 || error) && (
+        <p role="status" className="text-sm">
+          {saved.length}
+          {unit}の登録を確認しました。
+          {error
+            ? "応答が届かなかった分も、保存されていることがあります。"
+            : "登録済みの分はもう一度入れません。"}
+        </p>
+      )}
+      <ErrorText error={error ?? loadError} />
+      {(loadError || needsRefresh) && (
+        <button
+          type="button"
+          className="btn"
+          disabled={busy || days.isFetching || past.isFetching}
+          onClick={() =>
+            void reload().catch((cause: unknown) =>
+              setError(cause instanceof Error ? cause : new Error("予定を読み直せませんでした")),
+            )
+          }
+        >
+          予定を読み直す
+        </button>
+      )}
+      {error && ready && remaining.length === 0 ? (
+        <>
+          <p className="text-sm">選んだ日にはすでに運動が入っています。</p>
+          <button type="button" className="btn-primary" onClick={onClose}>
+            閉じる
           </button>
-        )}
-        {error && ready && remaining.length === 0 ? (
-          <>
-            <p className="text-sm">選んだ日にはすでに運動が入っています。</p>
-            <button type="button" className="btn-primary" onClick={onClose}>
-              閉じる
-            </button>
-          </>
-        ) : (
-          <button
-            type="button"
-            className="btn-primary"
-            disabled={!ready || busy || remaining.length === 0}
-            onClick={() => void submit()}
-          >
-            {busy ? "登録中…" : `${remaining.length}日分を予定に入れる`}
-          </button>
-        )}
-      </div>
-    </Accordion>
+        </>
+      ) : rows.length === 0 ? null : (
+        <button
+          type="button"
+          className="btn-primary"
+          disabled={!ready || busy || remaining.length === 0}
+          onClick={() => void submit()}
+        >
+          {busy ? "登録中…" : `${remaining.length}${unit}を予定に入れる`}
+        </button>
+      )}
+    </div>
   );
 };
