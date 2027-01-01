@@ -4,9 +4,11 @@ import { BODY_FIELDS } from "../shared/body.ts";
 import type { Day, Exercise } from "../shared/schema.ts";
 import { activity } from "./activity.ts";
 import { addDays, formatDate, today, useHistory, useRecentDays } from "./api.ts";
+import { BodyMap } from "./BodyMap.tsx";
 import { Chart } from "./Chart.tsx";
 import { ErrorText } from "./ErrorText.tsx";
 import { muscleBalance } from "./muscleBalance.ts";
+import { musclesFromGroups } from "./muscles.ts";
 import { CountUp, Icon, Modal, Segmented, Skeleton, Tile } from "./ui.tsx";
 import { WeekCompareTile } from "./WeekCompareTile.tsx";
 
@@ -214,6 +216,7 @@ const MuscleTile = ({ days, length }: { days: Day[]; length: number }) => {
     addDays(end, 1 - length),
     end,
   );
+  const levels = musclesFromGroups(rows);
   const lastLabel = (last: string | null) => {
     if (last === null) return error ? "取得できません" : history ? "記録なし" : "読み込み中";
     const ago = Math.round((Date.parse(end) - Date.parse(last)) / 86_400_000);
@@ -225,16 +228,25 @@ const MuscleTile = ({ days, length }: { days: Day[]; length: number }) => {
       title="部位ごとの運動"
       summary={
         <span className="grid w-full gap-2 text-xs">
-          {rows.slice(0, 4).map((r) => (
-            <span key={r.group} className="flex flex-wrap justify-between gap-x-2">
-              <span>{r.group}</span>
-              <span className="num">{r.sets}セット</span>
+          <span className="flex items-center gap-2">
+            <BodyMap levels={levels} className="w-16 shrink-0" />
+            <span className="grid grow gap-2">
+              {rows.slice(0, 4).map((r) => (
+                <span
+                  key={r.group}
+                  className={`flex justify-between gap-2 ${r.sets === 0 ? "text-sub" : ""}`}
+                >
+                  <span>{r.group}</span>
+                  <span className={`num ${r.sets > 0 ? "font-bold" : ""}`}>{r.sets}</span>
+                </span>
+              ))}
             </span>
-          ))}
+          </span>
           <span className="text-sub">直近{length}日</span>
         </span>
       }
     >
+      <BodyMap levels={levels} labels className="mx-auto w-44" />
       <p className="text-sm text-sub">
         直近{length}日の完了した運動。セット数のない種目は1セットです。
       </p>
@@ -246,10 +258,13 @@ const MuscleTile = ({ days, length }: { days: Day[]; length: number }) => {
           <h3 className="text-sm font-bold">{title}</h3>
           <dl className="grid gap-2">
             {items.map((r) => (
-              <div key={r.group} className="flex flex-wrap items-center justify-between gap-2">
+              <div
+                key={r.group}
+                className={`flex flex-wrap items-center justify-between gap-2 ${r.sets === 0 ? "text-sub" : ""}`}
+              >
                 <dt className="text-sm">{r.group}</dt>
                 <dd className="text-right text-sm">
-                  <span className="num font-bold">{r.sets}セット</span>
+                  <span className={`num ${r.sets > 0 ? "font-bold" : ""}`}>{r.sets}セット</span>
                   <span className="block text-xs text-sub">最後の実施: {lastLabel(r.last)}</span>
                 </dd>
               </div>
