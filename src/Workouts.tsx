@@ -12,6 +12,7 @@ import { ExerciseName } from "./HowTo.tsx";
 import { ICON } from "./icons.ts";
 import { clearSessionProgress, hasSessionProgress } from "./leftover.ts";
 import { BODYWEIGHT_MENUS, type Menu, MENU_SECTIONS, recommendMenu } from "./menus.ts";
+import { MyMenus } from "./MyMenus.tsx";
 import { usePrefs } from "./prefs.ts";
 import { progressMenu } from "./progressMenu.ts";
 import { EffortChoice, Session } from "./Session.tsx";
@@ -72,6 +73,7 @@ export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boole
   const patch = useAction("patchWorkout");
   const remove = useAction("deleteWorkout");
   const add = useAction("addWorkout");
+  const saveMenu = useAction("addMyMenu");
   const [dialog, setDialog] = useState<
     "detail" | "schedule" | "exercises" | "result" | "delete" | null
   >(null);
@@ -80,7 +82,12 @@ export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boole
   const [saved, setSaved] = useState(() => hasSessionProgress(w.id));
   const open = w.status === "proposed" || w.status === "planned";
   const editable = canEditPlan(w, saved);
-  const busy = schedule.isPending || edit.isPending || patch.isPending || remove.isPending;
+  const busy =
+    schedule.isPending ||
+    edit.isPending ||
+    patch.isPending ||
+    remove.isPending ||
+    saveMenu.isPending;
   const startable = open && w.exercises.length > 0 && (saved || w.date <= today());
 
   const start = () => {
@@ -151,7 +158,8 @@ export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boole
     </p>
   );
 
-  const error = schedule.error ?? edit.error ?? patch.error ?? remove.error ?? add.error;
+  const error =
+    schedule.error ?? edit.error ?? patch.error ?? remove.error ?? add.error ?? saveMenu.error;
   const meta = (
     <span className="flex flex-wrap items-center gap-x-4 text-sm short:leading-tight">
       {w.start_time && (
@@ -235,6 +243,7 @@ export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boole
         onClose={() => {
           // 種目を直せなかった理由は、最新の状態と一緒に一度見せれば足りる
           if (edit.isError) edit.reset();
+          if (saveMenu.isError) saveMenu.reset();
           close();
         }}
       >
@@ -330,6 +339,23 @@ export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boole
                 今日の予定に入れる
               </button>
             </>
+          )}
+          {(w.status === "planned" || w.status === "done") && (
+            <button
+              className="btn with-icon col-span-2"
+              disabled={busy}
+              onClick={() =>
+                saveMenu.mutate(copyOf(w), {
+                  onSuccess: () => {
+                    close();
+                    showToast("マイメニューに保存しました");
+                  },
+                })
+              }
+            >
+              <Icon small path={ICON.save} />
+              マイメニューに保存
+            </button>
           )}
           <button
             className="btn with-icon"
@@ -638,7 +664,7 @@ export const AddWorkout = ({
               </Stat>
             </span>
           </span>
-          <span className="w-full truncate text-xs text-sub">
+          <span className="w-full truncate text-note font-normal text-sub">
             {menu.exercises.map((e) => e.name).join("・")}
           </span>
         </button>
@@ -719,8 +745,8 @@ export const AddWorkout = ({
                   </Stat>
                 </span>
               </span>
-              <span className="text-xs text-sub">{recommended.reason}</span>
-              <span className="w-full truncate text-xs text-sub">
+              <span className="text-note font-normal text-sub">{recommended.reason}</span>
+              <span className="w-full truncate text-note font-normal text-sub">
                 {recommended.menu.exercises.map((e) => e.name).join("・")}
               </span>
             </button>
@@ -823,6 +849,7 @@ export const AddWorkout = ({
   );
   return (
     <Modal title={done ? "した運動を記録" : "運動の予定を追加"} open={open} onClose={onClose}>
+      <MyMenus open={open} busy={busy} done={done} onPick={save} />
       {done ? (
         <>
           {form}
