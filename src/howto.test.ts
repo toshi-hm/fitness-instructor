@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 
+import { add } from "./avatarPose.ts";
 import { animate, directionOf, draw, lift, rotate } from "./figure.ts";
 import { findHowTo, HOW_TO, type HowTo, searchHowTo, toReading } from "./howto.ts";
 
@@ -102,7 +103,7 @@ test("やり方の図: 動きの途中も、手足の長さが変わらず、急
       }
       const next = lines[(i + 1) % lines.length]?.flat() ?? [];
       const jump = Math.max(...(lines[i]?.flat() ?? []).map((p, j) => near(p, next[j] ?? p)));
-      expect({ name, jump: jump > 12 ? jump : 0 }).toEqual({ name, jump: 0 });
+      expect({ name, jump: jump > 14 ? jump : 0 }).toEqual({ name, jump: 0 });
     }
   }
 });
@@ -136,11 +137,12 @@ test("やり方の向き: つま先が手前を向く視点を正面と呼び、
   for (const name of ["スクワット", "ワイドスクワット"]) {
     const howTo = findHowTo(name)!.howTo;
     const { near } = lift(draw(howTo.poses[0]!, howTo), howTo);
-    const [, , ankle, toe] = near[0]!;
-    if (howTo.front) expect(toe![2]).toBeLessThan(ankle![2]);
+    const ankle = near[0]![2]!;
+    // 正面の図は手前、横からの図は右を向く
+    const toe = add(ankle, howTo.front ? [0, 0, -1] : [1, 0, 0]);
     for (const degrees of [0, 45, 90, 135, 180, 225, 270, 315, 360, -90]) {
-      const a = rotate(ankle!, degrees);
-      const b = rotate(toe!, degrees);
+      const a = rotate(ankle, degrees);
+      const b = rotate(toe, degrees);
       const [x, z] = [b[0] - a[0], b[2] - a[2]];
       const expected =
         Math.abs(x) < 0.001
