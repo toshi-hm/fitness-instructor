@@ -119,13 +119,9 @@ export const draw = (pose: Pose, front = false) => {
     move(mixPoint(p.hip, neck, t), p.torso - 90, t * (1 - t) * 4 * p.curve),
   );
   const head = move(neck, p.neck, 7);
-  const normal = move([0, 0], p.neck + 90, 7);
-  // 横からの図の前は右。首が水平なら顔を上へ向ける
-  const facing =
-    normal[0] < -0.000001 || (Math.abs(normal[0]) < 0.000001 && normal[1] > 0) ? -1 : 1;
   return {
     head,
-    face: add(head, [normal[0] * facing, normal[1] * facing]),
+    face: move(head, p.neck + 90, 7),
     body: front
       ? [
           wide(p.hip, -4),
@@ -204,7 +200,12 @@ export interface FigureLine {
 }
 
 /** 元の姿勢に厚みを付ける。正面の手足は、長さを保って少し前へ曲げる */
-export const lift = (shape: Shape, front = false, overhead = false) => {
+export const lift = (shape: Shape, { front = false, floor, poses }: Motion) => {
+  const first = poses[0]!;
+  const normal = move([0, 0], (first.neck ?? first.torso) + 90, 7);
+  // 最初の姿勢で前を決め、首が動いても入れ替えない。水平な首では上向き
+  const facing =
+    normal[0] < -0.000001 || (Math.abs(normal[0]) < 0.000001 && normal[1] > 0) ? -1 : 1;
   const part = (points: Point[], depth: number): Point3[] => {
     if (!front) return points.map(([x, y]) => [x, y, depth]);
     const depths = [0, -4, -1, -7];
@@ -230,9 +231,13 @@ export const lift = (shape: Shape, front = false, overhead = false) => {
   return {
     head: [...shape.head, front ? -2 : 0] as Point3,
     nose:
-      front && !overhead
+      front && floor !== false
         ? ([...shape.head, -9] as Point3)
-        : ([...shape.face, front ? -2 : 0] as Point3),
+        : ([
+            shape.head[0] + (shape.face[0] - shape.head[0]) * facing,
+            shape.head[1] + (shape.face[1] - shape.head[1]) * facing,
+            front ? -2 : 0,
+          ] as Point3),
     body: shape.body.map(([x, y], i): Point3 => [x, y, front && i === 3 ? 2 : 0]),
     near: shape.near.map((points, i) => part(points, i === 0 ? -4 : -7)),
     back: shape.back.map((points, i) => part(points, i === 0 ? 4 : 7)),
@@ -252,7 +257,7 @@ export const figureLines = (
   shape: Shape,
   motion: Motion & { weight?: boolean; bench?: [number, number, number] },
 ): FigureLine[] => {
-  const { head, nose, body, near, back } = lift(shape, motion.front, motion.floor === false);
+  const { head, nose, body, near, back } = lift(shape, motion);
   const lines: FigureLine[] = [];
   const line = (points: Point3[], width: number, color: FigureLine["color"] = "accent") =>
     lines.push({ points, width, color });

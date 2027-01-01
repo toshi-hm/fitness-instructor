@@ -164,7 +164,7 @@ test("やり方の回転: 全種目の途中の姿勢も、どの向きでも枠
     let lengthError = 0;
     let wrapError = 0;
     for (const [i, shape] of frames.entries()) {
-      const body = lift(shape, howTo.front);
+      const body = lift(shape, howTo);
       for (const points of [...body.near, ...body.back]) {
         const expected = points.length === 4 ? [19, 19, 6] : [13, 13];
         for (let j = 1; j < points.length; j++) {
@@ -212,7 +212,7 @@ test("やり方の回転: 全種目の途中の姿勢も、どの向きでも枠
 test("やり方の向き: つま先が手前を向く視点を正面と呼び、左右も絵に合わせる", () => {
   for (const name of ["スクワット", "ワイドスクワット"]) {
     const howTo = findHowTo(name)!.howTo;
-    const { near } = lift(draw(howTo.poses[0]!, howTo.front), howTo.front);
+    const { near } = lift(draw(howTo.poses[0]!, howTo.front), howTo);
     const [, , ankle, toe] = near[0]!;
     if (howTo.front) expect(toe![2]).toBeLessThan(ankle![2]);
     for (const degrees of [0, 45, 90, 135, 180, 225, 270, 315, 360, -90]) {
@@ -238,14 +238,14 @@ test("やり方の向き: つま先が手前を向く視点を正面と呼び、
     }
   }
   const squat = findHowTo("スクワット")!.howTo;
-  const { head, body } = lift(draw(squat.poses[1]!));
+  const { head, body } = lift(draw(squat.poses[1]!), squat);
   expect(rotate(head, 90)[2]).toBeLessThan(rotate(body[0]!, 90)[2]);
   expect(directionOf(90)).toBe("正面");
 });
 
 test("正面の図: ひざ・ひじ・つま先は手前に出て、真横にも厚みがある", () => {
   for (const howTo of HOW_TO.filter((h) => h.front && h.floor !== false)) {
-    const { near, back } = lift(draw(howTo.poses[0]!, true), true);
+    const { near, back } = lift(draw(howTo.poses[0]!, true), howTo);
     for (const points of [...near, ...back]) {
       expect(points[1]![2]).toBeLessThan(points[0]![2]);
       expect(points[2]![2]).toBeLessThan(points[0]![2]);
@@ -258,14 +258,19 @@ test("正面の図: ひざ・ひじ・つま先は手前に出て、真横にも
 
 test("顔の印: 首に垂直な前側に付き、後ろからは頭の奥に隠れる", () => {
   for (const howTo of HOW_TO) {
+    const { frames } = animate(howTo);
+    const noses = frames.map((frame) => lift(frame, howTo).nose);
+    for (const [i, nose] of noses.entries()) {
+      const next = noses[(i + 1) % noses.length]!;
+      expect(Math.hypot(...nose.map((v, k) => v - next[k]!))).toBeLessThan(12);
+    }
     for (const pose of howTo.poses) {
       const shape = draw(pose, howTo.front);
       const overhead = howTo.floor === false;
-      const { head, nose } = lift(shape, howTo.front, overhead);
+      const { head, nose } = lift(shape, howTo);
       const neckAngle = ((pose.neck ?? pose.torso) * Math.PI) / 180;
       const offset = nose.map((v, i) => v - head[i]!);
       expect(Math.hypot(...offset)).toBeCloseTo(7);
-      if (!howTo.front) expect(nose[0]).toBeGreaterThanOrEqual(head[0] - 0.000001);
       expect(offset[0]! * Math.cos(neckAngle) + offset[1]! * Math.sin(neckAngle)).toBeCloseTo(0);
       if (!overhead) {
         const facing = (Math.atan2(offset[0]!, -offset[2]!) * 180) / Math.PI;
@@ -276,7 +281,8 @@ test("顔の印: 首に垂直な前側に付き、後ろからは頭の奥に隠
       }
     }
   }
-  const bridge = lift(draw(findHowTo("ヒップリフト")!.howTo.poses[0]!));
+  const bridgeMotion = findHowTo("ヒップリフト")!.howTo;
+  const bridge = lift(draw(bridgeMotion.poses[0]!), bridgeMotion);
   expect(bridge.nose[1]).toBeLessThan(bridge.head[1]);
   expect(directionOf(90, true, true)).toBe("真上・90度");
   expect(faceVisible(180, true, true)).toBe(true);
