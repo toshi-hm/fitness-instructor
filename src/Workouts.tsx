@@ -11,6 +11,7 @@ import { canEditPlan, describe, EFFORTS, readExercises } from "./exercises.ts";
 import { ExerciseName } from "./HowTo.tsx";
 import { clearSessionProgress, hasSessionProgress } from "./leftover.ts";
 import { BODYWEIGHT_MENUS, type Menu, MENU_SECTIONS, recommendMenu } from "./menus.ts";
+import { MyMenus } from "./MyMenus.tsx";
 import { usePrefs } from "./prefs.ts";
 import { progressMenu } from "./progressMenu.ts";
 import { EffortChoice, Session } from "./Session.tsx";
@@ -64,6 +65,7 @@ export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boole
   const patch = useAction("patchWorkout");
   const remove = useAction("deleteWorkout");
   const add = useAction("addWorkout");
+  const saveMenu = useAction("addMyMenu");
   const [dialog, setDialog] = useState<
     "detail" | "schedule" | "exercises" | "result" | "delete" | null
   >(null);
@@ -72,7 +74,12 @@ export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boole
   const [saved, setSaved] = useState(() => hasSessionProgress(w.id));
   const open = w.status === "proposed" || w.status === "planned";
   const editable = canEditPlan(w, saved);
-  const busy = schedule.isPending || edit.isPending || patch.isPending || remove.isPending;
+  const busy =
+    schedule.isPending ||
+    edit.isPending ||
+    patch.isPending ||
+    remove.isPending ||
+    saveMenu.isPending;
   const startable = open && w.exercises.length > 0 && (saved || w.date <= today());
 
   const start = () => {
@@ -143,7 +150,8 @@ export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boole
     </p>
   );
 
-  const error = schedule.error ?? edit.error ?? patch.error ?? remove.error ?? add.error;
+  const error =
+    schedule.error ?? edit.error ?? patch.error ?? remove.error ?? add.error ?? saveMenu.error;
   const meta = [
     w.start_time,
     `${w.minutes}分`,
@@ -306,6 +314,22 @@ export const WorkoutRow = ({ workout: w, only }: { workout: Workout; only: boole
           >
             {open ? "見送る" : "予定に戻す"}
           </button>
+          {(w.status === "planned" || w.status === "done") && (
+            <button
+              className="btn col-span-2"
+              disabled={busy}
+              onClick={() =>
+                saveMenu.mutate(copyOf(w), {
+                  onSuccess: () => {
+                    close();
+                    showToast("マイメニューに保存しました");
+                  },
+                })
+              }
+            >
+              マイメニューに保存
+            </button>
+          )}
           <button className="btn text-alert" disabled={busy} onClick={() => setDialog("delete")}>
             削除
           </button>
@@ -769,6 +793,7 @@ export const AddWorkout = ({
   );
   return (
     <Modal title={done ? "した運動を記録" : "運動の予定を追加"} open={open} onClose={onClose}>
+      <MyMenus open={open} busy={busy} done={done} onPick={save} />
       {done ? (
         <>
           {form}

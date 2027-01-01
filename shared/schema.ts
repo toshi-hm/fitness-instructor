@@ -43,6 +43,11 @@ export const planSchema = z.strictObject({
     .default([]),
 });
 
+export const myMenuSchema = z.strictObject({ title, minutes, kcal: kcal.nullable(), exercises });
+export const myMenuTitleSchema = z.strictObject({ title });
+export type MyMenuInput = z.infer<typeof myMenuSchema>;
+export type MyMenu = MyMenuInput & { id: string };
+
 export const newWorkoutSchema = workoutInputSchema.extend({
   date,
   /** done は、もう終えた運動をそのまま記録する */
