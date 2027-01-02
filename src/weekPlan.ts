@@ -1,4 +1,4 @@
-import type { NewWorkout, Workout } from "../shared/schema.ts";
+import type { Exercise, NewWorkout, Workout } from "../shared/schema.ts";
 import { addDays, weekOf } from "./api.ts";
 import { findHowTo } from "./howto.ts";
 import { BODYWEIGHT_MENUS } from "./menus.ts";
@@ -40,6 +40,62 @@ const namesOf = ({ exercises }: Pick<Workout, "exercises">) =>
     .sort()
     .join("\n");
 
+type Copy = Planned & { key: string };
+type Target = Pick<Workout, "date" | "status" | "title" | "exercises">;
+
+const matchedCopies = (items: readonly Copy[], workouts: readonly Target[]) => {
+  // 同じ運動を1日に2回した日もあるので、今週の1件は先週の1件とだけ対にする。題名が同じものを先に見る
+  const left = workouts.filter((w) => w.status !== "skipped");
+  const taken = new Set<string>();
+  for (const same of [
+    (w: (typeof left)[number], menu: Planned["menu"]) => w.title === menu.title,
+    (w: (typeof left)[number], menu: Planned["menu"]) =>
+      w.exercises.length > 0 && namesOf(w) === namesOf(menu),
+  ]) {
+    for (const { key, date, menu } of items) {
+      if (taken.has(key)) continue;
+      const index = left.findIndex((w) => w.date === date && same(w, menu));
+      if (index < 0) continue;
+      left.splice(index, 1);
+      taken.add(key);
+    }
+  }
+  return taken;
+};
+
+// JSON のキー順と、空の任意項目の null / undefined の違いを除いて送信内容を比べる。
+const exerciseValues = (e: Exercise) =>
+  [e.name, e.sets, e.reps, e.weight_kg, e.minutes, e.note].map((v) => v ?? null);
+
+const sameCopy = (w: Target & { minutes: number }, p: Copy) =>
+  w.date === p.date &&
+  w.status !== "skipped" &&
+  w.title === p.menu.title &&
+  w.minutes === p.menu.minutes &&
+  JSON.stringify(w.exercises.map(exerciseValues)) ===
+    JSON.stringify(p.menu.exercises.map(exerciseValues));
+
+/** 応答が失われた可能性のある送信だけを、新しい予定の同じ内容と1対1で照合する。 */
+export const pendingCopies = <T extends Copy>(
+  plan: T[],
+  workouts: (Target & { id: string; minutes: number })[],
+  before: ReadonlySet<string>,
+  saved: readonly { key: string; id: string }[],
+  attempted: ReadonlySet<string>,
+) => {
+  const known = new Set(saved.map((s) => s.id));
+  const confirmed = new Set(saved.map((s) => s.key));
+  const newRows = workouts.filter((w) => !before.has(w.id) && !known.has(w.id));
+  return plan.filter((p) => {
+    if (confirmed.has(p.key)) return false;
+    if (!attempted.has(p.key)) return true;
+    const match = newRows.findIndex((w) => sameCopy(w, p));
+    if (match < 0) return true;
+    newRows.splice(match, 1);
+    return false;
+  });
+};
+
 /**
  * 元の週（月曜から）に実施した運動を、入れる週の同じ曜日に置く。history は新しい順。
  * きつさ・メモ・消費 kcal・開始時刻は、その日の結果なので引き継がない。
@@ -61,22 +117,7 @@ export const lastWeek = (
       date: target[source.indexOf(date)]!,
       menu: { title, minutes, exercises },
     }));
-  // 同じ運動を1日に2回した日もあるので、今週の1件は先週の1件とだけ対にする。題名が同じものを先に見る
-  const left = workouts.filter((w) => w.status !== "skipped");
-  const taken = new Set<string>();
-  for (const same of [
-    (w: (typeof left)[number], menu: Planned["menu"]) => w.title === menu.title,
-    (w: (typeof left)[number], menu: Planned["menu"]) =>
-      w.exercises.length > 0 && namesOf(w) === namesOf(menu),
-  ]) {
-    for (const { key, date, menu } of items) {
-      if (taken.has(key)) continue;
-      const index = left.findIndex((w) => w.date === date && same(w, menu));
-      if (index < 0) continue;
-      left.splice(index, 1);
-      taken.add(key);
-    }
-  }
+  const taken = matchedCopies(items, workouts);
   return items.map((item) => ({
     ...item,
     blocked:
@@ -95,10 +136,12 @@ export const saveWeek = async <T extends Planned>(
   add: (workout: NewWorkout) => Promise<{ id: string }>,
   saved: (entry: { date: string; id: string }, item: T) => void,
   reload: () => Promise<unknown>,
+  attempting?: (item: T) => void,
 ) => {
   try {
     for (const item of plan) {
       const { date, menu } = item;
+      attempting?.(item);
       const { id } = await add({
         date,
         title: menu.title,
