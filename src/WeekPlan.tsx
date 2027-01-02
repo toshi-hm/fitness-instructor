@@ -234,7 +234,9 @@ const WeekList = ({
             <input
               type="checkbox"
               className="size-6 shrink-0 accent-accent"
-              checked={!blocked && selected.includes(key)}
+              checked={
+                !blocked && (submitted ? plan.some((p) => p.key === key) : selected.includes(key))
+              }
               disabled={!ready || busy || blocked || submitted !== null}
               onChange={(e) =>
                 setPicked(e.target.checked ? [...selected, key] : selected.filter((k) => k !== key))
