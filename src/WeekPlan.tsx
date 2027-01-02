@@ -66,6 +66,7 @@ const WeekList = ({
   const remove = useAction("deleteWorkout");
   const [picked, setPicked] = useState<string[] | null>(null);
   const [saved, setSaved] = useState<{ key: string; id: string }[]>([]);
+  const [attempted, setAttempted] = useState<ReadonlySet<string>>(new Set());
   const [error, setError] = useState<Error | null>(null);
   const [needsRefresh, setNeedsRefresh] = useState(false);
   const sending = useRef(false);
@@ -108,23 +109,28 @@ const WeekList = ({
   const [submitted, setSubmitted] = useState<{
     plan: ReturnType<typeof buildPlan>;
     before: ReadonlySet<string>;
+    copies: typeof copies;
   } | null>(null);
   const plan = submitted?.plan ?? buildPlan();
   const open = copy
     ? submitted
-      ? pendingCopies(plan, workouts, submitted.before, saved)
+      ? pendingCopies(plan, workouts, submitted.before, saved, attempted)
       : plan.filter((p) => copies.some((c) => c.key === p.key && !c.blocked))
     : pendingWeek(plan, workouts);
   const remaining = open.filter((p) => !savedKeys.has(p.key));
   const rows = copy
     ? submitted
-      ? plan.map((p) => ({
-          ...p,
-          blocked:
-            savedKeys.has(p.key) || remaining.some((r) => r.key === p.key)
-              ? null
-              : "すでに入っています",
-        }))
+      ? submitted.copies.map((p) =>
+          plan.some((item) => item.key === p.key)
+            ? {
+                ...p,
+                blocked:
+                  savedKeys.has(p.key) || remaining.some((r) => r.key === p.key)
+                    ? null
+                    : "すでに入っています",
+              }
+            : p,
+        )
       : copies
     : dates.map((date) => ({
         key: date,
@@ -163,7 +169,7 @@ const WeekList = ({
     onBusy(true);
     setError(null);
     // 途中から再開するときも、確認したメニューのまま登録する。
-    if (!submitted) setSubmitted({ plan, before: new Set(workouts.map((w) => w.id)) });
+    if (!submitted) setSubmitted({ plan, before: new Set(workouts.map((w) => w.id)), copies });
     const inserted = [...saved];
     try {
       await saveWeek(
@@ -174,6 +180,7 @@ const WeekList = ({
           setSaved([...inserted]);
         },
         reload,
+        ({ key }) => setAttempted((previous) => new Set([...previous, key])),
       );
       if (mounted.current) onClose();
       showToast(

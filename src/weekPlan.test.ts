@@ -391,7 +391,7 @@ test("週コピー: 同じ日の1件目を外し、2件目の応答が失われ�
       async () => {},
     ),
   ).rejects.toThrow("応答なし");
-  const remaining = pendingCopies(plan, stored, new Set(), []);
+  const remaining = pendingCopies(plan, stored, new Set(), [], new Set([second.id]));
   await saveWeek(
     remaining,
     add,
@@ -411,7 +411,9 @@ test("週コピー: 登録前の同名予定と応答確認済みの予定を別
   const saved = [{ key: "second", id: "confirmed" }];
   const confirmed = { ...before, id: "confirmed", minutes: 25 };
   expect(
-    pendingCopies(plan, [before, confirmed], new Set([before.id]), saved).map((p) => p.key),
+    pendingCopies(plan, [before, confirmed], new Set([before.id]), saved, new Set(["third"])).map(
+      (p) => p.key,
+    ),
   ).toEqual(["third"]);
   expect(
     pendingCopies(
@@ -419,6 +421,29 @@ test("週コピー: 登録前の同名予定と応答確認済みの予定を別
       [before, confirmed, { ...before, id: "lost", minutes: 30 }],
       new Set([before.id]),
       saved,
+      new Set(["third"]),
     ),
   ).toEqual([]);
+});
+
+test("週コピー: 未送信や同じ題名で内容の違う予定を応答消失とみなさない", () => {
+  const first = entry("2026-12-25", "ランニング");
+  const second = { ...first, id: "second", minutes: 25 };
+  const plan = lastWeek([second, first], [], "2027-01-01");
+  const target = { ...entry("2027-01-01", "ランニング", "planned"), id: "new", minutes: 25 };
+  expect(
+    pendingCopies(plan, [target], new Set(), [], new Set([first.id])).map((p) => p.key),
+  ).toEqual([first.id, second.id]);
+  expect(
+    pendingCopies(plan, [target], new Set(), [], new Set([second.id])).map((p) => p.key),
+  ).toEqual([first.id]);
+  expect(
+    pendingCopies(
+      plan,
+      [{ ...target, exercises: [{ name: "ランニング", reps: 20 }] }],
+      new Set(),
+      [],
+      new Set([second.id]),
+    ),
+  ).toEqual(plan);
 });

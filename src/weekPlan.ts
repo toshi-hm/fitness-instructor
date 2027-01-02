@@ -1,4 +1,4 @@
-import type { NewWorkout, Workout } from "../shared/schema.ts";
+import type { Exercise, NewWorkout, Workout } from "../shared/schema.ts";
 import { addDays, weekOf } from "./api.ts";
 import { findHowTo } from "./howto.ts";
 import { BODYWEIGHT_MENUS } from "./menus.ts";
@@ -63,21 +63,37 @@ const matchedCopies = (items: readonly Copy[], workouts: readonly Target[]) => {
   return taken;
 };
 
-/** 登録前にあった予定や、応答を受け取った登録は、応答が失われた別のコピーに数えない。 */
+// JSON のキー順と、空の任意項目の null / undefined の違いを除いて送信内容を比べる。
+const exerciseValues = (e: Exercise) =>
+  [e.name, e.sets, e.reps, e.weight_kg, e.minutes, e.note].map((v) => v ?? null);
+
+const sameCopy = (w: Target & { minutes: number }, p: Copy) =>
+  w.date === p.date &&
+  w.status !== "skipped" &&
+  w.title === p.menu.title &&
+  w.minutes === p.menu.minutes &&
+  JSON.stringify(w.exercises.map(exerciseValues)) ===
+    JSON.stringify(p.menu.exercises.map(exerciseValues));
+
+/** 応答が失われた可能性のある送信だけを、新しい予定の同じ内容と1対1で照合する。 */
 export const pendingCopies = <T extends Copy>(
   plan: T[],
-  workouts: (Target & { id: string })[],
+  workouts: (Target & { id: string; minutes: number })[],
   before: ReadonlySet<string>,
   saved: readonly { key: string; id: string }[],
+  attempted: ReadonlySet<string>,
 ) => {
   const known = new Set(saved.map((s) => s.id));
   const confirmed = new Set(saved.map((s) => s.key));
-  const waiting = plan.filter((p) => !confirmed.has(p.key));
-  const taken = matchedCopies(
-    waiting,
-    workouts.filter((w) => !before.has(w.id) && !known.has(w.id)),
-  );
-  return waiting.filter((p) => !taken.has(p.key));
+  const newRows = workouts.filter((w) => !before.has(w.id) && !known.has(w.id));
+  return plan.filter((p) => {
+    if (confirmed.has(p.key)) return false;
+    if (!attempted.has(p.key)) return true;
+    const match = newRows.findIndex((w) => sameCopy(w, p));
+    if (match < 0) return true;
+    newRows.splice(match, 1);
+    return false;
+  });
 };
 
 /**
@@ -120,10 +136,12 @@ export const saveWeek = async <T extends Planned>(
   add: (workout: NewWorkout) => Promise<{ id: string }>,
   saved: (entry: { date: string; id: string }, item: T) => void,
   reload: () => Promise<unknown>,
+  attempting?: (item: T) => void,
 ) => {
   try {
     for (const item of plan) {
       const { date, menu } = item;
+      attempting?.(item);
       const { id } = await add({
         date,
         title: menu.title,
