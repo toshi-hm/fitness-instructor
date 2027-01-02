@@ -6,7 +6,14 @@ import { ErrorText } from "./ErrorText.tsx";
 import { ICON } from "./icons.ts";
 import { showToast } from "./toast.ts";
 import { Accordion, Amount, Icon, Segmented, Stat } from "./ui.tsx";
-import { assignWeek, lastWeek, pendingWeek, type Planned, saveWeek } from "./weekPlan.ts";
+import {
+  assignWeek,
+  lastWeek,
+  pendingCopies,
+  pendingWeek,
+  type Planned,
+  saveWeek,
+} from "./weekPlan.ts";
 
 interface WeekPlanProps {
   history: Workout[] | undefined;
@@ -98,20 +105,33 @@ const WeekList = ({
           selected.filter((date) => !occupied.has(date)),
           history,
         ).map((p) => ({ ...p, key: p.date }));
-  const [submitted, setSubmitted] = useState<ReturnType<typeof buildPlan> | null>(null);
-  const plan = submitted ?? buildPlan();
+  const [submitted, setSubmitted] = useState<{
+    plan: ReturnType<typeof buildPlan>;
+    before: ReadonlySet<string>;
+  } | null>(null);
+  const plan = submitted?.plan ?? buildPlan();
+  const open = copy
+    ? submitted
+      ? pendingCopies(plan, workouts, submitted.before, saved)
+      : plan.filter((p) => copies.some((c) => c.key === p.key && !c.blocked))
+    : pendingWeek(plan, workouts);
+  const remaining = open.filter((p) => !savedKeys.has(p.key));
   const rows = copy
-    ? copies
+    ? submitted
+      ? plan.map((p) => ({
+          ...p,
+          blocked:
+            savedKeys.has(p.key) || remaining.some((r) => r.key === p.key)
+              ? null
+              : "すでに入っています",
+        }))
+      : copies
     : dates.map((date) => ({
         key: date,
         date,
         menu: plan.find((p) => p.date === date)?.menu,
         blocked: occupied.has(date) ? "運動があるため選べません" : null,
       }));
-  const open = copy
-    ? plan.filter((p) => copies.some((c) => c.key === p.key && !c.blocked))
-    : pendingWeek(plan, workouts);
-  const remaining = open.filter((p) => !savedKeys.has(p.key));
   const unit = copy ? "件" : "日分";
   const reload = async () => {
     setNeedsRefresh(true);
@@ -143,7 +163,7 @@ const WeekList = ({
     onBusy(true);
     setError(null);
     // 途中から再開するときも、確認したメニューのまま登録する。
-    setSubmitted(plan);
+    if (!submitted) setSubmitted({ plan, before: new Set(workouts.map((w) => w.id)) });
     const inserted = [...saved];
     try {
       await saveWeek(

@@ -40,6 +40,46 @@ const namesOf = ({ exercises }: Pick<Workout, "exercises">) =>
     .sort()
     .join("\n");
 
+type Copy = Planned & { key: string };
+type Target = Pick<Workout, "date" | "status" | "title" | "exercises">;
+
+const matchedCopies = (items: readonly Copy[], workouts: readonly Target[]) => {
+  // 同じ運動を1日に2回した日もあるので、今週の1件は先週の1件とだけ対にする。題名が同じものを先に見る
+  const left = workouts.filter((w) => w.status !== "skipped");
+  const taken = new Set<string>();
+  for (const same of [
+    (w: (typeof left)[number], menu: Planned["menu"]) => w.title === menu.title,
+    (w: (typeof left)[number], menu: Planned["menu"]) =>
+      w.exercises.length > 0 && namesOf(w) === namesOf(menu),
+  ]) {
+    for (const { key, date, menu } of items) {
+      if (taken.has(key)) continue;
+      const index = left.findIndex((w) => w.date === date && same(w, menu));
+      if (index < 0) continue;
+      left.splice(index, 1);
+      taken.add(key);
+    }
+  }
+  return taken;
+};
+
+/** 登録前にあった予定や、応答を受け取った登録は、応答が失われた別のコピーに数えない。 */
+export const pendingCopies = <T extends Copy>(
+  plan: T[],
+  workouts: (Target & { id: string })[],
+  before: ReadonlySet<string>,
+  saved: readonly { key: string; id: string }[],
+) => {
+  const known = new Set(saved.map((s) => s.id));
+  const confirmed = new Set(saved.map((s) => s.key));
+  const waiting = plan.filter((p) => !confirmed.has(p.key));
+  const taken = matchedCopies(
+    waiting,
+    workouts.filter((w) => !before.has(w.id) && !known.has(w.id)),
+  );
+  return waiting.filter((p) => !taken.has(p.key));
+};
+
 /**
  * 元の週（月曜から）に実施した運動を、入れる週の同じ曜日に置く。history は新しい順。
  * きつさ・メモ・消費 kcal・開始時刻は、その日の結果なので引き継がない。
@@ -61,22 +101,7 @@ export const lastWeek = (
       date: target[source.indexOf(date)]!,
       menu: { title, minutes, exercises },
     }));
-  // 同じ運動を1日に2回した日もあるので、今週の1件は先週の1件とだけ対にする。題名が同じものを先に見る
-  const left = workouts.filter((w) => w.status !== "skipped");
-  const taken = new Set<string>();
-  for (const same of [
-    (w: (typeof left)[number], menu: Planned["menu"]) => w.title === menu.title,
-    (w: (typeof left)[number], menu: Planned["menu"]) =>
-      w.exercises.length > 0 && namesOf(w) === namesOf(menu),
-  ]) {
-    for (const { key, date, menu } of items) {
-      if (taken.has(key)) continue;
-      const index = left.findIndex((w) => w.date === date && same(w, menu));
-      if (index < 0) continue;
-      left.splice(index, 1);
-      taken.add(key);
-    }
-  }
+  const taken = matchedCopies(items, workouts);
   return items.map((item) => ({
     ...item,
     blocked:

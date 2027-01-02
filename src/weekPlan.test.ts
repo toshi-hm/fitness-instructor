@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import type { NewWorkout, Workout } from "../shared/schema.ts";
 import { findHowTo } from "./howto.ts";
 import { BODYWEIGHT_MENUS } from "./menus.ts";
-import { assignWeek, lastWeek, pendingWeek, saveWeek } from "./weekPlan.ts";
+import { assignWeek, lastWeek, pendingCopies, pendingWeek, saveWeek } from "./weekPlan.ts";
 
 const dates = [
   "2026-12-28",
@@ -366,4 +366,59 @@ test("来週へ: 来週にすでに同じ運動があれば除き、1日2件と0
     ["2027-01-06", "夜のランニング", null],
   ]);
   expect(lastWeek([], [], "2027-01-01", "2027-01-01", "2027-01-08")).toEqual([]);
+});
+
+test("週コピー: 同じ日の1件目を外し、2件目の応答が失われたときに二重登録しない", async () => {
+  const first = entry("2026-12-25", "ランニング");
+  const second = { ...first, id: "second", minutes: 25 };
+  const history = [second, first];
+  const stored: Workout[] = [];
+  const plan = lastWeek(history, stored, "2027-01-01").filter((i) => i.key === second.id);
+  const add = async (workout: NewWorkout) => {
+    stored.push({
+      ...entry(workout.date, workout.title, "planned"),
+      id: String(stored.length),
+      minutes: workout.minutes,
+    });
+    if (stored.length === 1) throw new Error("応答なし");
+    return { id: String(stored.length) };
+  };
+  await expect(
+    saveWeek(
+      plan,
+      add,
+      () => {},
+      async () => {},
+    ),
+  ).rejects.toThrow("応答なし");
+  const remaining = pendingCopies(plan, stored, new Set(), []);
+  await saveWeek(
+    remaining,
+    add,
+    () => {},
+    async () => {},
+  );
+  expect(stored.map((w) => w.minutes)).toEqual([25]);
+});
+
+test("週コピー: 登録前の同名予定と応答確認済みの予定を別のコピーに数えない", () => {
+  const first = entry("2026-12-25", "ランニング");
+  const second = { ...first, id: "second", minutes: 25 };
+  const third = { ...first, id: "third", minutes: 30 };
+  const before = { ...entry("2027-01-01", "ランニング", "planned"), id: "before" };
+  const plan = lastWeek([third, second, first], [before], "2027-01-01").filter((p) => !p.blocked);
+  expect(plan.map((p) => p.key)).toEqual(["second", "third"]);
+  const saved = [{ key: "second", id: "confirmed" }];
+  const confirmed = { ...before, id: "confirmed", minutes: 25 };
+  expect(
+    pendingCopies(plan, [before, confirmed], new Set([before.id]), saved).map((p) => p.key),
+  ).toEqual(["third"]);
+  expect(
+    pendingCopies(
+      plan,
+      [before, confirmed, { ...before, id: "lost", minutes: 30 }],
+      new Set([before.id]),
+      saved,
+    ),
+  ).toEqual([]);
 });
